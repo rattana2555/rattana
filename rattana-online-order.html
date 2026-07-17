@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v3.04</title>
+<title>Rattana Online Order v3.10</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -86,11 +86,17 @@ body.dark .feat-card{border-color:var(--border)}
 /* Search + filter */
 .search-bar{position:sticky;top:0;z-index:40;background:var(--bg);display:flex;gap:10px;padding:12px 14px}
 .search-box{flex:1;position:relative}
-.search-box input{width:100%;height:46px;border-radius:24px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);padding:0 16px 0 42px;font-size:15px;outline:none}
+.search-box input{width:100%;height:46px;border-radius:24px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);padding:0 40px 0 42px;font-size:15px;outline:none}
 .search-box input:focus{border-color:var(--gold)}
 .search-box .si{position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:16px}
 .filter-btn{width:46px;height:46px;border-radius:14px;background:var(--card-bg);border:1.5px solid var(--border);color:var(--text);font-size:18px;flex-shrink:0}
 .scan-btn{background:var(--gold);border-color:var(--gold)}
+.search-box .search-clear{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;background:var(--border);color:var(--text);font-size:17px;line-height:1;padding:0;display:none;align-items:center;justify-content:center}
+/* หมวดหมู่ย้ายมาอยู่ในแถบค้นหา (ประหยัดพื้นที่แนวตั้งบนมือถือ) */
+#catDD.cat-in-bar{width:auto;flex-shrink:0}
+#catDD.cat-in-bar .dd-trigger{width:auto;height:46px;min-height:46px;padding:0 11px;font-size:13.5px;border-radius:14px;gap:4px}
+#catDD.cat-in-bar #catLabel{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+#catDD.cat-in-bar .dd-panel{left:auto;right:0;width:min(80vw,320px)}
 #scanReader{border-radius:12px;overflow:hidden;background:#000}
 #scanReader video{width:100%!important;border-radius:12px;display:block}
 
@@ -114,15 +120,16 @@ body.dark .pcard{border-color:var(--border)}
 .stock-band.out{background:rgba(255,140,153,.42);color:#8a1f2a}
 .pd-imgwrap{position:relative}
 .pd-imgwrap .stock-band{font-size:14px;padding:9px 4px}
-/* สินค้าแนะนำ (ทดแทนตัวที่หมด) ในหน้ารายละเอียด */
-.pd-rec{margin-top:18px;border-top:1px dashed var(--border);padding-top:14px}
-.pd-rec-title{font-size:14px;font-weight:800;color:var(--navy);margin-bottom:10px}
+/* สินค้าแนะนำ (ทดแทนตัวที่หมด) ในหน้ารายละเอียด — พื้น Navy + ขอบทอง + การ์ดขาวมีเงา (v3.10) */
+.pd-rec{margin-top:18px;background:linear-gradient(135deg,#0d1b3e,#1a2f5e);border:1.5px solid var(--gold);border-radius:14px;padding:13px 12px 8px}
+body.dark .pd-rec{background:linear-gradient(135deg,#16264e,#243b73)}   /* โหมดมืด: navy สว่างขึ้นนิด กันกลืนกับพื้น modal */
+.pd-rec-title{font-size:14px;font-weight:800;color:#fff;margin-bottom:10px}
 .pd-rec-row{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
-.rec-card{flex:0 0 116px;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer}
+.rec-card{flex:0 0 116px;background:#fff;border:none;border-radius:12px;overflow:hidden;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .rec-thumb{height:84px;display:flex;align-items:center;justify-content:center;background:#f3f7fd;overflow:hidden}
 .rec-img{max-width:84%;max-height:80%;object-fit:contain}
-.rec-name{font-size:11px;font-weight:600;color:var(--text);padding:6px 8px 0;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
-.rec-price{font-size:12px;font-weight:800;color:var(--navy);padding:2px 8px 8px}
+.rec-name{font-size:11px;font-weight:600;color:#0d1b3e;padding:6px 8px 0;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
+.rec-price{font-size:12px;font-weight:800;color:#0d1b3e;padding:2px 8px 8px}
 .rec-price small{font-weight:500;color:var(--muted);font-size:9px}
 /* ป้ายล็อกราคา (ยังไม่ลงทะเบียน) */
 .p-locked,.f-locked{align-self:flex-start;font-size:11px;font-weight:700;color:#2b6fd0;background:rgba(43,111,208,.09);border-radius:8px;padding:5px 9px;line-height:1.2}
@@ -164,7 +171,7 @@ body.dark .pcard{border-color:var(--border)}
 /* qty stepper */
 .stepper{display:flex;align-items:center;gap:0;margin-top:auto;border:1.5px solid var(--gold);border-radius:var(--radius-sm);overflow:hidden}
 .stepper button{width:34px;height:38px;color:var(--navy);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.stepper button:first-child{background:#ffbfc5}.stepper button:last-child{background:#d0f4de}
+.stepper button:first-child{background:#D64550;color:#fff}.stepper button:last-child{background:#1F9D5B;color:#fff}   /* แดงเข้ม/เขียวเข้ม (แบบ A) */
 .stepper input{flex:1;width:100%;text-align:center;border:none;background:transparent;color:var(--text);font-size:15px;font-weight:700;height:38px}
 .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none}
 
@@ -286,7 +293,7 @@ body.dark .special-banner{color:var(--gold-light)}
 .gift-badge{display:inline-block;background:var(--success);color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:4px}
 
 /* Product detail modal */
-.pd-img{width:100%;height:240px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px}
+.pd-img{width:100%;height:120px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:12px;padding:8px}
 .pd-name{font-size:18px;font-weight:700;margin:14px 0 4px;line-height:1.3}
 .pd-meta{font-size:13px;color:var(--muted);margin-bottom:12px}
 .pd-price{font-size:24px;font-weight:700;color:var(--navy)}
@@ -298,19 +305,46 @@ body.dark .pd-price{color:var(--gold-light)}
 .feat-card .f-new{color:var(--info)!important}
 .pd-unit-label{font-size:12px;font-weight:600;color:var(--muted);margin:16px 0 6px}
 .pd-units{display:flex;gap:8px;flex-wrap:wrap}
-.unit-btn{flex:1;min-width:92px;padding:10px 8px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);border-radius:10px;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;line-height:1.25}
+.unit-btn{flex:1;min-width:0;padding:9px 6px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);border-radius:10px;font-weight:700;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;line-height:1.2}
 .unit-btn small{font-weight:500;font-size:11px;color:var(--muted)}
-.unit-btn.active{border-color:var(--gold);background:rgba(43,111,208,.12);color:var(--navy)}
-body.dark .unit-btn.active{color:var(--gold-light)}
-.pd-qty{width:100%;margin:12px 0 0}
-.pd-qty button{width:80px;height:54px;font-size:28px}
-.pd-qty input{height:54px;font-size:22px}
+.unit-btn.active{border-color:var(--gold);background:var(--navy);color:#fff}
+.unit-btn.active small{color:rgba(255,255,255,.78)}
+body.dark .unit-btn.active{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+body.dark .unit-btn.active small{color:rgba(13,27,62,.72)}
+/* แถวเดียวบาลานซ์ 50/50: จำนวน (ครึ่งซ้าย) + ปุ่มเพิ่มลงตะกร้า (ครึ่งขวา) — popup เท่าเดิม */
+.pd-actrow{display:flex;gap:10px;align-items:stretch;margin-top:2px}
+.pd-actrow .pd-qty{flex:1 1 50%;min-width:0;width:auto;margin:0}
+.pd-actrow .pd-qty input{flex:1 1 auto;width:100%}
+.pd-add-btn{flex:1 1 50%;min-width:0;justify-content:center;font-size:15px;white-space:nowrap;padding-left:8px;padding-right:8px}
+.pd-qty button{width:46px;height:46px;font-size:22px;flex:0 0 46px}
+.pd-qty input{height:46px;font-size:18px}
 .pd-tiers{margin:14px 0}
 .pd-tiers-title{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px}
+/* หน้ารายละเอียดสินค้า 2 คอลัมน์ — บน: รูปซ้าย | ชื่อ/ราคา ขวา
+   มือถือ: ปุ่มหน่วยเต็มกว้างใต้รูป+ชื่อ  /  จอกว้าง: ปุ่มหน่วยเด้งไปคอลัมน์ขวาใต้ราคา (เติมที่ว่าง บาลานซ์)
+   ล่าง: step/จำนวน/ปุ่ม เต็มกว้าง */
+.pd-grid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:start;
+  grid-template-areas:"img info" "unit unit"}
+.pd-col-img{grid-area:img}
+.pd-col-info{grid-area:info}
+.pd-col-unit{grid-area:unit}
+.pd-col-info .pd-name{margin-top:0}
+.pd-col-unit .pd-unit-label{margin:12px 0 6px}
+.pd-below{margin-top:12px}
+@media(min-width:680px){
+  #productModal .modal{max-width:760px}
+  .pd-grid{grid-template-columns:240px minmax(0,1fr);gap:24px;
+    grid-template-areas:"img info" "img unit"}
+  .pd-col-img .pd-img{height:190px}
+  .pd-col-unit .pd-unit-label{margin:16px 0 6px}
+}
 .pd-tier-row{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;margin-bottom:5px;background:var(--row-alt);border:1px solid var(--border);cursor:pointer;transition:background .12s,border-color .12s}
-.pd-tier-row.active{background:rgba(43,111,208,.14);border-color:var(--gold)}
 .pd-tier-row:active{transform:scale(.99)}
 .pd-tier-row b{color:var(--navy)}body.dark .pd-tier-row b{color:var(--gold-light)}
+.pd-tier-row.active{background:var(--navy);border-color:var(--gold);color:#fff}
+.pd-tier-row.active b{color:#fff}
+body.dark .pd-tier-row.active{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+body.dark .pd-tier-row.active b{color:var(--navy)}
 /* Profile contact / hub */
 .info-note{background:#fff4f4;border:1px solid #ffd5d0;color:#c0392b;border-radius:12px;padding:12px 14px;font-size:13px;font-weight:600;line-height:1.5;margin-bottom:14px}
 body.dark .info-note{background:#3a1a17;border-color:#5a2a25;color:#ff8a7e}
@@ -343,7 +377,7 @@ body.dark .dseg.active{color:var(--gold-light)}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v3.04</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v3.10</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -358,12 +392,9 @@ body.dark .dseg.active{color:var(--gold-light)}
 <!-- ===== SHOP VIEW ===== -->
 <section class="view active" id="viewShop">
   <div class="search-bar">
-    <div class="search-box"><span class="si">🔍</span><input id="searchInput" type="text" placeholder="ค้นหาสินค้า..." oninput="onSearch()" autocomplete="off"></div>
+    <div class="search-box"><span class="si">🔍</span><input id="searchInput" type="text" placeholder="ค้นหาสินค้า..." oninput="onSearch()" autocomplete="off"><button class="search-clear" id="searchClear" type="button" onclick="clearSearch()" title="ล้างการค้นหา">×</button></div>
     <button class="filter-btn scan-btn" onclick="openScan()" title="สแกนบาร์โค้ด">📷</button>
-    <button class="filter-btn" onclick="clearSearch()" title="ล้าง">⟲</button>
-  </div>
-  <div class="cat-row">
-    <div class="dd-wrap" id="catDD">
+    <div class="dd-wrap cat-in-bar" id="catDD">
       <button class="dd-trigger" type="button" onclick="toggleDD('catDD')"><span id="catLabel">📂 ทุกหมวดหมู่</span><span>▾</span></button>
       <div class="dd-panel">
         <input class="dd-search" type="text" placeholder="🔍 ค้นหาหมวด..." oninput="filterDD(this,'catList')" autocomplete="off">
@@ -830,15 +861,20 @@ let WH_BY_AREA=null;   // { full:{'ต,อ,จ':WH}, ao:{'อ,จ':WH}, jw:{'จ
 function normArea(s){ return clean(s).replace(/^(ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด)\s*/,'').replace(/\s+/g,''); }
 /* สร้าง map จากชีท Customer: นับ WH ของแต่ละพื้นที่ (3 ระดับ) แล้วเก็บอันที่เป็น "ส่วนใหญ่" */
 function buildWhByArea(rows){
-  const lvl={full:{}, ao:{}, jw:{}}; const byCode={}, salesByCode={};
+  const lvl={full:{}, ao:{}, jw:{}}; const byCode={}, salesByCode={}, routeByCode={}, shipByCode={}, routeByName={}, shipByName={};
   function bump(map,key,wh){ if(!key||!wh) return; (map[key]||(map[key]={}))[wh]=(map[key][wh]||0)+1; }
   (rows||[]).forEach(r=>{
     const code=clean(r['รหัส บีพลัส']);
+    const nm=clean(r['ชื่อร้านค้า']);
+    const rt=clean(r['ชื่อรูท']), sd=clean(r['วันส่ง']);          // ชื่อรูท + วันส่ง (โชว์ในโปรไฟล์)
     const wh=clean(r['WH']).toUpperCase();
-    if(code){                                                     // รหัสร้าน → คลังส่ง + เซลล์ผู้ดูแล (ใช้กับร้านพิเศษ)
+    if(code){                                                     // รหัสร้าน → คลังส่ง + เซลล์ผู้ดูแล + รูท/วันส่ง
       if(wh && !byCode[code]) byCode[code]=shipFromSeller(wh);
       const sn=clean(r['เซลล์ผู้ดูแล']); if(sn && !salesByCode[code]) salesByCode[code]=sn;
+      if(rt && !routeByCode[code]) routeByCode[code]=rt;
+      if(sd && !shipByCode[code]) shipByCode[code]=sd;
     }
+    if(nm){ if(rt && !routeByName[nm]) routeByName[nm]=rt; if(sd && !shipByName[nm]) shipByName[nm]=sd; }   // fallback จับด้วยชื่อร้าน
     if(!wh) return;
     const parts=clean(r['ต.,อ.,จ. ขอพร']).split(',').map(normArea);
     const t=parts[0]||'', a=parts[1]||'', j=parts[2]||'';
@@ -847,7 +883,8 @@ function buildWhByArea(rows){
     if(j)       bump(lvl.jw,   j, wh);
   });
   function major(m){ const o={}; for(const k in m){ let best='',n=-1; for(const wh in m[k]){ if(m[k][wh]>n){ n=m[k][wh]; best=wh; } } o[k]=best; } return o; }
-  return { full:major(lvl.full), ao:major(lvl.ao), jw:major(lvl.jw), byCode:byCode, salesByCode:salesByCode };
+  return { full:major(lvl.full), ao:major(lvl.ao), jw:major(lvl.jw), byCode:byCode, salesByCode:salesByCode,
+           routeByCode:routeByCode, shipByCode:shipByCode, routeByName:routeByName, shipByName:shipByName };
 }
 /* คอลัมน์ WH ในชีต Customer = "คลังเซลล์" → แปลงเป็น "คลังส่งจริง" (เฉพาะร้านใหม่ที่ยังไม่มีเซลล์):
    W3 → W1, C4 → W4, ที่เหลือคงเดิม (W1→W1, W2→W2, W4→W4) */
@@ -873,6 +910,9 @@ function isWalkIn(c){ return !!(c && /ลูกค้าหน้าร้าน
 function specialWarehouse(c){ const code=clean(c&&c.shopCode); const w=(WH_BY_AREA&&WH_BY_AREA.byCode&&WH_BY_AREA.byCode[code])||''; return w||'W1'; }
 /* เซลล์ผู้ดูแลของร้านพิเศษ: จับจากรหัสร้าน (รหัส บีพลัส) ในชีท Customer (คอลัมน์ เซลล์ผู้ดูแล) */
 function specialSalesman(c){ const code=clean(c&&c.shopCode); return (WH_BY_AREA&&WH_BY_AREA.salesByCode&&WH_BY_AREA.salesByCode[code])||''; }
+/* ชื่อรูท + วันส่ง ของลูกค้า (จากชีท Customer) — จับด้วยรหัสร้าน (รหัส บีพลัส) ก่อน ไม่เจอจับชื่อร้าน */
+function custRoute(c){ if(!c||!WH_BY_AREA) return ''; const code=clean(c.shopCode), nm=clean(c.name); return (code&&WH_BY_AREA.routeByCode[code])||(nm&&WH_BY_AREA.routeByName[nm])||''; }
+function custShipDay(c){ if(!c||!WH_BY_AREA) return ''; const code=clean(c.shopCode), nm=clean(c.name); return (code&&WH_BY_AREA.shipByCode[code])||(nm&&WH_BY_AREA.shipByName[nm])||''; }
 function displayWarehouse(c){ if(isSpecial(c)) return specialWarehouse(c); if(isWalkIn(c)) return 'W1'; return warehouseForCustomer(c) || warehouseByArea(c) || 'W1'; }
 
 /* ===================== PROMOTIONS ===================== */
@@ -1248,8 +1288,8 @@ function setSpecial(mode){
 }
 function clearSpecial(){ specialFilter='none'; document.getElementById('specialBanner').style.display='none'; currentPage=1; renderProducts(); }
 
-function onSearch(){ searchTerm=clean(document.getElementById('searchInput').value); currentPage=1; renderProducts(); }
-function clearSearch(){ document.getElementById('searchInput').value=''; searchTerm=''; activeCat='ทั้งหมด'; specialFilter='none'; document.getElementById('specialBanner').style.display='none'; document.getElementById('catLabel').textContent='📂 ทุกหมวดหมู่'; currentPage=1; renderCatDropdown(); renderProducts(); }
+function onSearch(){ const v=document.getElementById('searchInput').value; searchTerm=clean(v); const x=document.getElementById('searchClear'); if(x) x.style.display=v?'flex':'none'; currentPage=1; renderProducts(); }
+function clearSearch(){ document.getElementById('searchInput').value=''; searchTerm=''; activeCat='ทั้งหมด'; specialFilter='none'; document.getElementById('specialBanner').style.display='none'; document.getElementById('catLabel').textContent='📂 ทุกหมวดหมู่'; const x=document.getElementById('searchClear'); if(x) x.style.display='none'; currentPage=1; renderCatDropdown(); renderProducts(); }
 
 /* ===================== SCAN BARCODE ===================== */
 let _scanner=null,_scanLib=false,_scanBusy=false;
@@ -1402,32 +1442,45 @@ function openProduct(name,preferType,hideRec){
   if(!requireLogin()) return;            // ยังไม่ลงทะเบียน → ดูรายละเอียดไม่ได้
   const p=findProduct(name); if(!p) return;
   const units=unitsFor(p); const promo=promosFor(p);
-  const sel=((preferType&&units.find(u=>u.type===preferType))||units.find(u=>u.type==='PA')||units[0]).type;
+  const sel=((preferType&&units.find(u=>u.type===preferType))||units.find(u=>u.type==='CS')||units[0]).type;   // default หน่วยลัง (CS) — เน้นขายลัง
   window._pd={name, units, sel, qty:1};
   const _rk=productRank(p,displayWarehouse(currentCustomer));   // โชว์ทุก rank ต่อท้ายบรรทัดหมวด (ไม่ใส่คำว่า "Rank")
   const meta=[clean(p['CAT BRAND']),clean(p['CAT GROUP']),clean(p['CAT SIZE']),_rk].filter(Boolean).join(' • ');
   const inCart=inCartQtyOf(name);
   document.getElementById('pdBody').innerHTML=`
-    <div class="pd-imgwrap"><img class="pd-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">${stockBandHtml(p)}</div>
-    <div class="pd-name">${name}</div>
-    ${meta?`<div class="pd-meta">${meta}</div>`:''}
-    <div id="pdPrice" class="pd-price"></div>
-    ${promo.length?`<div class="pd-promo">🎁 ${promo.join('<br>')}</div>`:''}
-    ${promoEndHtml(p)}
-    ${clean(p['DESCRIPTION'])?`<div class="pd-desc">${clean(p['DESCRIPTION'])}</div>`:''}
-    <div id="pdTiers" class="pd-tiers"></div>
-    <div class="pd-unit-label">เลือกหน่วยที่ต้องการสั่ง</div>
-    <div class="pd-units" id="pdUnits"></div>
-    <div class="pd-unit-label">จำนวน</div>
-    <div class="stepper pd-qty">
-      <button onclick="pdQty(-1)">−</button>
-      <input type="number" min="1" id="pdQtyInput" value="1" onchange="pdSetQty(this.value)">
-      <button onclick="pdQty(1)">+</button>
+    <div class="pd-grid">
+      <div class="pd-col-img">
+        <div class="pd-imgwrap"><img class="pd-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">${stockBandHtml(p)}</div>
+      </div>
+      <div class="pd-col-info">
+        <div class="pd-name">${name}</div>
+        ${meta?`<div class="pd-meta">${meta}</div>`:''}
+        <div id="pdPrice" class="pd-price"></div>
+        ${promo.length?`<div class="pd-promo">🎁 ${promo.join('<br>')}</div>`:''}
+        ${promoEndHtml(p)}
+        ${clean(p['DESCRIPTION'])?`<div class="pd-desc">${clean(p['DESCRIPTION'])}</div>`:''}
+      </div>
+      <div class="pd-col-unit">
+        <div class="pd-unit-label">เลือกหน่วยที่ต้องการสั่ง</div>
+        <div class="pd-units" id="pdUnits"></div>
+      </div>
     </div>
-    ${inCart?`<div class="txt-sm muted" style="margin-top:8px">🛒 ในตะกร้าแล้ว ${inCart} หน่วย</div>`:''}
-    <button class="btn btn-gold btn-block" style="margin-top:14px" onclick="confirmAddToCart()">🛒 เพิ่มลงตะกร้า</button>
+    <div class="pd-below">
+      <div id="pdTiers" class="pd-tiers"></div>
+      <div class="pd-unit-label">จำนวน</div>
+      <div class="pd-actrow">
+        <div class="stepper pd-qty">
+          <button onclick="pdQty(-1)">−</button>
+          <input type="number" min="1" id="pdQtyInput" value="1" onchange="pdSetQty(this.value)">
+          <button onclick="pdQty(1)">+</button>
+        </div>
+        <button class="btn btn-gold pd-add-btn" onclick="confirmAddToCart()">🛒 เพิ่มลงตะกร้า</button>
+      </div>
+      ${inCart?`<div class="txt-sm muted" style="margin-top:8px">🛒 ในตะกร้าแล้ว ${inCart} หน่วย</div>`:''}
+    </div>
     ${hideRec?'':recommendHtml(p)}`;
   renderPdUnits(); renderPdPrice(); renderPdTiers(); openModal('productModal');
+  const _pm=document.querySelector('#productModal .modal'); if(_pm) _pm.scrollTop=0;   // เปิดมา = เห็นรูปสินค้าเต็มด้านบนเสมอ (ไม่เด้งลงล่าง)
 }
 function renderPdUnits(){
   const pd=window._pd; if(!pd) return;
@@ -1439,7 +1492,7 @@ function pdStrip(s){ return clean(s).replace(/\s*\([^)]*\)\s*/g,'').trim(); }
 function renderPdPrice(){
   const pd=window._pd; const u=pd.units.find(x=>x.type===pd.sel);
   const price=(u.tiers&&u.tiers.length)?tierPriceForQty(u.tiers,pd.qty):u.price;
-  document.getElementById('pdPrice').innerHTML=`${baht(price)} <span style="font-size:13px;color:var(--muted);font-weight:400">/ ${u.name}${u.detail?' ('+u.detail+')':''}</span>`;
+  document.getElementById('pdPrice').innerHTML=`${baht(price)} <span style="font-size:13px;color:var(--muted);font-weight:400">/ ${u.detail||u.name}</span>`;
 }
 function renderPdTiers(){
   const pd=window._pd; const u=pd.units.find(x=>x.type===pd.sel); const el=document.getElementById('pdTiers'); if(!el) return;
@@ -1505,8 +1558,7 @@ function renderProducts(){
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
-        ${currentCustomer?`<div class="p-price"><b>${baht(value)}</b><small>/${word}</small></div>
-        ${unit&&unit!==word?`<div class="p-unit">${unit}</div>`:''}
+        ${currentCustomer?`<div class="p-price"><b>${baht(value)}</b><small>/${unit||word}</small></div>
         <button class="p-add ${inCart?'in':''}" onclick="event.stopPropagation();openProduct('${esc(name)}')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg> ${inCart?('ในตะกร้า '+inCart):'เพิ่มลงตะกร้า'}</button>`:''}
       </div></div>`;
   }).join('');
@@ -1724,6 +1776,7 @@ function renderProfile(){
     const sp=isSpecial(c);
     const wh=sp?specialWarehouse(c):warehouseForCustomer(c);            // ร้านพิเศษ: คลังจากรหัสร้าน (ชีท Customer)
     const salesman=sp?specialSalesman(c):(c.salemanName||'');           // ร้านพิเศษ: เซลล์จากรหัสร้าน (ชีท Customer)
+    const route=custRoute(c), shipDay=custShipDay(c);                   // ชื่อรูท + วันส่ง (ชีท Customer จับด้วยรหัสร้าน)
     const whName={W1:'สมุทรสงคราม',W2:'สุพรรณบุรี',W3:'ราชบุรี',W4:'นครปฐม',HQ:'สำนักงานใหญ่'}[wh]||'';
     const st=c.status||'';
     const stCls=/ยืนยัน|active|ok/i.test(st)&&!/รอ/.test(st)?'st-ok':'st-wait';
@@ -1734,6 +1787,8 @@ function renderProfile(){
       ${addr?`<div class="pinfo"><span class="pk">ที่อยู่</span><span style="text-align:right;max-width:62%">${addr}</span></div>`:''}
       <div class="pinfo"><span class="pk">เซลล์ผู้ดูแล</span><span>${salesman||'รอแอดมินกำหนด'}</span></div>
       <div class="pinfo"><span class="pk">คลังส่ง</span><span>${wh?wh+(whName?' ('+whName+')':''):'รอกำหนด'}</span></div>
+      ${route?`<div class="pinfo"><span class="pk">วันรับออเดอร์</span><span>${route}</span></div>`:''}
+      ${shipDay?`<div class="pinfo"><span class="pk">วันส่งสินค้า</span><span>${shipDay}</span></div>`:''}
     </div>`;
   } else {
     html+=`<div class="profile-card center">
