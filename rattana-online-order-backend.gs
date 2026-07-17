@@ -1,5 +1,5 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.13
+ * Rattana Online Order — Apps Script Backend  v1.14
  * --------------------------------------------------------------
  * รับข้อมูลจากแอป rattana-online-order.html แล้วบันทึกลง Google Sheet
  *   action: "register"  -> เขียนแถวลงชีทลงทะเบียน (gid 1357794184)
@@ -23,7 +23,8 @@ var ORDER_SHEET_GID    = 1594322176;   // สำรอง: เผื่อเป
 var SPECIAL_ORDER_SHEET_NAME = 'Order ร้านส่ง';   // แท็บออเดอร์ร้านพิเศษ (หัวคอลัมน์เหมือน order ทุกอย่าง)
 var CUSTOMER_SHEET_GID = 1169768881;   // ชีท Customer (รหัส บีพลัส, เซลล์ผู้ดูแล, WH)
 var USERS_SHEET_ID     = '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ';   // ชีท Users (ชื่อ-สกุล → รหัสเซลล์ HSW/PMW)
-var SPECIAL_SHEET_GID  = 1471115272;   // ชีท "ร้านทำราคาพิเศษ" (เบอร์, รหัสร้าน, ชื่อร้าน, User ID, ใบกำกับ, Step)
+var SPECIAL_SHEET_GID  = 1471115272;   // ชีท "ร้านทำราคาพิเศษ" (เบอร์, รหัสร้าน, ชื่อร้าน, User ID, ใบกำกับ, Step, ... , Direct)
+var DATA_CENTER_GID    = 467187215;    // ชีท Data Center (map ชื่อเซลล์ → SLMN_CODE/SLMN_NAME ; รหัส ROO ขึ้นต้น "R")
 
 // ───── LINE Messaging API (ส่งสรุปออเดอร์เข้าไลน์ลูกค้า) ─────
 // เอา Channel access token (long-lived) จาก LINE Developers > channel Messaging API ของ OA Rattana_Official
@@ -418,7 +419,8 @@ function applySalesmanFormat(d) {
   if (d.salemanCode) { d.salemanCode = String(d.salemanCode).replace(/^HSW/, 'ROH').replace(/^PM/, 'RO'); }
 }
 
-/* ร้านส่ง: หาเซลล์จริง — รหัสร้าน → Customer(เซลล์ผู้ดูแล+WH) → Users(ชื่อ→รหัสเซลล์ HSW/PMW) ไม่แปลง RO */
+/* ร้านส่ง: หาเซลล์จริง — รหัสร้าน → Customer(เซลล์ผู้ดูแล+WH+ชื่อรูท+วันส่ง)
+   → ช่องทางเปิดบิล: ว่าง = ROO (รหัส R จาก Data Center + ชื่อ "(ROO)") / มี "Direct" = ตาม Customer เดิม (ไม่แปลง) */
 // ตัดคำนำหน้า (คุณ/นาย/นาง/นางสาว/น.ส.) + ช่องว่างออก เพื่อเทียบชื่อข้ามชีท (Customer มี "คุณ", Users ไม่มี)
 function normName_(s){
   s = String(s||'').replace(/\s+/g,'');
@@ -426,43 +428,129 @@ function normName_(s){
 }
 function resolveSpecialSalesman_(d){
   d.salemanName = d.salemanName || ''; d.salemanCode = d.salemanCode || '';
-  var code = String(d.shopCode||'').trim(); if(!code) return;
+  var code = String(d.shopCode||'').trim();
+  // ── ข้อมูลร้านจากชีท Customer (เซลล์ผู้ดูแล + WH + ชื่อรูท + วันส่ง) — จับด้วยรหัสร้าน ──
+  var info = custRouteShip_(code, d.customerName||'');
+  d.route = info.route || ''; d.shipDay = info.shipDay || '';   // → คอลัมน์ AK/AL (ไม่เข้า Supabase)
+  if(info.wh){ d.warehouse = d.warehouse || info.wh; }
+  var name = info.sales || '';
+  if(!name) return;                       // ไม่มีเซลล์ผู้ดูแล → หยุด (route/วันส่ง เติมให้แล้ว)
+  d.salemanName = name;                   // ค่าตั้งต้น = ตาม Customer
+  // ── ร้านนี้เปิดออเดอร์ในชื่อเซลล์แบบไหน — แฟล็ก "Direct" ในชีทร้านพิเศษ (มีค่า=ปกติตาม Customer / ว่าง=แปลงเป็น ROO) ──
+  var direct = specialDirectFlag_(code, d.phone);
+  var e = dcSalesmanFor_(name);           // {rCode,rName,nCode,nName} จาก Data Center
+  if(!direct && e && e.rCode){            // ว่าง → ช่องทาง ROO : รหัส R (ROW/ROH) + ชื่อ "(ROO)"
+    d.salemanName = e.rName || (name + ' (ROO)');
+    d.salemanCode = e.rCode;
+  } else {                                // มี "Direct" → เปิดตาม Customer เดิม (ไม่แปลง) : รหัสปกติ (PMW/HSW)
+    d.salemanName = name;
+    d.salemanCode = (e && e.nCode) ? e.nCode : usersSalesCode_(name);
+  }
+}
+
+/* หา ชื่อรูท + วันส่ง (+ เซลล์ผู้ดูแล + WH) ของร้านจากชีท Customer — จับรหัสบีพลัสก่อน ไม่เจอค่อยจับชื่อร้าน
+   *cache ต่อร้าน 10 นาที* — กันสแกน Customer (~4,000 แถว) ซ้ำทุกครั้งที่ sync ตะกร้า (ตอนออเดอร์เยอะ) */
+function custRouteShip_(code, name){
+  var out = { route:'', shipDay:'', sales:'', wh:'' };
+  code = String(code||'').trim(); name = String(name||'').trim();
+  if(!code && !name) return out;
+  var cache=null, ckey = 'rs_' + (code ? ('c'+code) : ('n'+name));
+  try{ cache = CacheService.getScriptCache(); var hit = cache.get(ckey);
+    if(hit){ var p = JSON.parse(hit); return { route:p[0]||'', shipDay:p[1]||'', sales:p[2]||'', wh:p[3]||'' }; }
+  }catch(_){}
   try{
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-    var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID);
-    var name='', wh='';
-    if(cust){
-      var CH = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
-      var codeC=CH.indexOf('รหัส บีพลัส'), salC=CH.indexOf('เซลล์ผู้ดูแล'), whC=CH.indexOf('WH');
-      var last=cust.getLastRow();
-      if(codeC>=0 && last>=2){
-        var rows=cust.getRange(2,1,last-1,cust.getLastColumn()).getValues();
-        for(var i=0;i<rows.length;i++){ if(String(rows[i][codeC]||'').trim()===code){ name= salC>=0?String(rows[i][salC]||'').trim():''; wh= whC>=0?String(rows[i][whC]||'').trim():''; break; } }
-      }
+    var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID); if(!cust) return out;
+    var last = cust.getLastRow(); if(last<2) return out;
+    var H = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var codeC=H.indexOf('รหัส บีพลัส'), nameC=H.indexOf('ชื่อร้านค้า'),
+        salC=H.indexOf('เซลล์ผู้ดูแล'), whC=H.indexOf('WH'),
+        routeC=H.indexOf('ชื่อรูท'), shipC=H.indexOf('วันส่ง');   // "ชื่อรูท" ตรงตัว (ไม่ใช่ "ชื่อรูท-ตำบล")
+    var rows = cust.getRange(2,1,last-1,cust.getLastColumn()).getValues();
+    var row = null, i;
+    if(code && codeC>=0){ for(i=0;i<rows.length;i++){ if(String(rows[i][codeC]||'').trim()===code){ row=rows[i]; break; } } }
+    if(!row && name && nameC>=0){ for(i=0;i<rows.length;i++){ if(String(rows[i][nameC]||'').trim()===name){ row=rows[i]; break; } } }
+    if(row){
+      out.route   = routeC>=0 ? String(row[routeC]||'').trim() : '';
+      out.shipDay = shipC>=0  ? String(row[shipC]||'').trim()  : '';
+      out.sales   = salC>=0   ? String(row[salC]||'').trim()   : '';
+      out.wh      = whC>=0    ? String(row[whC]||'').trim()    : '';
     }
-    if(name) d.salemanName = name;
-    if(wh){ d.warehouse = d.warehouse || wh; }
-    // ชื่อเซลล์ → รหัสเซลล์ (HSW/PMW) จาก Users — หาคอลัมน์รหัสด้วย pattern (คอลัมน์รหัสไม่มีหัวชัดเจน)
-    if(name){
-      var us = SpreadsheetApp.openById(USERS_SHEET_ID);
-      var ush = us.getSheets()[0];
-      var ulast = ush.getLastRow();
-      if(ulast>=2){
-        var UH = ush.getRange(1,1,1,ush.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
-        var nameC = UH.indexOf('ชื่อ - สกุล');
-        if(nameC>=0){
-          var urows = ush.getRange(2,1,ulast-1,ush.getLastColumn()).getValues();
-          var norm = normName_(name);
-          for(var j=0;j<urows.length;j++){
-            if(normName_(urows[j][nameC])===norm){
-              for(var k=0;k<urows[j].length;k++){ var v=String(urows[j][k]||'').trim(); if(/^(HSW|PMW|SW|ROW|ROH)\d+$/i.test(v)){ d.salemanCode=v; break; } }
-              break;
-            }
-          }
-        }
+  }catch(e){}
+  try{ if(cache) cache.put(ckey, JSON.stringify([out.route,out.shipDay,out.sales,out.wh]), 600); }catch(_){}  // 10 นาที
+  return out;
+}
+
+/* Data Center (map ชื่อเซลล์) : คืน {rCode,rName,nCode,nName} ของเซลล์ชื่อนี้ — rCode = รหัส ROO (ขึ้นต้น "R") */
+function dcSalesmanFor_(name){
+  var norm = normName_(name); if(!norm) return null;
+  var out = null;
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var dc = getSheetByGid(ss, DATA_CENTER_GID); if(!dc) return null;
+    var last = dc.getLastRow(); if(last<2) return null;
+    var H = dc.getRange(1,1,1,dc.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var nameC=H.indexOf('SLMN_NAME'), codeC=H.indexOf('SLMN_CODE'), baseC=H.indexOf('Sale No ROO');
+    if(codeC<0 || nameC<0) return null;
+    var rows = dc.getRange(2,1,last-1,dc.getLastColumn()).getValues();
+    for(var i=0;i<rows.length;i++){
+      var code=String(rows[i][codeC]||'').trim(); if(!code) continue;
+      var nm=String(rows[i][nameC]||'').trim();
+      var base=baseC>=0?String(rows[i][baseC]||'').trim():'';
+      var key=normName_((base||nm).replace(/\(\s*roo\s*\)/i,''));   // "Sale No ROO" เป็นชื่อกลาง (เหมือนกันทั้ง 2 แถว)
+      if(key!==norm) continue;
+      out = out || {};
+      // รหัส ROO = ขึ้นต้น "RO" เท่านั้น (ROW/ROH — มาจาก PM→RO, HSW→ROH) ; RPBC/TLW/GP/GM ฯลฯ ไม่ใช่ ROO
+      if(/^RO/i.test(code)){ out.rCode=code; out.rName=nm; } else { out.nCode=code; out.nName=nm; }
+    }
+  }catch(e){}
+  return out;
+}
+
+/* แฟล็ก "Direct" (คอลัมน์ K ในชีทร้านพิเศษ) : มีค่า = เปิดชื่อเซลล์ปกติตาม Customer / ว่าง = แปลงเป็น ROO */
+function specialDirectFlag_(code, phone){
+  code = String(code||'').trim(); phone = String(phone||'').replace(/\D/g,'');
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = getSheetByGid(ss, SPECIAL_SHEET_GID); if(!sh) return false;
+    var last = sh.getLastRow(); if(last<2) return false;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var dC=H.indexOf('Direct'); if(dC<0) return false;   // ยังไม่เพิ่มคอลัมน์ → ถือว่า ROO (default)
+    var codeC=H.indexOf('รหัสร้าน'), phC=H.indexOf('เบอร์');
+    var rows = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    var phoneHit = false;
+    for(var i=0;i<rows.length;i++){
+      var flag = String(rows[i][dC]||'').trim()!=='';
+      if(code && codeC>=0 && String(rows[i][codeC]||'').trim()===code) return flag;   // ตรง identity → ใช้ค่าของแถวนั้น
+      if(phone && phC>=0 && String(rows[i][phC]||'').replace(/\D/g,'')===phone && flag) phoneHit = true;
+    }
+    return phoneHit;   // ไม่เจอ identity ตรง → ถ้าแถวใดของเบอร์นี้มี Direct = ถือว่าปกติ
+  }catch(e){ return false; }
+}
+
+/* ชื่อเซลล์ → รหัสเซลล์ปกติ (HSW/PMW) จากชีท Users — fallback เมื่อ Data Center ไม่มีชื่อนี้ */
+function usersSalesCode_(name){
+  try{
+    var us = SpreadsheetApp.openById(USERS_SHEET_ID);
+    var ush = us.getSheets()[0];
+    var ulast = ush.getLastRow(); if(ulast<2) return '';
+    var UH = ush.getRange(1,1,1,ush.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var nameC = UH.indexOf('ชื่อ - สกุล'); if(nameC<0) return '';
+    var urows = ush.getRange(2,1,ulast-1,ush.getLastColumn()).getValues();
+    var norm = normName_(name);
+    for(var j=0;j<urows.length;j++){
+      if(normName_(urows[j][nameC])===norm){
+        for(var k=0;k<urows[j].length;k++){ var v=String(urows[j][k]||'').trim(); if(/^(HSW|PMW|SW|ROW|ROH)\d+$/i.test(v)) return v; }
+        return '';
       }
     }
   }catch(e){}
+  return '';
+}
+
+/* ปกติ (ROO retail) : เติม ชื่อรูท + วันส่ง จาก Customer ลง d — คอลัมน์ AK/AL (ไม่เข้า Supabase) */
+function fillRouteShip_(d){
+  try{ var ri = custRouteShip_(d.shopCode||'', d.customerName||''); d.route = ri.route||''; d.shipDay = ri.shipDay||''; }catch(e){}
 }
 
 /* ───────── ร้านส่งเข้าผ่าน LINE → เก็บ User ID ลงชีท "ร้านทำราคาพิเศษ" (คอลัมน์ User ID) ─────────
@@ -521,6 +609,7 @@ function writeOrderToSheet(d, opts) {
     var shopCol=col('ชื่อร้าน'), codeCol=col('รหัสร้าน');   // ร้านส่ง: อัปเดตตัวตน (ใบกำกับ) ตอนกดส่ง
     var dateCol=col('วัน'), timeCol=col('เวลา');   // กดยืนยัน → เปลี่ยนเป็นวัน/เวลาที่กดส่ง (draft อาจคนละวัน)
     var deliverCol=col('รูปแบบการจัดส่ง');   // อัปเดตทุกแถวตามค่าปัจจุบัน (กันบิลเดียวปนกันถ้าเปลี่ยนวิธีรับกลางคัน)
+    var noteCol=col('หมายเหตุ');   // sync หมายเหตุให้แถวเดิม (draft append ตอน note ยังว่าง → confirm ค่อยมี — เหมือน deliver)
     var _now = new Date(), nowDate = Utilities.formatDate(_now,'Asia/Bangkok','dd/MM/yyyy'), nowTime = Utilities.formatDate(_now,'Asia/Bangkok','HH.mm');
     var items = d.items || [];
 
@@ -554,6 +643,7 @@ function writeOrderToSheet(d, opts) {
         if (priceCol>=0)  sh.getRange(ex.row, priceCol+1).setValue(it.price || 0);
         if (totalCol>=0)  sh.getRange(ex.row, totalCol+1).setValue(it.total || 0);
         if (deliverCol>=0 && d.deliver) sh.getRange(ex.row, deliverCol+1).setValue(d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
+        if (noteCol>=0 && d.note) sh.getRange(ex.row, noteCol+1).setValue(d.note);   // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
           if (shopCol>=0) sh.getRange(ex.row, shopCol+1).setValue(it.shopName || d.customerName || '');
           if (codeCol>=0) sh.getRange(ex.row, codeCol+1).setValue(it.shopCode || d.shopCode || '');
@@ -597,7 +687,9 @@ function appendOrderRow(sh, headers, bcCol, d, it) {
     'billId': d.orderId || '',                     // เลขที่ออเดอร์ (ORD...) ลงช่อง billId ให้แอดมิน/Roo จับกลุ่มบิล
     'โปรที่ใช้': it.promo || '',
     'หมายเหตุ': d.note || '',
-    'รูปแบบการจัดส่ง': d.deliver || ''     // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
+    'รูปแบบการจัดส่ง': d.deliver || '',    // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
+    'ชื่อรูท': d.route || '',               // คอลัมน์ AK — จาก Customer (map ตามชื่อหัวคอลัมน์ ; ไม่เข้า Supabase)
+    'วันส่ง': d.shipDay || ''               // คอลัมน์ AL — จาก Customer (map ตามชื่อหัวคอลัมน์ ; ไม่เข้า Supabase)
   };
   var vmap = {};
   for (var k in v) vmap[normHead(k)] = v[k];
@@ -629,7 +721,7 @@ function orderSignature(d) {
 function handleOrder(d) {
   var special = !!d.special;
   if (special) { resolveSpecialSalesman_(d); try{ captureSpecialUid_(d.uid, d.phone); }catch(e){} }  // ร้านส่ง: เซลล์จริง + เก็บ User ID
-  else { applySalesmanFormat(d); }                   // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO
+  else { applySalesmanFormat(d); fillRouteShip_(d); } // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO + เติมชื่อรูท/วันส่งจาก Customer
   if (!d.status) d.status = 'อนุมัติ';              // กดยืนยัน = อนุมัติ (ถ้าแอปไม่ได้ส่ง status รายชิ้นมา)
   // ── กันออเดอร์เบิ้ลจากหลายเครื่อง/กดซ้ำ: ร้านเดียวกัน + รายการเหมือนเดิม ภายใน 2 นาที = ซ้ำ → ไม่เขียน/ไม่ push ซ้ำ ──
   var phone = String(d.phone||'').replace(/\D/g,'');
@@ -660,7 +752,7 @@ function handleSyncOrder(d) {
   if (!d.orderId) return { ok:false, error:'no orderId' };
   var special = !!d.special;
   if (special) { resolveSpecialSalesman_(d); }       // ร้านส่ง: เซลล์จริงจาก Customer (draft ลงชื่อ default)
-  else { applySalesmanFormat(d); }                   // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO
+  else { applySalesmanFormat(d); fillRouteShip_(d); } // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO + เติมชื่อรูท/วันส่งจาก Customer
   // ร้านส่ง → draft ลงชีท "Order ร้านส่ง" (สถานะรออนุมัติ) กันออเดอร์หาย ; ปกติ → ชีท order + Supabase
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, skipIfConfirmed:true})
                   : writeOrderToSheet(d, {skipIfConfirmed:true});
