@@ -1,5 +1,5 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.14
+ * Rattana Online Order — Apps Script Backend  v1.16
  * --------------------------------------------------------------
  * รับข้อมูลจากแอป rattana-online-order.html แล้วบันทึกลง Google Sheet
  *   action: "register"  -> เขียนแถวลงชีทลงทะเบียน (gid 1357794184)
@@ -41,6 +41,10 @@ var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้อง�
 // SUPABASE_KEY = service_role key (Settings > API) — เก็บใน .gs เท่านั้น ห้ามใส่ในฝั่งเว็บ
 var SUPABASE_URL = 'https://ncmgqigufxmlgiqfisdf.supabase.co';
 var SUPABASE_KEY = 'PASTE_SERVICE_ROLE_KEY';
+// ⏸️ สวิตช์ Supabase แบบใหม่ — เปิดเมื่อพร้อม (ต้องสร้างตาราง roo_special_sales + RLS ก่อน):
+//   true  = roo_sales เก็บทุกสถานะ (รวม "ไม่อนุมัติ"/ลูกค้าลบ) + ร้านส่ง→ตาราง roo_special_sales
+//   false = พฤติกรรมเดิม (roo_sales เฉพาะ "อนุมัติ" · ร้านส่งไม่เข้า Supabase)
+var SUPA_ALL = false;
 /* ── ทดสอบ: เลือกฟังก์ชันนี้ใน Apps Script แล้วกด Run → ดู Execution log ว่าได้ HTTP อะไร ── */
 function testSupabaseInsert(){
   var resp = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/roo_sales', {
@@ -54,12 +58,13 @@ function testSupabaseInsert(){
   Logger.log('HTTP ' + resp.getResponseCode());
   Logger.log('BODY ' + resp.getContentText());
 }
-function pushOrderToSupabase(d){
+function pushOrderToSupabase(d, table){
+  table = table || 'roo_sales';   // ROO ปกติ = roo_sales / ร้านส่ง = roo_special_sales
   if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0) return; // ยังไม่ตั้งค่า
   var now = new Date();
   var dateISO = Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd');
   var timeStr = Utilities.formatDate(now,'Asia/Bangkok','HH.mm');
-  var rows = (d.items||[]).filter(function(it){ return String(it.status||d.status||'')==='อนุมัติ'; }).map(function(it){   // เก็บแต่รายการที่อนุมัติ (ไม่เอาที่ลูกค้าลบ)
+  var rows = (d.items||[]).filter(function(it){ var st=String(it.status||d.status||''); return SUPA_ALL ? st!=='รออนุมัติ' : st==='อนุมัติ'; }).map(function(it){   // SUPA_ALL=true: เข้าหมดยกเว้นรออนุมัติ / false: เฉพาะอนุมัติ (เดิม)
     return {
       'วัน': dateISO, 'เวลา': timeStr, 'email': d.uid||'',
       'ชื่อ-สกุล': d.salemanName||'', 'รหัสเซลล์': d.salemanCode||'',
@@ -75,7 +80,7 @@ function pushOrderToSupabase(d){
     };
   });
   if(!rows.length) return;
-  var base = SUPABASE_URL + '/rest/v1/roo_sales';
+  var base = SUPABASE_URL + '/rest/v1/' + table;
   // ── กันออเดอร์ซ้ำ: ลบแถวเดิมของ orderId นี้ก่อน แล้วค่อยเขียนชุดใหม่ → เหลือชุดเดียวเสมอ ──
   var oid = d.orderId || '';
   if(oid){
@@ -742,7 +747,7 @@ function handleOrder(d) {
   if (!r.ok) return r;
   try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
   try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
-  if (!special) { try { pushOrderToSupabase(d); } catch (e) {} }   // ร้านส่งยังไม่เข้า Supabase (ยกเว้นไว้ก่อน)
+  try { if(SUPA_ALL) pushOrderToSupabase(d, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // SUPA_ALL=false → ROO เท่านั้น (เดิม) / true → ร้านส่งเข้า roo_special_sales ด้วย
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   return { ok:true, message:'order saved', count:r.count };
 }
@@ -757,7 +762,7 @@ function handleSyncOrder(d) {
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, skipIfConfirmed:true})
                   : writeOrderToSheet(d, {skipIfConfirmed:true});
   if (!r.ok) return r;
-  if (!special) { try { pushOrderToSupabase(d); } catch (e) {} }   // ร้านส่งยังไม่เข้า Supabase
+  try { if(SUPA_ALL) pushOrderToSupabase(d, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // SUPA_ALL=false → ROO เท่านั้น (เดิม) / true → ร้านส่งเข้า roo_special_sales ด้วย (draft รออนุมัติ = ยังไม่เข้า filter)
   return { ok:true, message:'order synced', count:r.count };
 }
 
@@ -996,14 +1001,56 @@ function pushLineOrder(d, sh){
   });
 }
 /* ═══════════════════════════════════════════════════════════════════
-   ⏰ เตือนร้านที่ "ลืมกดยืนยันออเดอร์" — รันทุกวัน 17:00 (เวลาไทย)
+   ⏰ เตือนร้านที่ "ลืมกดยืนยันออเดอร์" — รันทุกวัน 18:00 (เวลาไทย)
    เงื่อนไข: วันนี้ = "วันจด" (รูท) ของร้าน + มีออเดอร์ "รออนุมัติ" ค้างในตะกร้า + ยังไม่เคยเตือนออเดอร์นี้
    ส่งไลน์เข้า "User ID ตัวหลัก" ของร้าน  → ตั้ง trigger ครั้งเดียวด้วย setupRemindTrigger()
    ═══════════════════════════════════════════════════════════════════ */
 function setupRemindTrigger(){
   ScriptApp.getProjectTriggers().forEach(function(t){ if(t.getHandlerFunction()==='remindUnconfirmedOrders') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('remindUnconfirmedOrders').timeBased().everyDays(1).atHour(17).inTimezone('Asia/Bangkok').create();
-  return 'ตั้งเตือน 17:00 ทุกวันแล้ว';
+  ScriptApp.newTrigger('remindUnconfirmedOrders').timeBased().everyDays(1).atHour(18).inTimezone('Asia/Bangkok').create();
+  return 'ตั้งเตือน 18:00 ทุกวันแล้ว';
+}
+// 🧪 ทดสอบ "ข้อความเตือน" อย่างปลอดภัย: ใส่ LINE User ID ของตัวเอง แล้วกด Run → ดูข้อความในไลน์ตัวเอง (ไม่แตะลูกค้าจริง)
+function testRemindMe(){
+  var UID = 'PASTE_TEST_LINE_UID';   // ← ใส่ User ID ไลน์ของคุณ (ก็อปจากคอลัมน์ "User ID" ในชีทลงทะเบียน)
+  if(String(UID).indexOf('PASTE')===0){ Logger.log('ใส่ UID ทดสอบใน testRemindMe ก่อน'); return 'ยังไม่ได้ใส่ UID'; }
+  pushLineRemind_(UID);
+  return 'ส่งข้อความทดสอบไปที่ '+UID+' แล้ว';
+}
+// 🔍 ดูว่า "วันนี้จะเตือนร้านไหนบ้าง" โดยไม่ส่งจริง (dry-run) → เช็คก่อนยิงจริง
+function previewRemindToday(){
+  var today=thaiWeekday_();
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var reg=getSheetByGid(ss,REG_SHEET_GID); if(!reg){ Logger.log('ไม่เจอชีทลงทะเบียน'); return; }
+  var H=reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+  var nameC=H.indexOf('ชื่อ / ร้านค้า'), uidC=H.indexOf('User ID'), dayC=H.indexOf('วันจด');
+  if(nameC<0||uidC<0||dayC<0){ Logger.log('ไม่เจอคอลัมน์ ชื่อ / User ID / วันจด'); return; }
+  var last=reg.getLastRow(); if(last<2){ Logger.log('ไม่มีข้อมูล'); return; }
+  var rows=reg.getRange(2,1,last-1,reg.getLastColumn()).getValues();
+  var pending=pendingByShop_();
+  var props=PropertiesService.getScriptProperties();
+  var list=[];
+  for(var i=0;i<rows.length;i++){
+    var shop=String(rows[i][nameC]||'').trim(), uid=String(rows[i][uidC]||'').trim();
+    if(!shop||!uid) continue;
+    if(normDay_(rows[i][dayC])!==today) continue;
+    var oid=pending[shop]; if(!oid) continue;
+    var done=!!props.getProperty('reminded_'+oid);
+    list.push('• '+shop+'  ['+oid+']'+(done?'  (เตือนไปแล้ว)':'  ← จะเตือน'));
+  }
+  // ร้านส่ง (จากชีท Order ร้านส่ง ตามชื่อรูท=วันนี้)
+  try { specialPendingToday_(today).forEach(function(s){
+    var done=!!props.getProperty('reminded_'+s.oid);
+    list.push('• [ร้านส่ง] '+(s.shop||s.uid)+'  ['+s.oid+']'+(done?'  (เตือนไปแล้ว)':'  ← จะเตือน'));
+  }); } catch(e){}
+  Logger.log('📅 วันนี้ = '+today+'\nร้านรอบวันนี้ที่มีตะกร้าค้าง = '+list.length+' ร้าน\n'+(list.join('\n')||'(ไม่มี)'));
+  return list;
+}
+// ♻️ ล้างเครื่องหมาย "เตือนไปแล้ว" ทั้งหมด (เผื่ออยากทดสอบซ้ำ)
+function clearRemindedFlags(){
+  var props=PropertiesService.getScriptProperties(), all=props.getProperties(), n=0;
+  for(var k in all){ if(k.indexOf('reminded_')===0){ props.deleteProperty(k); n++; } }
+  Logger.log('ล้างเครื่องหมายเตือนแล้ว '+n+' รายการ'); return n;
 }
 // ชื่อวันไทยของวันนี้ (โซนเวลาไทย)
 function thaiWeekday_(){
@@ -1038,6 +1085,31 @@ function pendingByShop_(){
   }
   return out;
 }
+/* ร้านส่ง (ร้านทำราคาพิเศษ): หาตะกร้าค้าง "รออนุมัติ" ในชีท Order ร้านส่ง ที่ "ชื่อรูท"(วันรอบรถ)=วันนี้
+   คืน [{uid, oid, shop}] — uid = คอลัมน์ email (LINE id คนสั่ง) ; ชื่อรูท มากับแถวออเดอร์อยู่แล้ว (คอลัมน์ AK) */
+function specialPendingToday_(today){
+  var res=[];
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME); if(!sh) return res;
+  var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
+  var uidC=col('email'), routeC=col('ชื่อรูท'), oidC=col('orderId'), stC=col('สถานะอนุมัติ'), typeC=col('รูปแบบ'), shopC=col('ชื่อร้าน');
+  if(uidC<0||routeC<0||oidC<0||stC<0) return res;
+  var last=sh.getLastRow(); if(last<2) return res;
+  var data=sh.getRange(2,1,last-1,headers.length).getValues();
+  var best={};   // uid -> orderId ใหม่สุด (ที่ชื่อรูท=วันนี้)
+  for(var r=0;r<data.length;r++){
+    if(String(data[r][stC]||'').trim()!=='รออนุมัติ') continue;
+    if(typeC>=0 && String(data[r][typeC]).trim()==='แถม') continue;
+    if(normDay_(data[r][routeC])!==today) continue;
+    var uid=String(data[r][uidC]||'').trim(); if(!uid) continue;
+    var oid=String(data[r][oidC]||'').trim();
+    var shop=shopC>=0?String(data[r][shopC]||'').trim():'';
+    if(!best[uid] || oid>best[uid].oid) best[uid]={oid:oid, shop:shop};
+  }
+  for(var u in best) res.push({uid:u, oid:best[u].oid, shop:best[u].shop});
+  return res;
+}
 function remindUnconfirmedOrders(){
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;
   var today = thaiWeekday_(); if(!today) return;
@@ -1062,6 +1134,11 @@ function remindUnconfirmedOrders(){
     pushLineRemind_(uid);
     props.setProperty(rkey,'1');
   }
+  // ── ร้านส่ง (ร้านทำราคาพิเศษ): เตือนตาม "ชื่อรูท" (วันรอบรถ) ในชีท Order ร้านส่ง ──
+  try { specialPendingToday_(today).forEach(function(s){
+    var rk='reminded_'+s.oid; if(props.getProperty(rk)) return;
+    pushLineRemind_(s.uid); props.setProperty(rk,'1');
+  }); } catch(e){}
 }
 // Flex น่ารักๆ เตือนลืมกดยืนยัน + ปุ่มเปิดแอป
 function pushLineRemind_(uid){
