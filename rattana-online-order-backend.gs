@@ -2143,3 +2143,17 @@ function fixTimeColumn(){
   SpreadsheetApp.flush();
   return 'เสร็จแล้ว — ดูรายละเอียดใน Logger';
 }
+
+/* ── ปลดล็อก dedup (ปุ่มฉุกเฉิน + ให้ trigger auto-clear เรียกใช้) ── */
+function clearOrderDedup(){
+  var props=PropertiesService.getScriptProperties();
+  var all=props.getProperties(), n=0;
+  for(var k in all){ if(k.indexOf('lastorder_')===0){ props.deleteProperty(k); n++; } }
+  Logger.log('🧹 ล้าง dedup แล้ว '+n+' รายการ');
+  return n;
+}
+function setupClearDedupTrigger(){
+  ScriptApp.getProjectTriggers().forEach(function(t){ if(t.getHandlerFunction()==='clearOrderDedup') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('clearOrderDedup').timeBased().everyMinutes(15).create();
+  return 'ตั้งล้าง dedup อัตโนมัติทุก 15 นาทีแล้ว';
+}
