@@ -1,5 +1,10 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.23
+ * Rattana Online Order — Apps Script Backend  v1.24
+ *   v1.24: 🕘 เวลาในชีท "ครบทุกหลัก" เสมอ (09.07 / 10.12 / 23.09 / 11.00)
+ *          เดิมชีทกลืนเวลาที่เป็นข้อความให้กลายเป็นตัวเลข → 09.07=9.07 · 14.30=14.3 · 11.00=11 (เรียงเวลาเพี้ยน อ่านยาก)
+ *          ① writeOrderToSheet ตั้ง format '@' คอลัมน์เวลา ทั้งตอน append แถวใหม่และตอนอัปเดตแถวเดิม
+ *          ② helper hhmm_() ประกอบเวลากลับให้ครบหลัก (นาทีเดิม 2 หลักเสมอ → ".3" = 30 นาที) ใช้ตอนส่งขึ้น Supabase + แท็บสรุปออเดอร์
+ *          ③ fixTimeColumn() — รันมือครั้งเดียว ซ่อมแถวเก่าทั้งชีท
  *   v1.23: 🎯 fix "กดยืนยันแล้วสถานะไม่เปลี่ยน รออนุมัติ→อนุมัติ" (ต้นเหตุจริง = แอปเช็คสถานะระดับบิล
  *          บิลที่ยืนยันบางส่วนมี "อนุมัติ" ปนอยู่ → แอปคิดว่าส่งแล้ว ไม่ส่งจริง + ล้างตะกร้า) — 3 จุด:
  *          1) getOrderStatus คืน lines:[{k,st}] สถานะ "รายชิ้น" (lineKey บาร์โค้ด|ขาย/แถม|หน่วย) + หาแถวด้วย TextFinder (เร็ว)
@@ -179,7 +184,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.23-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.24-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -301,7 +306,7 @@ function getOrdersFor(shop, uid, code){
   if(cOid<0 || cStatus<0) return out;
   var last = sh.getLastRow(); if(last<2) return out;
   function fdate(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy') : String(v||'').trim(); }
-  function ftime(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','HH.mm') : String(v||'').trim(); }
+  function ftime(v){ return hhmm_(v); }   // ⭐ v1.24: แท็บ "สรุปออเดอร์" ในแอปโชว์เวลาครบหลัก (เดิมโชว์ 9.07 / 14.3 ตามที่ชีทกลืน)
   function parseD(s){ var m=String(s||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3],+m[2]-1,+m[1]) : null; }
   var cutoff=new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate()-13);   // วันนี้ + 13 วันก่อน = 14 วัน
   // ── อ่านเฉพาะแถวช่วง 14 วันล่าสุด (ออเดอร์ append ตามเวลา → อยู่ท้ายชีท) — กันอ่านทั้งชีทช้า/timeout ──
@@ -702,6 +707,18 @@ function typeKey(t){ return String(t||'').trim()==='แถม' ? 'แถม' : '
 function lineKey(barcode, type, unit){
   return String(barcode||'').trim() + '|' + typeKey(type) + '|' + String(unit||'').trim();
 }
+/* ⭐ v1.24: คืนเวลาแบบ "ครบทุกหลัก" เสมอ → 09.07 / 10.12 / 23.09 / 11.00
+   ทำไมต้องมี: ชีทเคยกลืนเวลาที่เป็นข้อความให้กลายเป็น "ตัวเลข" (09.07→9.07 · 14.30→14.3 · 11.00→11)
+   แถวเก่าในชีทจึงเป็นตัวเลขอยู่ — ฟังก์ชันนี้ประกอบกลับให้ถูก (นาทีเดิมเป็น 2 หลักเสมอ → ".3" คือ 30 นาที)
+   ใช้ตอนอ่านออกไปแสดง/ส่งขึ้น Supabase ; แถวใหม่ตั้ง format '@' ไว้แล้วจึงไม่โดนกลืนอีก */
+function hhmm_(v){
+  if (v instanceof Date) return Utilities.formatDate(v,'Asia/Bangkok','HH.mm');
+  var s = String(v==null?'':v).trim();
+  if (s === '') return '';
+  var m = s.match(/^(\d{1,2})(?:[.:](\d{1,2}))?$/);
+  if (!m) return s;                                   // รูปแบบแปลกๆ → คืนตามเดิม ไม่เดา
+  return ('0'+m[1]).slice(-2) + '.' + ((m[2]||'0') + '00').slice(0,2);   // ชั่วโมงเติม 0 หน้า · นาทีเติม 0 ท้าย
+}
 function writeOrderToSheet(d, opts) {
   opts = opts || {};
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -805,7 +822,9 @@ function writeOrderToSheet(d, opts) {
       for (var s in m) { var si = Number(s); if (lo===null || si<lo) lo=si; if (hi===null || si>hi) hi=si; }
       var vals = [];
       for (var i=lo; i<=hi; i++) vals.push([ m.hasOwnProperty(i) ? m[i] : block[i][ci] ]);
-      sh.getRange(blockTop + lo, ci+1, vals.length, 1).setValues(vals);
+      var _rng = sh.getRange(blockTop + lo, ci+1, vals.length, 1);
+      if (ci === timeCol) _rng.setNumberFormat('@');   // ⭐ v1.24: เวลาเป็น "ข้อความ" (ไม่งั้นชีทแปลงเป็นตัวเลข: 09.07→9.07, 14.30→14.3, 11.00→11)
+      _rng.setValues(vals);
     }
     // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
     if (newRows.length) {
@@ -813,6 +832,7 @@ function writeOrderToSheet(d, opts) {
       var need = (start + newRows.length - 1) - sh.getMaxRows();
       if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
       if (bcCol >= 0) sh.getRange(start, bcCol+1, newRows.length, 1).setNumberFormat('@');   // ตั้งรูปแบบ "ข้อความ" ก่อนเขียน → บาร์โค้ดยาวไม่กลายเป็น 8.85E+12
+      if (timeCol >= 0) sh.getRange(start, timeCol+1, newRows.length, 1).setNumberFormat('@');   // ⭐ v1.24: เวลาครบทุกหลัก 09.07 / 10.12 / 23.09 (ก่อนหน้านี้โดนชีทกลืนเป็นตัวเลข)
       sh.getRange(start, 1, newRows.length, headers.length).setValues(newRows);
     }
     SpreadsheetApp.flush();   // ดันลงชีทให้จบก่อนคืนค่า → getOrderStatus (คนละ execution) เห็น "อนุมัติ" ทันที ไม่ต้องรอ LINE/Supabase
@@ -976,7 +996,7 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   function cell(name, v){
     if (NUM[name]) { var s=String(v==null?'':v).replace(/,/g,'').trim(); if(s==='')return null; var n=Number(s); return isNaN(n)?null:n; }
     if (DATEC[name]) return (v==null||String(v)==='') ? null : toISO(v);
-    if (TIMEC[name]) { if(v instanceof Date) return Utilities.formatDate(v,'Asia/Bangkok','HH.mm'); var s=String(v||''); return s===''?null:s; }
+    if (TIMEC[name]) { var s=hhmm_(v); return s===''?null:s; }   // ⭐ v1.24: เวลาครบหลักเสมอ (แถวเก่าที่ชีทกลืนเป็นตัวเลข 14.3 → "14.30")
     if (v instanceof Date) return Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy');
     var s=String(v==null?'':v); return s===''?null:s;
   }
@@ -2091,4 +2111,35 @@ function debugSpecialPending(){
     out.push('• '+(shop||'-')+' | ชื่อรูท='+(route||'(ว่าง)')+' | '+(uid?'มี uid ✓':'ไม่มี uid ✗')+'  ['+oid+']');
   }
   Logger.log('ร้านส่งค้างทั้งหมด (ทุกวัน) = '+out.length+' บิล\n'+(out.join('\n')||'(ไม่มี)'));
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ⭐ v1.24 — ซ่อมคอลัมน์ "เวลา" ของแถวเก่าให้ครบทุกหลัก (รันมือครั้งเดียว)
+   เดิมชีทกลืนเวลาที่เป็นข้อความให้กลายเป็นตัวเลข: 09.07→9.07 · 14.30→14.3 · 11.00→11
+   ฟังก์ชันนี้แปลงกลับเป็นข้อความ "HH.mm" + ตั้ง format ทั้งคอลัมน์เป็น "ข้อความ" กันโดนกลืนอีก
+   วิธีใช้: เลือกฟังก์ชัน fixTimeColumn ในเอดิเตอร์ → Run → ดู Logger ว่าซ่อมกี่แถว
+   (แตะเฉพาะคอลัมน์ "เวลา" เท่านั้น · แถวที่ถูกอยู่แล้วไม่เขียนทับ)
+   ═══════════════════════════════════════════════════════════════════ */
+function fixTimeColumn(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(nm){
+    var sh = ss.getSheetByName(nm);
+    if (!sh) { Logger.log('ข้าม "' + nm + '" (ไม่เจอแท็บ)'); return; }
+    var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var tC = -1; for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead('เวลา')) { tC=i; break; } }
+    if (tC < 0) { Logger.log('ข้าม "' + nm + '" (ไม่เจอคอลัมน์ เวลา)'); return; }
+    var last = sh.getLastRow(); if (last < 2) { Logger.log('ข้าม "' + nm + '" (ชีทว่าง)'); return; }
+    var rng = sh.getRange(2, tC+1, last-1, 1);
+    var vals = rng.getValues(), out = [], fixed = 0;
+    for (var r=0;r<vals.length;r++){
+      var cur = vals[r][0], nv = hhmm_(cur);
+      if (nv !== String(cur)) fixed++;
+      out.push([nv]);
+    }
+    rng.setNumberFormat('@');   // กันชีทกลืนซ้ำ (แถวใหม่ก็ตั้ง '@' ใน writeOrderToSheet แล้ว)
+    rng.setValues(out);
+    Logger.log('✅ "' + nm + '" ซ่อมเวลา ' + fixed + ' แถว (จากทั้งหมด ' + (last-1) + ')');
+  });
+  SpreadsheetApp.flush();
+  return 'เสร็จแล้ว — ดูรายละเอียดใน Logger';
 }
