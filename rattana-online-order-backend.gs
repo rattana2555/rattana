@@ -891,7 +891,9 @@ function handleOrder(d) {
            เดิมตัดทิ้งทันทีที่ลายเซ็นซ้ำ → ถ้ารอบก่อนล้มกลางทาง (หมดเวลา/เน็ตหลุด/ชีทช้า) ลูกค้ากดซ้ำก็ไม่มีอะไรถูกเขียน
            = หมุนค้าง กดยังไงก็ไม่ผ่านจนครบ 5 นาที ← สาเหตุ "กดไม่ได้สักที" */
         var done = false;
-        try { done = !!getOrderStatus(pOid || d.orderId, special).approved; } catch(e){}
+        /* ⭐ v1.23: ต้อง "อนุมัติครบทั้งบิล ไม่มีแถวรอค้าง" ถึงนับว่าเสร็จ — บิลยืนยันบางส่วนมี approved ปนอยู่
+           ถ้าเช็คแค่ approved → retry ที่รอบก่อนเขียนไม่ครบจะโดนกลืนเป็น duplicate 5 นาที (เขียนซ้ำปลอดภัยอยู่แล้ว = update-in-place) */
+        try { var pst = getOrderStatus(pOid || d.orderId, special); done = !!(pst.approved && !pst.pending); } catch(e){}
         if (done) return { ok:true, message:'duplicate ignored', dedup:true };
       }
     }
