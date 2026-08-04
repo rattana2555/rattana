@@ -5,6 +5,21 @@
 
 ---
 
+## ✅ 2026-08-04 — ปิดงานชุด 3 (Supabase) + ชุด 4 (แจ้งเตือน) แล้ว — backend = **v1.26** (version 84)
+| บั๊ก | แก้อะไร |
+|---|---|
+| #17 mirror ล้มเงียบ | เช็ค HTTP ทุกครั้ง · DELETE ล้ม → ไม่ insert ต่อ (กันเบิ้ล) · INSERT ล้ม → retry 3 ครั้ง → **กู้คืนแถวเดิมกลับ** → แจ้ง Discord (จำกัด 10 นาที/ครั้ง) ผ่าน `_supaAlert_` |
+| #18 แถวสถานะว่างหาย | มิเรอร์ **ทุกแถว** ของบิล (เดิม DELETE ลบหมดแต่ INSERT ข้ามแถวสถานะว่าง = หายถาวร) |
+| #21 อ่านทั้งชีททุกครั้ง | `syncOrderIdToSupabase` ใช้ **TextFinder** อ่านเฉพาะแถวของบิล + fallback สแกนทั้งชีทถ้าหาไม่เจอ (กันลบผิด) |
+| #20 ล้างค่า orderId | `onOrderEdit` ใช้ `e.oldValue` sync บิลเดิมด้วย · ⚠️ "ลบทั้งแถว" ยังจับไม่ได้ (เป็น onChange ไม่ใช่ onEdit) → ให้ **ล้างค่าแทนการลบแถว** |
+| #22 resync ไม่จบ | `resyncAllOrdersToSupabase` จำจุดค้าง (`resync_at_*`) + หยุดเองที่ ~4.5 นาที → กด Run ซ้ำวิ่งต่อจนจบ |
+| #25 บิลเข้าไลน์ผิดร้าน | `_shopUidPhone_` กัน `code` ว่าง + ข้ามแถวที่รหัสร้านว่าง |
+| #27 ร้านชื่อซ้ำ | `uidsByShopCodeName_` นับก่อนว่าชื่อนั้นซ้ำกี่แถว ถ้า >1 **เลิกใช้ชื่อจับ uid** (ใช้เฉพาะรหัสร้าน) + log เตือน |
+| #26 เตือน 18:00 ล่มเงียบ | `_remindDone_/_remindMark_/_pruneRemindedFlags_` — setProperty ล้มไม่ทำให้ทั้งลูปตาย · `pushLineRemind_` ครอบ try · **ล้าง flag เก่า >30 วันอัตโนมัติ** |
+- **ยังไม่ได้แก้ (ต้องมี migration ที่ Supabase):** #15/#16 แถวเบิ้ลตอน sync ซ้อนกัน — ต้องเพิ่ม unique index + เปลี่ยน insert เป็น upsert · #19 race กับ picker (ลดลงมากแล้วเพราะ execution สั้นลง แต่ยังไม่หายขาด)
+- **ทดสอบหลัง deploy ผ่านหมด:** ver=v1.26-supa · แท็บสรุปออเดอร์ OK · getOrderStatus lines OK · getPending OK · สั่งออเดอร์จริง → mirror 1 แถว ไม่เบิ้ล เวลา `14.33` ครบหลัก
+- 🧹 **แถวทดสอบสะสมที่ต้องลบ:** ร้าน "ร้านทดสอบระบบ (ลบได้)" เบอร์ 0900000000 · orderId `TESTDIAG*` ทั้งหมด + `ORD1785809338332`
+
 ## ⚡ 2026-08-04 — เชื่อม clasp แล้ว: Claude deploy .gs เองได้ (ไม่ต้องวางมืออีก)
 - **ติดตั้ง `@google/clasp` v3.3.0 + ล็อกอินเป็น `manussawee.lea@rattanaphaiboon.com` เรียบร้อย** (token อยู่ที่ `C:\Users\Lenovo\.clasprc.json`)
 - **scriptId ROO backend = `1C9a5IcFuiBs3s8g2lFNbfn_hIhj3CVuxemwAGZSwT5PiZVn6OQ5EzPOj`**
