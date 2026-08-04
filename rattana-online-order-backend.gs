@@ -1,5 +1,31 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.16
+ * Rattana Online Order — Apps Script Backend  v1.23
+ *   v1.23: 🎯 fix "กดยืนยันแล้วสถานะไม่เปลี่ยน รออนุมัติ→อนุมัติ" (ต้นเหตุจริง = แอปเช็คสถานะระดับบิล
+ *          บิลที่ยืนยันบางส่วนมี "อนุมัติ" ปนอยู่ → แอปคิดว่าส่งแล้ว ไม่ส่งจริง + ล้างตะกร้า) — 3 จุด:
+ *          1) getOrderStatus คืน lines:[{k,st}] สถานะ "รายชิ้น" (lineKey บาร์โค้ด|ขาย/แถม|หน่วย) + หาแถวด้วย TextFinder (เร็ว)
+ *             → แอป v3.74 verify เฉพาะชิ้นที่สั่งรอบนี้ ไม่หลงธง approved ของรอบก่อน
+ *          2) dedup ตัดซ้ำเฉพาะ "บิลเดิม" (orderId เดิม) — บิลใหม่รายการเหมือนเดิมใน 5 นาที = ตั้งใจสั่งซ้ำ ต้องเขียนจริง
+ *          3) ScriptProperties พัง/เต็ม → ข้าม dedup แล้วเขียนออเดอร์ต่อ (เดิม throw = ออเดอร์ล่มทั้งใบ)
+ *   v1.22: ⏱️ fix "กดยืนยันแล้วหมุนค้าง / อนุมัติไม่ลงชีท" (บิลใหญ่) — 3 จุด:
+ *          1) writeOrderToSheet เขียนแบบ batch: 1 ครั้ง/คอลัมน์ + แถวใหม่ยิงทีเดียว (เดิม setValue ทีละช่อง = บิล 30-50 รายการใช้ 30-90 วิ
+ *             → แอปรอยืนยันไม่ทัน ขึ้น "เน็ตไม่เสถียร" ทั้งที่ยังเขียนอยู่) · ตอนนี้จบใน 2-4 วิ ไม่ว่าบิลกี่รายการ
+ *          2) SpreadsheetApp.flush() ก่อนคืนค่า → getOrderStatus เห็น "อนุมัติ" ทันที ไม่ต้องรอ LINE/Supabase ที่ทำต่อท้าย
+ *          3) dedup กันออเดอร์เบิ้ล: ตัดทิ้งเฉพาะเมื่อบิลก่อนหน้า "อนุมัติ" ในชีทแล้วจริง (เดิมตัดทันทีที่ลายเซ็นซ้ำ
+ *             → รอบก่อนล้มกลางทาง = ลูกค้ากดซ้ำก็ไม่มีอะไรเขียน หมุนค้างจนครบ 5 นาที)
+ *   v1.21: 🧾 fix สรุปไม่ส่ง (บิลใหญ่) + ออเดอร์เบิ้ล — pushLineOrder จำกัด Flex 20 รายการ (บิลเยอะ Flex เกินลิมิต LINE → push ล้มเงียบ)
+ *          + เช็ก response/log + ส่งข้อความธรรมดาสำรองถ้า Flex ล้ม (กันสรุปหาย) · dedup ใช้ uid/รหัสร้านได้ถ้าไม่มีเบอร์ + ขยาย 2→5 นาที
+ *   v1.20: ⭐ back-fill ย้อนหลัง — ร้านที่สั่งตอนยังไม่มีรหัส พอเปิดร้านใน B-Plus แล้วกรอกรหัสในชีทลงทะเบียน
+ *          → เติม "รหัสร้าน+เซลล์+รหัสเซลล์+คลัง+ชื่อร้าน" ให้ออเดอร์เก่า (ชีท order + Supabase roo_sales)
+ *            · รหัสร้าน: email(=uid)→ชื่อร้าน (ชีทลงทะเบียน) · เซลล์/คลัง: จากรหัสร้าน (Customer sheet เหมือน order จริง ผ่าน resolveSpecialSalesman_)
+ *          Auto: onRegCodeEdit (แก้คอลัมน์ "รหัสร้าน" ในชีทลงทะเบียน) · Nightly+ติดตั้ง: setupBackfillNightly() · มือ: backfillShopCodesAll()
+ *   v1.19: ☑️ partial-checkout: ไม่ติ๊ก+กดสั่ง → คงเป็น "รออนุมัติ" (ไม่ใช่ "ไม่อนุมัติ") · "ไม่อนุมัติ" เฉพาะตอนกดลบ(🗑)
+ *          - writeOrderToSheet: เลิก block ทั้งบิลด้วย skipIfConfirmed → freeze เฉพาะแถว "อนุมัติ" (draft ค้างไม่ resurrect · แก้/ลบ ชิ้นที่เหลือได้)
+ *          - LINE/Discord/ลายเซ็นกันซ้ำ: นับ/โชว์เฉพาะ "อนุมัติ" (ไม่รวมรออนุมัติที่ไม่ติ๊ก)
+ *   v1.18: 🪞 fix Supabase เด้งสถานะ — syncOrderIdToSupabase มิเรอร์ชีท 1:1 (delete orderId + insert ชุดจากชีท)
+ *          เดิมใช้ upsert on_conflict=rowkey (rowkey=orderId#เลขแถว) → ถ้าไม่มี unique index จะ 400 เงียบ / เลขแถวเลื่อนก็เพี้ยน
+ *          → กด "ไม่อนุมัติ" แล้วสั่งตัวเดิมซ้ำ Supabase ไปแก้แถวเก่าเป็น "รออนุมัติ" (ผิด). ตอนนี้ = แถวใหม่ตามชีท (ถูก)
+ *   v1.17: SUPA_ALL=true — mirror ชีท↔Supabase ทุกสถานะ (draft/อนุมัติ/ไม่อนุมัติ) + ร้านส่ง→roo_special_sales
+ *          + auto-prune หมุนเวียน (อนุมัติ/ไม่อนุมัติ 2 เดือน · รออนุมัติ 4 เดือน) — setupPruneTrigger()
  * --------------------------------------------------------------
  * รับข้อมูลจากแอป rattana-online-order.html แล้วบันทึกลง Google Sheet
  *   action: "register"  -> เขียนแถวลงชีทลงทะเบียน (gid 1357794184)
@@ -41,22 +67,34 @@ var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้อง�
 // SUPABASE_KEY = service_role key (Settings > API) — เก็บใน .gs เท่านั้น ห้ามใส่ในฝั่งเว็บ
 var SUPABASE_URL = 'https://ncmgqigufxmlgiqfisdf.supabase.co';
 var SUPABASE_KEY = 'PASTE_SERVICE_ROLE_KEY';
-// ⏸️ สวิตช์ Supabase แบบใหม่ — เปิดเมื่อพร้อม (ต้องสร้างตาราง roo_special_sales + RLS ก่อน):
-//   true  = roo_sales เก็บทุกสถานะ (รวม "ไม่อนุมัติ"/ลูกค้าลบ) + ร้านส่ง→ตาราง roo_special_sales
+// ✅ สวิตช์ Supabase — เปิดแล้ว (ต้องรัน SQL เตรียมตาราง+คอลัมน์ก่อน — ดู _SUPABASE-SETUP.sql):
+//   true  = mirror ชีทลง Supabase ทุกสถานะ (รออนุมัติ/อนุมัติ/ไม่อนุมัติ) · draft ในตะกร้าเข้าทันที · ร้านส่ง→roo_special_sales
 //   false = พฤติกรรมเดิม (roo_sales เฉพาะ "อนุมัติ" · ร้านส่งไม่เข้า Supabase)
-var SUPA_ALL = false;
+var SUPA_ALL = true;
 /* ── ทดสอบ: เลือกฟังก์ชันนี้ใน Apps Script แล้วกด Run → ดู Execution log ว่าได้ HTTP อะไร ── */
 function testSupabaseInsert(){
+  var row = { 'วัน':Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd'), 'เวลา':'TEST',
+              'orderId':'TEST-'+new Date().getTime(), 'ชื่อสินค้า':'ทดสอบ Supabase (ลบทิ้งได้)',
+              'จำนวน':1, 'ราคา':0, 'ยอดเงินรวม':0, 'สถานะอนุมัติ':'รออนุมัติ' };   // คอลัมน์ไทยให้ตรงตาราง
   var resp = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/roo_sales', {
     method:'post', contentType:'application/json',
     headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=representation' },
-    payload: JSON.stringify([{ date:'2026-06-23', time:'TEST', orderid:'TEST-'+new Date().getTime(), product_name:'ทดสอบ Supabase', qty:1, total:0 }]),
-    muteHttpExceptions:true
+    payload: JSON.stringify([row]), muteHttpExceptions:true
   });
   Logger.log('URL = ' + SUPABASE_URL);
-  Logger.log('KEY set? = ' + (SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE')<0));
-  Logger.log('HTTP ' + resp.getResponseCode());
+  Logger.log('KEY ตั้งค่าแล้ว? = ' + (SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE')<0));
+  Logger.log('SUPA_ALL = ' + SUPA_ALL);
+  Logger.log('HTTP ' + resp.getResponseCode() + '   (201=สำเร็จ · 401/403=key ผิด · 400=คอลัมน์ไม่ตรง)');
   Logger.log('BODY ' + resp.getContentText());
+}
+// ▶ ทดสอบตัว "ตะกร้า→Supabase" ตัวจริง (payload 24 คอลัมน์เหมือนสั่งจริง) — Run แล้วดู log [pushSupa POST]
+function testMirrorDraft(){
+  var d = { orderId:'TESTDRAFT-'+new Date().getTime(), uid:'Utest0000', customerName:'ร้านทดสอบ mirror',
+            salemanName:'ทดสอบ (ROO)', salemanCode:'ROW999', warehouse:'W1', shopCode:'',
+            deliver:'ส่งถึงร้านลูกค้า', note:'', status:'รออนุมัติ',
+            items:[ {barcode:'8850000000001', name:'คาราบาวแดง 150มล.', type:'ขาย', unit:'ลัง', qty:10, price:423, total:4230, status:'รออนุมัติ', promo:''} ] };
+  pushOrderToSupabase(d, 'roo_sales');
+  Logger.log('↑ ดู [pushSupa POST] : 201=เข้าแล้ว · 400=อ่าน BODY ว่าคอลัมน์ไหนพัง');
 }
 function pushOrderToSupabase(d, table){
   table = table || 'roo_sales';   // ROO ปกติ = roo_sales / ร้านส่ง = roo_special_sales
@@ -64,7 +102,7 @@ function pushOrderToSupabase(d, table){
   var now = new Date();
   var dateISO = Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd');
   var timeStr = Utilities.formatDate(now,'Asia/Bangkok','HH.mm');
-  var rows = (d.items||[]).filter(function(it){ var st=String(it.status||d.status||''); return SUPA_ALL ? st!=='รออนุมัติ' : st==='อนุมัติ'; }).map(function(it){   // SUPA_ALL=true: เข้าหมดยกเว้นรออนุมัติ / false: เฉพาะอนุมัติ (เดิม)
+  var rows = (d.items||[]).filter(function(it){ var st=String(it.status||d.status||''); return SUPA_ALL ? !!st : st==='อนุมัติ'; }).map(function(it){   // SUPA_ALL=true: เข้าทุกสถานะ (รออนุมัติ=draft/ไม่อนุมัติ=ลูกค้าลบ/อนุมัติ) / false: เฉพาะอนุมัติ (เดิม)
     return {
       'วัน': dateISO, 'เวลา': timeStr, 'email': d.uid||'',
       'ชื่อ-สกุล': d.salemanName||'', 'รหัสเซลล์': d.salemanCode||'',
@@ -84,17 +122,19 @@ function pushOrderToSupabase(d, table){
   // ── กันออเดอร์ซ้ำ: ลบแถวเดิมของ orderId นี้ก่อน แล้วค่อยเขียนชุดใหม่ → เหลือชุดเดียวเสมอ ──
   var oid = d.orderId || '';
   if(oid){
-    UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid), {
+    var _del = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid), {
       method:'delete',
       headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' },
       muteHttpExceptions:true
     });
+    if(_del.getResponseCode()>=300) Logger.log('[pushSupa DELETE] '+table+' HTTP '+_del.getResponseCode()+' '+_del.getContentText());
   }
-  UrlFetchApp.fetch(base, {
+  var _post = UrlFetchApp.fetch(base, {
     method:'post', contentType:'application/json',
     headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' },
     payload: JSON.stringify(rows), muteHttpExceptions:true
   });
+  Logger.log('[pushSupa POST] '+table+' rows='+rows.length+' → HTTP '+_post.getResponseCode()+' '+_post.getContentText());
 }
 
 function doPost(e) {
@@ -120,7 +160,7 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, r) : json(r);   // JSONP = อ่านข้าม origin จากเบราว์เซอร์ได้
   }
   if (p.action === 'getOrders') {
-    var ro = getOrdersFor(p.shop);
+    var ro = getOrdersFor(p.shop, p.uid, p.code);
     return p.callback ? jsonp(p.callback, ro) : json(ro);
   }
   if (p.action === 'getPending') {                       // ตะกร้าร่วม = รายการ "รออนุมัติ" ของร้าน (ซิงค์ทุกเครื่องผ่านสถานะ)
@@ -128,14 +168,18 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, rp) : json(rp);
   }
   if (p.action === 'getOrderStatus') {                   // เช็คว่า orderId นี้ถูกเขียน "อนุมัติ" ลงหลังบ้านแล้วยัง (ใช้ยืนยันการส่งออเดอร์)
-    var os = getOrderStatus(p.orderId);
+    var os = getOrderStatus(p.orderId, p.special);   // special=1 → เช็คชีท "Order ร้านส่ง" (verify ร้านส่ง)
     return p.callback ? jsonp(p.callback, os) : json(os);
   }
   if (p.action === 'getHistory') {                       // ยอดซื้อย้อนหลังจริงจาก BigQuery (จับด้วยรหัสร้าน = Customer_Code)
     var gh = getHistoryFor(p.code);
     return p.callback ? jsonp(p.callback, gh) : json(gh);
   }
-  return json({ ok:true, service:'Rattana Online Order', time:new Date() });
+  if (p.action === 'getBoughtCodes') {                    // บาร์โค้ด "ทั้งหมด" ที่ร้านเคยซื้อ (ไม่จำกัด top 60) — ใช้ตัดออกจาก reco อำเภอ
+    var gb = getBoughtCodesFor(p.code);
+    return p.callback ? jsonp(p.callback, gb) : json(gb);
+  }
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.23-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -182,6 +226,30 @@ function getHistoryFor(code) {
   }
 }
 
+/* บาร์โค้ด "ทั้งหมด" ที่ร้านเคยซื้อ (ไม่จำกัด top 60) — เบา (คืนแค่ array บาร์โค้ด) ใช้ตัดออกจาก "แนะนำขายดีในอำเภอ" ให้ครบ
+   cache งวดละครั้งเหมือน getHistory (เปลี่ยนงวดทุกวันที่ 5) */
+function getBoughtCodesFor(code) {
+  code = String(code || '').trim();
+  if (!code) return { ok:false, error:'no code' };
+  var period = historyPeriod_();
+  var props = PropertiesService.getScriptProperties(), pk = 'bought_' + code;
+  try { var s = props.getProperty(pk); if (s) { var o = JSON.parse(s); if (o && o.p === period) return { ok:true, code:code, codes:o.c||[], cached:true }; } } catch (e) {}
+  try {
+    var sql = "SELECT DISTINCT REGEXP_REPLACE(Product_Code, r'^BC\\s*-\\s*','') AS barcode " +
+              "FROM " + BQ_HISTORY_TABLE + " WHERE Customer_Code = @code";
+    var res = BigQuery.Jobs.query({
+      query: sql, useLegacySql: false, parameterMode: 'NAMED',
+      queryParameters: [{ name:'code', parameterType:{ type:'STRING' }, parameterValue:{ value: code } }]
+    }, BQ_PROJECT);
+    var codes = (res.rows || []).map(function(r){ return String(r.f[0].v||''); }).filter(Boolean);
+    try { props.setProperty(pk, JSON.stringify({ p:period, c:codes })); } catch (e) {}   // เก็บงวดนี้ → ไม่ยิง BQ ซ้ำ
+    return { ok:true, code:code, codes:codes, cached:false };
+  } catch (err) {
+    try { var s2 = props.getProperty(pk); if (s2) { var o2=JSON.parse(s2); return { ok:true, code:code, codes:o2.c||[], stale:true }; } } catch (e) {}
+    return { ok:false, error: String(err && err.message || err) };
+  }
+}
+
 /* ───────── ตะกร้าร่วม (ซิงค์ข้ามเครื่องของร้านเดียวกัน ผูกด้วยเบอร์) ───────── */
 function getCartSheet(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -216,35 +284,58 @@ function clearCartFor(phone){
 }
 
 /* ───────── ดึงออเดอร์ "อนุมัติ" ทั้งหมดของร้าน (จับจากชื่อร้าน) — ใช้ในหน้า "สรุปออเดอร์" ───────── */
-function getOrdersFor(shop){
-  var out = { ok:true, orders:[] };
-  shop = String(shop||'').trim(); if(!shop) return out;
+/* หน้า "สรุปออเดอร์" ของร้าน — จับด้วย uid(email)/รหัสร้าน/ชื่อร้าน · เฉพาะ "อนุมัติ" · ย้อนหลัง 14 วัน
+   → group เป็นบิล (orderId) → group ตามวัน (ใหม่→เก่า) พร้อมยอดรวมต่อวัน */
+function getOrdersFor(shop, uid, code){
+  var out = { ok:true, days:[] };
+  shop=String(shop||'').trim(); uid=String(uid||'').trim(); code=String(code||'').trim();
+  if(!shop && !uid && !code) return out;
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID);
   if(!sh) return out;
-  var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
-  function col(name){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(name)) return i; } return -1; }
-  var c = { date:col('วัน'), time:col('เวลา'), shop:col('ชื่อร้าน'), type:col('รูปแบบ'), bc:col('Barcode'),
-            name:col('ชื่อสินค้า'), qty:col('จำนวน'), unit:col('หน่วย'), price:col('ราคา'),
-            total:col('ยอดเงินรวม'), oid:col('orderId'), status:col('สถานะอนุมัติ'),
-            pickStatus:col('สถานะจัด'), billId:col('billId'), pickDate:col('วันสั่งจัด'), shipDate:col('วันกำหนดส่ง') };
-  if(c.shop<0 || c.status<0) return out;
+  var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function col(name){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(name)) return i; } return -1; }
+  var cDate=col('วัน'), cTime=col('เวลา'), cShop=col('ชื่อร้าน'), cCode=col('รหัสร้าน'), cUid=col('email'),
+      cType=col('รูปแบบ'), cName=col('ชื่อสินค้า'), cQty=col('จำนวน'), cUnit=col('หน่วย'),
+      cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cStatus=col('สถานะอนุมัติ');
+  if(cOid<0 || cStatus<0) return out;
   var last = sh.getLastRow(); if(last<2) return out;
-  var data = sh.getRange(2,1,last-1,headers.length).getValues();
-  function gv(r, idx){ return idx>=0 ? String(r[idx]||'') : ''; }
-  function fdate(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy') : String(v||''); }
-  function ftime(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','HH.mm') : String(v||''); }
+  function fdate(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy') : String(v||'').trim(); }
+  function ftime(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','HH.mm') : String(v||'').trim(); }
+  function parseD(s){ var m=String(s||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3],+m[2]-1,+m[1]) : null; }
+  var cutoff=new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate()-13);   // วันนี้ + 13 วันก่อน = 14 วัน
+  // ── อ่านเฉพาะแถวช่วง 14 วันล่าสุด (ออเดอร์ append ตามเวลา → อยู่ท้ายชีท) — กันอ่านทั้งชีทช้า/timeout ──
+  var startRow=2;
+  if(cDate>=0){
+    var dcol=sh.getRange(2,cDate+1,last-1,1).getValues();   // อ่านคอลัมน์ "วัน" อย่างเดียวก่อน (เร็ว)
+    startRow=last+1;
+    for(var i=0;i<dcol.length;i++){ var v=dcol[i][0], dd=(v instanceof Date)?new Date(v.getFullYear(),v.getMonth(),v.getDate()):parseD(String(v)); if(dd && dd>=cutoff){ startRow=2+i; break; } }
+    if(startRow>last) return out;   // ไม่มีแถวใน 14 วัน
+  }
+  var data = sh.getRange(startRow, 1, last-startRow+1, H.length).getValues();
+  var bills={};
   data.forEach(function(r){
-    if(String(r[c.shop]).trim() !== shop) return;
-    if(String(r[c.status]||'').trim() !== 'อนุมัติ') return;
-    out.orders.push({
-      date:fdate(r[c.date]), time:ftime(r[c.time]),
-      type:String(r[c.type]||''), barcode:String(r[c.bc]||''), name:String(r[c.name]||''),
-      qty:Number(r[c.qty])||0, unit:String(r[c.unit]||''), price:Number(r[c.price])||0,
-      total:Number(r[c.total])||0, orderId:String(r[c.oid]||''),
-      pickStatus:gv(r,c.pickStatus), billId:gv(r,c.billId), pickDate:gv(r,c.pickDate), shipDate:gv(r,c.shipDate)
-    });
+    if(String(r[cStatus]||'').trim()!=='อนุมัติ') return;
+    var mUid =(cUid>=0  && uid  && String(r[cUid]||'').trim()===uid);
+    var mCode=(cCode>=0 && code && String(r[cCode]||'').trim()===code);
+    var mName=(cShop>=0 && shop && String(r[cShop]||'').trim()===shop);
+    if(!(mUid||mCode||mName)) return;
+    var ds=fdate(r[cDate]), dObj=parseD(ds); if(dObj && dObj<cutoff) return;    // เกิน 14 วัน → ข้าม
+    var oid=String(r[cOid]||'').trim(); if(!oid) return;
+    var isGift=(String(r[cType]||'').trim()==='แถม');
+    if(!bills[oid]) bills[oid]={ orderId:oid, date:ds, time:ftime(r[cTime]), total:0, count:0, items:[] };
+    var b=bills[oid];
+    b.items.push({ name:String(r[cName]||''), qty:Number(r[cQty])||0, unit:String(r[cUnit]||''), total:Number(r[cTotal])||0, gift:isGift });
+    if(!isGift){ b.total += Number(r[cTotal])||0; b.count++; }
   });
+  var byDate={};
+  Object.keys(bills).forEach(function(oid){
+    var b=bills[oid]; if(!byDate[b.date]) byDate[b.date]={ date:b.date, dayTotal:0, billCount:0, bills:[] };
+    byDate[b.date].bills.push(b); byDate[b.date].dayTotal += b.total; byDate[b.date].billCount++;
+  });
+  var days=Object.keys(byDate).map(function(k){ var d=byDate[k]; d.bills.sort(function(a,b){ return a.orderId<b.orderId?1:-1; }); return d; });   // บิลใหม่→เก่า (orderId=timestamp)
+  days.sort(function(a,b){ return (parseD(b.date)||0) - (parseD(a.date)||0); });   // วันใหม่→เก่า
+  out.days=days;
   return out;
 }
 
@@ -282,24 +373,38 @@ function getPendingFor(shop, special){
   return out;
 }
 
-/* ───────── เช็คสถานะออเดอร์ (ใช้ยืนยันว่าส่งถึงหลังบ้านจริง กันออเดอร์หาย/ส่งซ้ำ) ───────── */
-function getOrderStatus(orderId){
-  var out = { ok:true, orderId:String(orderId||''), approved:false, pending:false };
+/* ───────── เช็คสถานะออเดอร์ (ใช้ยืนยันว่าส่งถึงหลังบ้านจริง กันออเดอร์หาย/ส่งซ้ำ) ─────────
+   ⭐ v1.23: คืนสถานะ "รายชิ้น" (lines) ด้วย — บิลที่ยืนยันบางส่วนมีทั้ง "อนุมัติ"+"รออนุมัติ" ปนกัน
+   ธง approved ระดับบิลเลยแยกไม่ออกว่า "ชิ้นที่กำลังสั่งรอบนี้" เข้าหรือยัง (ต้นเหตุแอปเข้าใจผิดว่าส่งแล้ว
+   → ไม่ส่งจริง → แถวค้าง "รออนุมัติ" ตลอด) — แอป v3.74 ใช้ lines เทียบเฉพาะชิ้นที่สั่ง */
+function getOrderStatus(orderId, special){
+  var out = { ok:true, orderId:String(orderId||''), approved:false, pending:false, lines:[] };
+  if(special) out.checkedSpecial = true;   // มาร์คให้ frontend รู้ว่า .gs รองรับ verify ร้านส่งแล้ว (backward-safe: .gs เก่าไม่มีคีย์นี้ → frontend กลับโหมดเดิม)
   orderId = String(orderId||'').trim(); if(!orderId) return out;
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh = ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID);
+  var sh = special ? ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME)                        // ร้านส่ง → ชีท "Order ร้านส่ง"
+                   : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
   if(!sh) return out;
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
-  var oidC=col('orderId'), stC=col('สถานะอนุมัติ');
+  var oidC=col('orderId'), stC=col('สถานะอนุมัติ'), bcC=col('Barcode'), tpC=col('รูปแบบ'), unC=col('หน่วย');
   if(oidC<0) return out;
   var last=sh.getLastRow(); if(last<2) return out;
-  var data=sh.getRange(2,1,last-1,headers.length).getValues();
-  for(var r=0;r<data.length;r++){
-    if(String(data[r][oidC]).trim()!==orderId) continue;
-    var st = stC>=0 ? String(data[r][stC]||'').trim() : '';
+  // หาแถวของ orderId ด้วย TextFinder (เร็วคงที่ ไม่โตตามขนาดชีท — ถูก poll หลายรอบต่อออเดอร์)
+  var rws = [];
+  var finds = sh.createTextFinder(orderId).matchEntireCell(true).findAll();
+  for (var fi=0; fi<finds.length; fi++){ var fc=finds[fi]; if (fc.getColumn()-1===oidC && fc.getRow()>=2) rws.push(fc.getRow()); }
+  if (!rws.length) return out;
+  var minR=rws[0], maxR=rws[0];
+  for (var q=1;q<rws.length;q++){ if(rws[q]<minR)minR=rws[q]; if(rws[q]>maxR)maxR=rws[q]; }
+  var block = sh.getRange(minR, 1, maxR-minR+1, headers.length).getValues();
+  for (var r=0;r<block.length;r++){
+    var rv=block[r];
+    if(String(rv[oidC]).trim()!==orderId) continue;
+    var st = stC>=0 ? String(rv[stC]||'').trim() : '';
     if(st==='อนุมัติ') out.approved=true;
     else if(st==='รออนุมัติ') out.pending=true;
+    out.lines.push({ k: lineKey(bcC>=0?rv[bcC]:'', tpC>=0?rv[tpC]:'', unC>=0?rv[unC]:''), st: st });
   }
   return out;
 }
@@ -377,7 +482,7 @@ function pushDiscordNewShop(d){
 function pushDiscordOrder(d){
   if(!DISCORD_WEBHOOK_ORDER || DISCORD_WEBHOOK_ORDER.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
   var cnt = 0;
-  if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')!=='ไม่อนุมัติ') cnt++; });   // นับเฉพาะรายการขายที่ยังอยู่ (ไม่รวมของแถม/รายการที่ถูกยกเลิก)
+  if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')==='อนุมัติ') cnt++; });   // นับเฉพาะรายการขายที่ "สั่งรอบนี้จริง" (อนุมัติ) — ไม่รวมของแถม/รออนุมัติ(ไม่ติ๊ก)/ยกเลิก
   var deliver = String(d.deliver||'').trim();
   var deliverTxt = deliver ? ((/รับ/.test(deliver)?'🏠 ':'🚚 ') + deliver) : '-';
   var shipDay = ''; try { shipDay = shipDayForShop_(d.customerName); } catch(e){}   // วันส่งจากชีทลงทะเบียน (จับด้วยชื่อร้าน)
@@ -605,7 +710,9 @@ function writeOrderToSheet(d, opts) {
   if (!sh) return { ok:false, error:'order sheet "' + sheetName + '" not found', sh:null };
   // ── ล็อกสคริปต์: กัน syncOrder กับ confirm (หรือ sync ถี่ๆ) วิ่งชนกันแล้ว append แถวซ้ำ ──
   var lock = LockService.getScriptLock();
-  try { lock.waitLock(20000); } catch(e){}
+  var gotLock = false;
+  try { lock.waitLock(20000); gotLock = true; } catch(e){ try { lock.waitLock(8000); gotLock = true; } catch(e2){} }   // ลองล็อกซ้ำอีกรอบตอนคนเยอะ
+  if (!gotLock) { try { console.warn('writeOrderToSheet: lock timeout, proceeding for ' + (d.orderId||'')); } catch(e){} }
   try {
     var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
     function col(name){ for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead(name)) return i; } return -1; }
@@ -618,23 +725,41 @@ function writeOrderToSheet(d, opts) {
     var _now = new Date(), nowDate = Utilities.formatDate(_now,'Asia/Bangkok','dd/MM/yyyy'), nowTime = Utilities.formatDate(_now,'Asia/Bangkok','HH.mm');
     var items = d.items || [];
 
-    // map เฉพาะ "แถวที่ยังไม่จบ" (สถานะยังไม่ใช่ อนุมัติ/ไม่อนุมัติ) ของ orderId นี้ : key → {row}
-    var live = {}, hasApproved = false;
-    var last = sh.getLastRow();
-    if (last >= 2 && oidCol >= 0) {
-      var data = sh.getRange(2, 1, last-1, headers.length).getValues();
-      for (var r=0; r<data.length; r++){
-        if (String(data[r][oidCol]).trim() !== String(d.orderId||'').trim()) continue;
-        var st = statusCol>=0 ? String(data[r][statusCol]||'') : '';
-        if (st === 'อนุมัติ') hasApproved = true;
-        if (st === 'อนุมัติ' || st === 'ไม่อนุมัติ') continue;   // จบแล้ว — ข้าม ไม่จับคู่ ไม่แตะ
-        live[ lineKey(data[r][bcCol], data[r][typeCol], data[r][unitCol]) ] = { row: r+2 };
+    // live = แถวที่ยัง "รออนุมัติ" (จับคู่/อัปเดตได้) · frozen = แถว "อนุมัติ" (ตัดสินแล้ว → กัน draft ค้างมา append "รออนุมัติ" ซ้ำ)
+    //   *freeze เฉพาะ "อนุมัติ"* — "ไม่อนุมัติ" ไม่ freeze (สั่งสินค้าตัวเดิมซ้ำ = append แถวใหม่ได้ ตามที่ต้องการ)
+    //   → partial-checkout: บิลที่ยืนยันบางส่วน (มีทั้งอนุมัติ+รออนุมัติ) ยัง sync/แก้ draft ต่อได้ (ไม่ block ทั้งบิลเหมือน skipIfConfirmed เดิม)
+    var live = {}, frozen = {}, block = [], blockTop = 0;
+    // ค้นเฉพาะแถวของ orderId นี้ด้วย TextFinder แทนอ่านทั้งชีท → เร็วคงที่แม้ชีทโตหลายพันแถว (กันหน่วง/ค้างตอนออเดอร์เยอะ)
+    if (oidCol >= 0 && d.orderId) {
+      var _oid = String(d.orderId).trim();
+      var finds = sh.createTextFinder(_oid).matchEntireCell(true).findAll();
+      var rws = [];
+      for (var fi=0; fi<finds.length; fi++){ var fc=finds[fi]; if (fc.getColumn()-1===oidCol && fc.getRow()>=2) rws.push(fc.getRow()); }   // เฉพาะที่เจอในคอลัมน์ orderId (ไม่เอา billId)
+      if (rws.length){
+        var minR=rws[0], maxR=rws[0];
+        for (var q=1;q<rws.length;q++){ if(rws[q]<minR)minR=rws[q]; if(rws[q]>maxR)maxR=rws[q]; }
+        block = sh.getRange(minR, 1, maxR-minR+1, headers.length).getValues();   // อ่านช่วงแถวที่เกี่ยวเท่านั้น (≤ ทั้งชีทเสมอ)
+        blockTop = minR;                                                          // แถวจริงของ block[0] (ใช้แปลง index → เลขแถวตอนเขียนกลับ)
+        for (var bi=0; bi<block.length; bi++){
+          var rv=block[bi];
+          if (String(rv[oidCol]).trim() !== _oid) continue;
+          var st = statusCol>=0 ? String(rv[statusCol]||'') : '';
+          var k = lineKey(rv[bcCol], rv[typeCol], rv[unitCol]);
+          if (st === 'อนุมัติ') { frozen[k] = 1; continue; }
+          if (st === 'ไม่อนุมัติ') continue;   // จบแล้ว — ข้าม ไม่จับคู่ ไม่แตะ (สั่งซ้ำ = append แถวใหม่)
+          live[k] = { i: bi };
+        }
       }
     }
-    // ออเดอร์นี้ยืนยันแล้ว (มีแถวอนุมัติ) + เป็น syncOrder ที่ค้างมาทีหลัง → ไม่ทำอะไร กันแถว "รออนุมัติ" ซ้ำ
-    if (opts.skipIfConfirmed && hasApproved) return { ok:true, skipped:'confirmed', sh:sh };
 
-    var sent = {};
+    /* ── ⚡ v1.22: บัฟเฟอร์การเขียน แล้วยิงเป็น "ช่วง" ทีเดียวตอนจบ (เดิม setValue ทีละช่อง) ──
+       เดิม: 1 รายการ = 4-10 setValue → บิล 30-50 รายการ = 150-400 คำสั่ง ใช้เวลา 30-90 วินาที
+       ผลคือแอปรอยืนยันไม่ทัน (poll ~25 วิ) → ขึ้น "เน็ตไม่เสถียร" ทั้งที่หลังบ้านยังเขียนอยู่ → ลูกค้ากดซ้ำ = หมุนค้างวนไม่จบ
+       ตอนนี้: เขียน 1 ครั้ง/คอลัมน์ (คงที่ ~10 ครั้ง ไม่ว่าบิลกี่รายการ) + แถวใหม่ยิงทีเดียว → จบใน 2-4 วิ */
+    var edits = {};   // edits[คอลัมน์] = { แถว(index ใน block) : ค่าใหม่ }
+    function put(i, c, v){ if (c < 0 || i == null || i < 0) return; (edits[c] || (edits[c] = {}))[i] = v; }
+
+    var sent = {}, newRows = [], newIdx = {};
     items.forEach(function(it){
       var st = it.status || d.status || '';
       if (st === 'ไม่อนุมัติ') return;   // รายการที่ถูกลบ — ปล่อยให้ลูป "แถวที่ไม่ถูกส่ง" มาร์คครั้งเดียว
@@ -643,40 +768,62 @@ function writeOrderToSheet(d, opts) {
       var ex = live[key];
       if (ex) {
         // อัปเดตในแถวเดิม — แตะเฉพาะช่องที่เปลี่ยนได้ (สถานะ/จำนวน/ราคา/ยอด)
-        if (statusCol>=0) sh.getRange(ex.row, statusCol+1).setValue(st);
-        if (qtyCol>=0)    sh.getRange(ex.row, qtyCol+1).setValue(it.qty || 0);
-        if (priceCol>=0)  sh.getRange(ex.row, priceCol+1).setValue(it.price || 0);
-        if (totalCol>=0)  sh.getRange(ex.row, totalCol+1).setValue(it.total || 0);
-        if (deliverCol>=0 && d.deliver) sh.getRange(ex.row, deliverCol+1).setValue(d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
-        if (noteCol>=0 && d.note) sh.getRange(ex.row, noteCol+1).setValue(d.note);   // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
+        put(ex.i, statusCol, st);
+        put(ex.i, qtyCol,   it.qty || 0);
+        put(ex.i, priceCol, it.price || 0);
+        put(ex.i, totalCol, it.total || 0);
+        if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
+        if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
-          if (shopCol>=0) sh.getRange(ex.row, shopCol+1).setValue(it.shopName || d.customerName || '');
-          if (codeCol>=0) sh.getRange(ex.row, codeCol+1).setValue(it.shopCode || d.shopCode || '');
+          put(ex.i, shopCol, it.shopName || d.customerName || '');
+          put(ex.i, codeCol, it.shopCode || d.shopCode || '');
         }
         if (opts.stampDate) {   // กดยืนยัน → เปลี่ยน วัน/เวลา ของแถว draft เป็นตอนกดส่ง (ทั้งออเดอร์วันเดียวกัน)
-          if (dateCol>=0) sh.getRange(ex.row, dateCol+1).setValue(nowDate);
-          if (timeCol>=0) sh.getRange(ex.row, timeCol+1).setValue(nowTime);
+          put(ex.i, dateCol, nowDate);
+          put(ex.i, timeCol, nowTime);
         }
+      } else if (frozen[key]) {
+        return;   // รายการนี้ "อนุมัติ" ไปแล้ว → ไม่ append "รออนุมัติ" ซ้ำ (กัน draft ที่ค้างมา resurrect หลังยืนยัน)
+      } else if (newIdx.hasOwnProperty(key)) {
+        newRows[newIdx[key]] = buildOrderRow_(headers, d, it);   // รายการเดิมส่งมาซ้ำในบิลเดียว → ใช้ค่าล่าสุด (เหมือนเดิมที่ทับแถวที่เพิ่ง append)
       } else {
-        appendOrderRow(sh, headers, bcCol, d, it);
-        live[key] = { row: sh.getLastRow() };
+        newIdx[key] = newRows.length;
+        newRows.push(buildOrderRow_(headers, d, it));
       }
     });
 
     // แถวที่ยังไม่จบ แต่ไม่ถูกส่งมาในรอบนี้ (สินค้าที่ลบ + ของแถมของมัน) → มาร์ค "ไม่อนุมัติ" ครั้งเดียว
     if (statusCol >= 0) {
       for (var kk in live) {
-        if (!sent[kk]) sh.getRange(live[kk].row, statusCol+1).setValue('ไม่อนุมัติ');
+        if (!sent[kk]) put(live[kk].i, statusCol, 'ไม่อนุมัติ');
       }
     }
+
+    // ── เขียนจริง (1) แถวเดิม: คอลัมน์ละครั้ง · ช่องที่ไม่ได้แก้ = ใส่ค่าเดิมกลับ → ไม่แตะคอลัมน์อื่นเลย ──
+    for (var cs in edits) {
+      var ci = Number(cs), m = edits[cs], lo = null, hi = null;
+      for (var s in m) { var si = Number(s); if (lo===null || si<lo) lo=si; if (hi===null || si>hi) hi=si; }
+      var vals = [];
+      for (var i=lo; i<=hi; i++) vals.push([ m.hasOwnProperty(i) ? m[i] : block[i][ci] ]);
+      sh.getRange(blockTop + lo, ci+1, vals.length, 1).setValues(vals);
+    }
+    // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
+    if (newRows.length) {
+      var start = sh.getLastRow() + 1;
+      var need = (start + newRows.length - 1) - sh.getMaxRows();
+      if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+      if (bcCol >= 0) sh.getRange(start, bcCol+1, newRows.length, 1).setNumberFormat('@');   // ตั้งรูปแบบ "ข้อความ" ก่อนเขียน → บาร์โค้ดยาวไม่กลายเป็น 8.85E+12
+      sh.getRange(start, 1, newRows.length, headers.length).setValues(newRows);
+    }
+    SpreadsheetApp.flush();   // ดันลงชีทให้จบก่อนคืนค่า → getOrderStatus (คนละ execution) เห็น "อนุมัติ" ทันที ไม่ต้องรอ LINE/Supabase
     return { ok:true, count:items.length, sh:sh };
   } finally {
     try { lock.releaseLock(); } catch(e){}
   }
 }
 
-// append แถวใหม่เต็มแถว (เฉพาะสินค้าที่ยังไม่เคยมีใน orderId นี้)
-function appendOrderRow(sh, headers, bcCol, d, it) {
+// สร้าง "แถวใหม่เต็มแถว" (เฉพาะสินค้าที่ยังไม่เคยมีใน orderId นี้) — v1.22 คืน array ให้ผู้เรียกยิง setValues ทีเดียว (เดิม appendRow ทีละแถว = ช้า)
+function buildOrderRow_(headers, d, it) {
   var now = new Date();
   var v = {
     'วัน': Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
@@ -684,7 +831,7 @@ function appendOrderRow(sh, headers, bcCol, d, it) {
     'email': d.uid || '',
     'ชื่อ-สกุล': d.salemanName || '', 'รหัสเซลล์': d.salemanCode || '', 'คลัง': d.warehouse || '', 'คลังส่ง': d.warehouse || '',
     'ชื่อร้าน': it.shopName || d.customerName || '', 'รหัสร้าน': it.shopCode || d.shopCode || '',   // ร้านส่ง: ชื่อ/รหัสต่อชิ้นตามเงื่อนไข
-    'รูปแบบ': typeKey(it.type), 'Barcode': (it.barcode || ''), 'ชื่อสินค้า': it.name || '',
+    'รูปแบบ': typeKey(it.type), 'Barcode': String(it.barcode || ''), 'ชื่อสินค้า': it.name || '',   // บาร์โค้ดเป็นข้อความเสมอ (คอลัมน์ถูกตั้ง format '@' ก่อนเขียน)
     'ยกเลิก': '', 'จำนวน': it.qty || 0, 'หน่วย': it.unit || '', 'ราคา': it.price || 0,
     'ยอดเงินรวม': (it.total || 0), 'orderId': d.orderId || '',
     'สถานะอนุมัติ': it.status || d.status || '',   // รออนุมัติ / อนุมัติ / ไม่อนุมัติ
@@ -698,9 +845,7 @@ function appendOrderRow(sh, headers, bcCol, d, it) {
   };
   var vmap = {};
   for (var k in v) vmap[normHead(k)] = v[k];
-  var row = headers.map(function(h){ var n = normHead(h); return vmap.hasOwnProperty(n) ? vmap[n] : ''; });
-  sh.appendRow(row);
-  if (bcCol >= 0) { var lr = sh.getLastRow(); var bcell = sh.getRange(lr, bcCol+1); bcell.setNumberFormat('@'); bcell.setValue(String(it.barcode || '')); }
+  return headers.map(function(h){ var n = normHead(h); return vmap.hasOwnProperty(n) ? vmap[n] : ''; });
 }
 
 // ลบแถวในแท็บ order ที่ orderId ตรงกัน (ไล่จากล่างขึ้นบน) — ใช้กันซ้ำ/อัปเดตทั้งชุด
@@ -718,7 +863,7 @@ function deleteSheetRowsByOrderId(sh, headers, orderId) {
 
 /* ลายเซ็นออเดอร์ = ร้าน(เบอร์) + รายการขายทั้งหมด (บาร์โค้ด:จำนวน:หน่วย) เรียงแล้ว — ใช้ตรวจออเดอร์ซ้ำ */
 function orderSignature(d) {
-  var its = (d.items || []).filter(function(it){ return typeKey(it.type)!=='แถม' && String(it.status||'')!=='ไม่อนุมัติ'; })
+  var its = (d.items || []).filter(function(it){ return typeKey(it.type)!=='แถม' && String(it.status||'')==='อนุมัติ'; })   // ลายเซ็นกันซ้ำ = เฉพาะรายการที่สั่งจริง (อนุมัติ) ไม่รวมรออนุมัติ(ไม่ติ๊ก)
     .map(function(it){ return String(it.barcode||it.name||'')+':'+(it.qty||0)+':'+String(it.unit||''); }).sort();
   return its.join('|');
 }
@@ -730,24 +875,33 @@ function handleOrder(d) {
   if (!d.status) d.status = 'อนุมัติ';              // กดยืนยัน = อนุมัติ (ถ้าแอปไม่ได้ส่ง status รายชิ้นมา)
   // ── กันออเดอร์เบิ้ลจากหลายเครื่อง/กดซ้ำ: ร้านเดียวกัน + รายการเหมือนเดิม ภายใน 2 นาที = ซ้ำ → ไม่เขียน/ไม่ push ซ้ำ ──
   var phone = String(d.phone||'').replace(/\D/g,'');
+  var dedupKey = phone || String(d.uid||'').trim() || String(d.shopCode||'').trim();   // ไม่มีเบอร์ก็กันซ้ำได้ (uid/รหัสร้าน)
   var sig = orderSignature(d);
-  var props = PropertiesService.getScriptProperties();
-  var pkey = 'lastorder_' + phone;
-  if (phone && sig) {
-    var prev = props.getProperty(pkey);              // รูปแบบ "sig~~epochMillis"
+  var props = null, prev = null, pkey = 'lastorder_' + dedupKey;
+  try { props = PropertiesService.getScriptProperties(); if (dedupKey && sig) prev = props.getProperty(pkey); } catch(e){ props = null; }   // ⭐ v1.23: properties เต็ม/พัง → ข้าม dedup ไปเขียนออเดอร์ต่อ (ห้ามให้ออเดอร์ล่มเพราะ dedup)
+  if (dedupKey && sig) {
     if (prev) {
-      var sep = prev.lastIndexOf('~~');
-      if (sep > 0 && prev.slice(0,sep)===sig && (new Date().getTime() - Number(prev.slice(sep+2)||0)) < 120000) {
-        return { ok:true, message:'duplicate ignored', dedup:true };
+      var pt = String(prev).split('~~');
+      var pSig = pt[0], pTime = Number(pt[1]||0), pOid = pt[2]||'';
+      /* ⭐ v1.23: ซ้ำต่อเมื่อเป็น "บิลเดิม" (orderId เดิม) เท่านั้น — บิลใหม่รายการเหมือนเดิมภายใน 5 นาที
+         = ลูกค้าตั้งใจสั่งซ้ำ (เช่น สั่งของชุดเดิมอีกรอบ) ต้องเขียนจริง ไม่ใช่ duplicate */
+      var sameBill = !pOid || pOid === String(d.orderId||'');
+      if (sameBill && pSig === sig && (new Date().getTime() - pTime) < 300000) {   // 5 นาที (เดิม 2) — กัน retry ที่ช้าขึ้น
+        /* ⭐ v1.22: ถือว่า "ซ้ำ" ต่อเมื่อบิลก่อนหน้าเขียนสำเร็จ (ขึ้น "อนุมัติ" ในชีท) แล้วเท่านั้น
+           เดิมตัดทิ้งทันทีที่ลายเซ็นซ้ำ → ถ้ารอบก่อนล้มกลางทาง (หมดเวลา/เน็ตหลุด/ชีทช้า) ลูกค้ากดซ้ำก็ไม่มีอะไรถูกเขียน
+           = หมุนค้าง กดยังไงก็ไม่ผ่านจนครบ 5 นาที ← สาเหตุ "กดไม่ได้สักที" */
+        var done = false;
+        try { done = !!getOrderStatus(pOid || d.orderId, special).approved; } catch(e){}
+        if (done) return { ok:true, message:'duplicate ignored', dedup:true };
       }
     }
-    props.setProperty(pkey, sig + '~~' + new Date().getTime());   // จองสิทธิ์ก่อนเขียน (กันสองเครื่องชนกัน)
+    try { if (props) props.setProperty(pkey, sig + '~~' + new Date().getTime() + '~~' + String(d.orderId||'')); } catch(e){}   // จองสิทธิ์ก่อนเขียน (กันสองเครื่องชนกัน) · เขียนไม่ได้ก็ไม่เป็นไร (update-in-place กันเบิ้ลอยู่แล้ว)
   }
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true}) : writeOrderToSheet(d, {stampDate:true});
   if (!r.ok) return r;
   try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
   try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
-  try { if(SUPA_ALL) pushOrderToSupabase(d, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // SUPA_ALL=false → ROO เท่านั้น (เดิม) / true → ร้านส่งเข้า roo_special_sales ด้วย
+  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ) / SUPA_ALL=false = เดิม
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   return { ok:true, message:'order saved', count:r.count };
 }
@@ -762,7 +916,7 @@ function handleSyncOrder(d) {
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, skipIfConfirmed:true})
                   : writeOrderToSheet(d, {skipIfConfirmed:true});
   if (!r.ok) return r;
-  try { if(SUPA_ALL) pushOrderToSupabase(d, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // SUPA_ALL=false → ROO เท่านั้น (เดิม) / true → ร้านส่งเข้า roo_special_sales ด้วย (draft รออนุมัติ = ยังไม่เข้า filter)
+  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // draft/ลบสินค้า → mirror ทั้งบิลจากชีท (รวม "ไม่อนุมัติ" ตอนลูกค้าลบ) กัน Supabase ค้างสถานะเก่า
   return { ok:true, message:'order synced', count:r.count };
 }
 
@@ -782,7 +936,9 @@ function onOrderEdit(e) {
   try {
     if (!e || !e.range) return;
     var sh = e.range.getSheet();
-    if (sh.getName() !== ORDER_SHEET_NAME) return;          // เฉพาะแท็บ order
+    var _shName = sh.getName();
+    var _table = (_shName===ORDER_SHEET_NAME) ? 'roo_sales' : (_shName===SPECIAL_ORDER_SHEET_NAME ? 'roo_special_sales' : '');
+    if (!_table) return;          // เฉพาะแท็บ order / Order ร้านส่ง
     if (e.range.getRow() < 2) return;                        // ข้าม header
     var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
     var oidCol = -1; for (var i=0; i<headers.length; i++){ if (normHead(headers[i])===normHead('orderId')){ oidCol=i; break; } }
@@ -793,15 +949,17 @@ function onOrderEdit(e) {
     var oids = sh.getRange(startRow, oidCol+1, nRows, 1).getValues();
     for (var k=0; k<oids.length; k++){
       var oid = String(oids[k][0]).trim();
-      if (oid && !seen[oid]) { seen[oid]=1; syncOrderIdToSupabase(sh, headers, oid); }
+      if (oid && !seen[oid]) { seen[oid]=1; syncOrderIdToSupabase(sh, headers, oid, _table); }
     }
   } catch (err) { /* เงียบ — กัน trigger ล้ม */ }
 }
 
-// อ่านทุกแถวของ orderId จากชีท → upsert ขึ้น Supabase (ลบ orderid เดิม + insert ชุดล่าสุด)
-function syncOrderIdToSupabase(sh, headers, orderId) {
+// อ่านทุกแถวของ orderId จากชีท → มิเรอร์ลง Supabase 1:1 (ลบทุกแถว orderId นี้ + insert ชุดล่าสุดจากชีท)
+function syncOrderIdToSupabase(sh, headers, orderId, table) {
   if (!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0) return;
   if (!orderId) return;
+  table = table || 'roo_sales';
+  if (!headers) headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];   // เรียกจาก handleOrder ไม่ได้ส่ง headers มา
   var last = sh.getLastRow(); if (last < 2) return;
   // คอลัมน์ที่ส่งขึ้น Supabase = ชื่อหัวชีท (ตรงกับชื่อคอลัมน์ในตาราง roo_sales หัวไทย)
   var COLS = ['วัน','เวลา','email','ชื่อ-สกุล','รหัสเซลล์','คลัง','ชื่อร้าน','รหัสร้าน','รูปแบบ','Barcode','ชื่อสินค้า','ยกเลิก','จำนวน','หน่วย','ราคา','ยอดเงินรวม','orderId','หมายเหตุ','คลังส่ง','วันกำหนดส่ง','สถานะอนุมัติ','ผู้อนุมัติ','เวลาอนุมัติ','เหตุผลที่ขอ','ส่วนต่างราคา','ราคาแนะนำ','ราคาขอขาย','โปรที่ใช้','lineId','ข้อมูลไม่ครบ','billId','สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด','รูปแบบการจัดส่ง'];
@@ -824,13 +982,30 @@ function syncOrderIdToSupabase(sh, headers, orderId) {
   var rows = [];
   data.forEach(function(r){
     if (String(r[oidC]||'').trim() !== String(orderId).trim()) return;
-    if (stC>=0 && String(r[stC]||'').trim() !== 'อนุมัติ') return;   // เก็บแต่รายการที่อนุมัติ (ไม่เอา ไม่อนุมัติ/รออนุมัติ)
+    if (stC>=0 && !String(r[stC]||'').trim()) return;   // เก็บทุกสถานะ (รออนุมัติ/อนุมัติ/ไม่อนุมัติ) — ข้ามเฉพาะแถวสถานะว่าง
     var obj = {};
     COLS.forEach(function(name){ var c=idx[name]; obj[name] = cell(name, (c>=0)?r[c]:''); });
     obj['orderId'] = String(orderId);
     rows.push(obj);
   });
-  var base = SUPABASE_URL + '/rest/v1/roo_sales';
+  var base = SUPABASE_URL + '/rest/v1/' + table;
+  // ⭐ v1.21: กัน re-mirror ทับ "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" ที่ Pre-order-picker เขียนลง Supabase (แต่ไม่ได้เขียนลงชีท)
+  //   → อ่านค่าเดิมจาก Supabase ก่อน delete แล้วใส่กลับให้แถวใหม่ (ที่ชีทเว้นว่าง) · ถ้าออเดอร์ยังไม่เคยมาร์ค = _keepPick null ไม่แตะ
+  var _PICK = ['สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด'];
+  var _keepPick = null;
+  try {
+    var _pg = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(orderId),
+      { method:'get', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY }, muteHttpExceptions:true });
+    if (_pg.getResponseCode()===200) {
+      var _prev = JSON.parse(_pg.getContentText()||'[]');
+      for (var _pi=0; _pi<_prev.length; _pi++){ if (String(_prev[_pi]['สถานะจัด']||'').indexOf('จัดแล้ว')>=0){ _keepPick=_prev[_pi]; break; } }
+    }
+  } catch(_eP){}
+  if (_keepPick) rows.forEach(function(o){ _PICK.forEach(function(pk){ if (o[pk]==null || o[pk]==='') o[pk]=_keepPick[pk]; }); });   // ชีทไม่มีสถานะจัด → เอาค่าที่ picker มาร์คไว้กลับคืน (ROO มาร์คทั้งบิล = ใช้ค่าเดียวทุกแถว)
+  // 🪞 มิเรอร์ชีท 1:1 — ลบทุกแถวของ orderId นี้ก่อน แล้ว insert ชุดล่าสุด "จากชีท" (ชีท = แหล่งจริง)
+  //   ⇒ Supabase = ภาพเหมือนชีทเป๊ะเสมอ: แถว "ไม่อนุมัติ" อยู่ครบ + สั่งสินค้าตัวเดิมซ้ำ = แถวใหม่ (เพราะชีทมีแถวใหม่)
+  //     ไม่มีการ "แก้แถวเก่า" → ไม่มีทางเด้ง "ไม่อนุมัติ" กลับเป็น "รออนุมัติ"
+  //   ❌ เลิกใช้ on_conflict=rowkey (ต้องมี unique index; ถ้าไม่มีจะ 400 เงียบๆ → ข้อมูลตกค้าง/เด้ง) — delete+insert ไม่ต้องพึ่ง index
   UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(orderId), {
     method:'delete', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' }, muteHttpExceptions:true
   });
@@ -839,6 +1014,256 @@ function syncOrderIdToSupabase(sh, headers, orderId) {
     headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' },
     payload: JSON.stringify(rows), muteHttpExceptions:true
   });
+}
+
+// ▶ Backfill: re-sync ทุก orderId จากชีท → Supabase (แก้แถวที่ค้างสถานะเก่า เช่นค้าง "รออนุมัติ" ทั้งที่ลบไปแล้ว)
+//   Run 1 ครั้งหลัง deploy · ถ้า order เยอะจนเกิน 6 นาที ให้ Run ซ้ำได้ (idempotent)
+function resyncAllOrdersToSupabase(){
+  if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0){ Logger.log('ยังไม่ตั้ง SUPABASE'); return; }
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  [[ORDER_SHEET_NAME,'roo_sales'],[SPECIAL_ORDER_SHEET_NAME,'roo_special_sales']].forEach(function(pair){
+    var sh=ss.getSheetByName(pair[0]); if(!sh) return;
+    var last=sh.getLastRow(); if(last<2) return;
+    var headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var oidC=-1; for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead('orderId')){ oidC=i; break; } }
+    if(oidC<0){ Logger.log(pair[0]+': ไม่เจอคอลัมน์ orderId'); return; }
+    var col=sh.getRange(2,oidC+1,last-1,1).getValues();
+    var seen={}, oids=[];
+    for(var r=0;r<col.length;r++){ var oid=String(col[r][0]||'').trim(); if(oid && !seen[oid]){ seen[oid]=1; oids.push(oid); } }
+    oids.forEach(function(oid){ try{ syncOrderIdToSupabase(sh, headers, oid, pair[1]); }catch(e){} });
+    Logger.log(pair[0]+' → re-sync '+oids.length+' orderId → '+pair[1]);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ⭐ Back-fill "รหัสร้าน" ย้อนหลัง — ร้านที่ลงทะเบียน/สั่งของตอนยังไม่มีรหัส
+      พอเปิดร้านใน B-Plus แล้วกรอกรหัสในคอลัมน์ "รหัสร้าน" (ชีทลงทะเบียน)
+      → เติมรหัสให้ออเดอร์เก่าของร้านนั้น จับด้วย email(=uid) ก่อน ไม่เจอใช้ "ชื่อร้าน"
+      เขียนลงชีท "order" แล้ว mirror ขึ้น Supabase roo_sales ผ่าน syncOrderIdToSupabase
+   ─ ติดตั้ง: Run setupBackfillNightly() 1 ครั้ง → ตั้ง trigger auto(onRegCodeEdit) + nightly ~02:00
+   ─ Auto  : onRegCodeEdit เติมให้เอง เมื่อแก้คอลัมน์ "รหัสร้าน" ในชีทลงทะเบียน
+   ─ มือ   : backfillShopCodesAll() (กด Run เมื่อต้องการ) — idempotent รันซ้ำได้
+   ═══════════════════════════════════════════════════════════════════ */
+function normNameKey_(s){ return String(s==null?'':s).trim().replace(/\s+/g,'').toLowerCase(); }
+
+// map จากชีทลงทะเบียน (เฉพาะแถวที่ "มีรหัสแล้ว"): uid→รหัส, ชื่อร้าน→รหัส, uid→ชื่อร้าน
+function regCodeMaps_(ss){
+  var out={byUid:{}, byName:{}, nameByUid:{}};
+  var reg=getSheetByGid(ss, REG_SHEET_GID); if(!reg) return out;
+  var last=reg.getLastRow(); if(last<2) return out;
+  var H=reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0];
+  function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+  var cCode=ci('รหัสร้าน'), cUid=ci('User ID'), cUid2=ci('User ID เพิ่ม'), cName=ci('ชื่อ / ร้านค้า');
+  if(cCode<0) return out;
+  var V=reg.getRange(2,1,last-1,reg.getLastColumn()).getValues();
+  V.forEach(function(r){
+    var code=String(r[cCode]||'').trim(); if(!code) return;
+    var shopNm = cName>=0 ? String(r[cName]||'').trim() : '';
+    if(cUid>=0){ var u=String(r[cUid]||'').trim(); if(u){ out.byUid[u]=code; if(shopNm) out.nameByUid[u]=shopNm; } }
+    if(cUid2>=0){ String(r[cUid2]||'').split(/[\s,]+/).forEach(function(u){ u=u.trim(); if(u){ out.byUid[u]=code; if(shopNm) out.nameByUid[u]=shopNm; } }); }
+    if(cName>=0){ var nm=normNameKey_(r[cName]); if(nm) out.byName[nm]=code; }
+  });
+  return out;
+}
+
+// รหัสร้าน → ตัวตนร้านแบบเดียวกับ order ปกติ: เซลล์(ROO) + รหัสเซลล์(ROO) + คลัง — reuse resolveSpecialSalesman_
+//   (ไม่มี Direct flag = ร้านปกติ → เข้าทาง ROO: Customer.เซลล์ผู้ดูแล → Data Center → รหัส ROW/ROH + "(ROO)" + WH)
+function shopIdentityForBackfill_(code, name){
+  var t={ shopCode:String(code||''), customerName:String(name||''), phone:'', salemanName:'', salemanCode:'', warehouse:'' };
+  try{ resolveSpecialSalesman_(t); }catch(e){}
+  return { salemanName:t.salemanName||'', salemanCode:t.salemanCode||'', warehouse:t.warehouse||'' };
+}
+
+// map รหัส บีพลัส → ชื่อร้านค้า (ชีท Customer) — สแกนครั้งเดียว ; ใช้ทับชื่อร้านในออเดอร์ให้ตรง B-Plus
+function custNameByCode_(ss){
+  var map={};
+  try{
+    var cust=getSheetByGid(ss, CUSTOMER_SHEET_GID); if(!cust) return map;
+    var last=cust.getLastRow(); if(last<2) return map;
+    var H=cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var codeC=H.indexOf('รหัส บีพลัส'), nameC=H.indexOf('ชื่อร้านค้า');
+    if(codeC<0||nameC<0) return map;
+    var rows=cust.getRange(2,1,last-1,cust.getLastColumn()).getValues();
+    for(var i=0;i<rows.length;i++){ var c=String(rows[i][codeC]||'').trim(), nm=String(rows[i][nameC]||'').trim(); if(c&&nm&&!map[c]) map[c]=nm; }
+  }catch(e){}
+  return map;
+}
+
+// เติม "รหัสร้าน + เซลล์ + รหัสเซลล์ + คลัง + ชื่อร้าน" ให้แถวออเดอร์ที่ยังว่าง → mirror orderId ที่แก้ขึ้น Supabase
+//   รหัสร้าน: จาก email(=uid) → ไม่เจอใช้ชื่อร้าน (map ชีทลงทะเบียน) · เซลล์/คลัง: จากรหัสร้าน (Customer sheet เหมือน order จริง)
+function backfillOrderCodes_(ss, byUid, byName, nameByUid){
+  nameByUid = nameByUid || {};
+  if((!byUid||!Object.keys(byUid).length) && (!byName||!Object.keys(byName).length)) return 0;
+  var sh=ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID); if(!sh) return 0;
+  var last=sh.getLastRow(); if(last<2) return 0;
+  var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+  var custName=custNameByCode_(ss);                                                // รหัส บีพลัส → ชื่อร้านค้า (Customer) — สแกนครั้งเดียว
+  var cCode=ci('รหัสร้าน'), cUid=ci('email'), cShop=ci('ชื่อร้าน'), cOid=ci('orderId'),
+      cSalN=ci('ชื่อ-สกุล'), cSalC=ci('รหัสเซลล์'), cWh=ci('คลัง');
+  if(cCode<0 || cOid<0) return 0;
+  var V=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+  function colInit(c){ if(c<0) return null; var a=new Array(V.length); for(var i=0;i<V.length;i++) a[i]=[V[i][c]]; return a; }
+  var colCode=colInit(cCode), colSalN=colInit(cSalN), colSalC=colInit(cSalC), colWh=colInit(cWh), colShop=colInit(cShop);
+  var chCode=false,chSalN=false,chSalC=false,chWh=false,chShop=false, affected={}, memo={};
+  for(var i=0;i<V.length;i++){
+    var codeCur=String(V[i][cCode]||'').trim();
+    var uid=(cUid>=0)?String(V[i][cUid]||'').trim():'';
+    var nmKey=(cShop>=0)?normNameKey_(V[i][cShop]):'';
+    var code=codeCur || (uid&&byUid[uid]) || (nmKey&&byName[nmKey]) || '';
+    if(!code) continue;                                                            // หารหัสร้านไม่ได้ → ข้าม
+    var needCode=!codeCur;
+    var needSalN=cSalN>=0 && !String(V[i][cSalN]||'').trim();
+    var needSalC=cSalC>=0 && !String(V[i][cSalC]||'').trim();
+    var needWh  =cWh>=0   && !String(V[i][cWh]||'').trim();
+    // ชื่อร้าน: ใช้ชื่อทางการจาก Customer (ทับถ้าต่าง) / ไม่มีใน Customer + G ว่าง → ชื่อลงทะเบียน
+    var gCur=(cShop>=0)?String(V[i][cShop]||'').trim():'', official=custName[code]||'', newG='';
+    if(cShop>=0){
+      if(official && normNameKey_(official)!==normNameKey_(gCur)) newG=official;
+      else if(!gCur){ var g2=uid&&nameByUid[uid]; if(g2) newG=g2; }
+    }
+    var needShop=!!newG;
+    if(!(needCode||needSalN||needSalC||needWh||needShop)) continue;                // ครบทุกช่อง (รวมชื่อตรง Customer แล้ว) → ข้าม
+    var id=null;
+    if(needSalN||needSalC||needWh){ id=memo[code]; if(id===undefined){ id=shopIdentityForBackfill_(code, official||gCur); memo[code]=id; } }
+    var rowCh=false;
+    if(needCode){ colCode[i]=[code]; chCode=true; rowCh=true; }
+    if(id && needSalN && id.salemanName){ colSalN[i]=[id.salemanName]; chSalN=true; rowCh=true; }
+    if(id && needSalC && id.salemanCode){ colSalC[i]=[id.salemanCode]; chSalC=true; rowCh=true; }
+    if(id && needWh   && id.warehouse ){ colWh[i]  =[id.warehouse];  chWh=true;  rowCh=true; }
+    if(needShop){ colShop[i]=[newG]; chShop=true; rowCh=true; }
+    if(rowCh){ var oid=String(V[i][cOid]||'').trim(); if(oid) affected[oid]=1; }
+  }
+  if(!(chCode||chSalN||chSalC||chWh||chShop)) return 0;
+  if(chCode) sh.getRange(2,cCode+1,V.length,1).setValues(colCode);                 // เขียนเฉพาะคอลัมน์ที่มีการแก้ (ทีละคอลัมน์)
+  if(chSalN) sh.getRange(2,cSalN+1,V.length,1).setValues(colSalN);
+  if(chSalC) sh.getRange(2,cSalC+1,V.length,1).setValues(colSalC);
+  if(chWh)   sh.getRange(2,cWh+1,V.length,1).setValues(colWh);
+  if(chShop) sh.getRange(2,cShop+1,V.length,1).setValues(colShop);
+  SpreadsheetApp.flush();
+  var n=0; Object.keys(affected).forEach(function(oid){ try{ syncOrderIdToSupabase(sh, H, oid, 'roo_sales'); n++; }catch(e){} });
+  Logger.log('back-fill: อัปเดต '+n+' ออเดอร์ (รหัสร้าน+เซลล์+คลัง+ชื่อร้าน)');
+  return n;
+}
+
+// อัปเดต "ชื่อ / ร้านค้า" ในชีทลงทะเบียน ให้ตรงชื่อทางการใน Customer (จับด้วยรหัสร้าน) — order ใหม่จะได้ชื่อถูกตั้งแต่แรก
+function syncRegNamesFromCustomer_(ss){
+  var reg=getSheetByGid(ss, REG_SHEET_GID); if(!reg) return 0;
+  var last=reg.getLastRow(); if(last<2) return 0;
+  var H=reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0];
+  function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+  var cCode=ci('รหัสร้าน'), cName=ci('ชื่อ / ร้านค้า');
+  if(cCode<0 || cName<0) return 0;
+  var custName=custNameByCode_(ss);
+  var V=reg.getRange(2,1,last-1,reg.getLastColumn()).getValues();
+  var col=new Array(V.length), changed=false, n=0;
+  for(var i=0;i<V.length;i++){
+    var code=String(V[i][cCode]||'').trim(), cur=String(V[i][cName]||'').trim();
+    var official=code?(custName[code]||''):'';
+    if(official && normNameKey_(official)!==normNameKey_(cur)){ col[i]=[official]; changed=true; n++; }
+    else col[i]=[V[i][cName]];
+  }
+  if(changed){ reg.getRange(2,cName+1,V.length,1).setValues(col); SpreadsheetApp.flush(); }
+  Logger.log('sync ชื่อร้านลงทะเบียน ← Customer: อัปเดต '+n+' ร้าน');
+  return n;
+}
+
+// ▶ กวาดทั้งชีท: เติมออเดอร์ที่ยังว่าง + sync ชื่อร้านลงทะเบียนให้ตรง Customer (nightly หรือกดรันเอง) — idempotent
+function backfillShopCodesAll(){
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var m=regCodeMaps_(ss);
+  var nOrders=backfillOrderCodes_(ss, m.byUid, m.byName, m.nameByUid);   // เติมออเดอร์ (ใช้ชื่อลงทะเบียนเดิมช่วยจับก่อน)
+  syncRegNamesFromCustomer_(ss);                                          // แล้วค่อยอัปเดตชื่อร้านในลงทะเบียนให้ตรง Customer
+  return nOrders;
+}
+
+// ⭐ Auto: fire เมื่อ "คน" แก้ชีทลงทะเบียน — ถ้าแตะคอลัมน์ "รหัสร้าน" → เติมออเดอร์เก่าของร้านทันที
+//   (เขียนจาก Apps Script ไม่ trigger → ไม่วน loop) · ตั้ง trigger โดย Run setupBackfillNightly() 1 ครั้ง
+function onRegCodeEdit(e){
+  try{
+    if(!e || !e.range) return;
+    var sh=e.range.getSheet();
+    if(sh.getSheetId() !== REG_SHEET_GID) return;                 // เฉพาะชีทลงทะเบียน
+    if(e.range.getRow() < 2) return;                              // ข้าม header
+    var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var cCode=-1; for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead('รหัสร้าน')){ cCode=i; break; } }
+    if(cCode<0) return;
+    var c1=e.range.getColumn(), c2=c1+e.range.getNumColumns()-1;
+    if(!(cCode+1>=c1 && cCode+1<=c2)) return;                     // ไม่ได้แก้คอลัมน์ "รหัสร้าน" → ข้าม
+    var ss=e.source || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var m=regCodeMaps_(ss);
+    backfillOrderCodes_(ss, m.byUid, m.byName, m.nameByUid);
+    syncRegNamesFromCustomer_(ss);                                // อัปเดตชื่อร้านในลงทะเบียนให้ตรง Customer ด้วย
+  }catch(err){ /* เงียบ — กัน trigger ล้ม */ }
+}
+
+// 🔄 เมนูบนชีท (เปิดชีต → เห็นเมนู "🔄 Back-fill") — กดจากชีทได้เลย ไม่ต้องเข้า editor
+function onOpenMenu(){
+  try{
+    SpreadsheetApp.getUi().createMenu('🔄 Back-fill')
+      .addItem('เติมรหัส/เซลล์/คลัง/ชื่อ + sync ชื่อลงทะเบียน', 'menuRunBackfill')
+      .addToUi();
+  }catch(e){}
+}
+function menuRunBackfill(){
+  var ui=SpreadsheetApp.getUi();
+  try{
+    var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var m=regCodeMaps_(ss);
+    var nOrders=backfillOrderCodes_(ss, m.byUid, m.byName, m.nameByUid);
+    var nReg=syncRegNamesFromCustomer_(ss);
+    ui.alert('เสร็จแล้ว ✅', 'อัปเดตออเดอร์ '+nOrders+' แถว\nแก้ชื่อร้านในลงทะเบียน '+nReg+' ร้าน', ui.ButtonSet.OK);
+  }catch(e){ ui.alert('ผิดพลาด', String(e), ui.ButtonSet.OK); }
+}
+
+// ตั้ง trigger 3 ตัว: (1) auto ตอนกรอกรหัส  (2) กวาดทุกคืน ~02:00  (3) เมนูบนชีท — กด Run ฟังก์ชันนี้ครั้งเดียว
+function setupBackfillNightly(){
+  ScriptApp.getProjectTriggers().forEach(function(t){
+    var f=t.getHandlerFunction(); if(f==='backfillShopCodesAll' || f==='onRegCodeEdit' || f==='onOpenMenu') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('onRegCodeEdit').forSpreadsheet(SpreadsheetApp.openById(REG_SPREADSHEET_ID)).onEdit().create();  // auto ตอนกรอกรหัส
+  ScriptApp.newTrigger('backfillShopCodesAll').timeBased().everyDays(1).atHour(2).create();                            // กวาดกลางคืน
+  ScriptApp.newTrigger('onOpenMenu').forSpreadsheet(SpreadsheetApp.openById(REG_SPREADSHEET_ID)).onOpen().create();    // เมนูบนชีท
+  return 'ตั้ง trigger แล้ว: auto(onRegCodeEdit) + nightly(~02:00) + เมนูบนชีท(onOpenMenu)';
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   เก็บข้อมูล Supabase ย้อนหลังแบบหมุนเวียน (auto-prune) — ลบทีละวันอัตโนมัติ
+     • "อนุมัติ" + "ไม่อนุมัติ" : เก็บ 2 เดือน  (เก่ากว่านั้นลบ)
+     • "รออนุมัติ"            : เก็บ 4 เดือน
+   *** ทำผ่าน Postgres function (RPC) — ชื่อคอลัมน์ไทยอยู่ใน SQL ไม่ผ่าน URL (กัน HTTP 400) ***
+   ⚠️ ต้องรัน SQL สร้างฟังก์ชัน roo_prune_old() + roo_prune_preview() ใน Supabase ก่อน (ดู _SUPABASE-SETUP.sql STEP 4)
+   ▶ เปิดใช้: เลือก setupPruneTrigger() กด Run 1 ครั้ง (trigger รายวัน 02:00)
+   ▶ ตรวจก่อน (ไม่ลบจริง): เลือก previewPruneCounts() กด Run → ดู Execution log
+   ═══════════════════════════════════════════════════════════════════ */
+function _supaRpc_(fn){
+  return UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method:'post', contentType:'application/json',
+    headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY },
+    payload:'{}', muteHttpExceptions:true
+  });
+}
+// เรียกอัตโนมัติทุกวันจาก trigger → ลบข้อมูลเก่าจริง
+function pruneSupabaseDaily(){
+  if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0) return;
+  var resp = _supaRpc_('roo_prune_old');
+  Logger.log('prune HTTP ' + resp.getResponseCode() + ' ' + resp.getContentText());
+}
+// ▶ รันครั้งเดียวเพื่อเปิดใช้ auto-prune (trigger รายวัน 02:00 เวลาไทย)
+function setupPruneTrigger(){
+  ScriptApp.getProjectTriggers().forEach(function(t){ if(t.getHandlerFunction()==='pruneSupabaseDaily') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('pruneSupabaseDaily').timeBased().everyDays(1).atHour(2).inTimezone('Asia/Bangkok').create();
+  return 'ตั้ง auto-prune รายวัน 02:00 แล้ว (อนุมัติ/ไม่อนุมัติ=2 เดือน · รออนุมัติ=4 เดือน)';
+}
+// ▶ ดูก่อนลบ: นับจำนวนแถวที่ "จะโดนลบ" (ยังไม่ลบจริง) — ดูผลใน Execution log
+function previewPruneCounts(){
+  if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0){ Logger.log('ยังไม่ตั้ง SUPABASE_URL/KEY'); return; }
+  var resp = _supaRpc_('roo_prune_preview');
+  var code = resp.getResponseCode(), body = resp.getContentText();
+  if(code >= 300){ Logger.log('❌ HTTP ' + code + ' : ' + body + '\n(รัน SQL สร้าง roo_prune_preview ใน Supabase แล้วหรือยัง? — ดู _SUPABASE-SETUP.sql STEP 4)'); return; }
+  try{
+    JSON.parse(body).forEach(function(r){ Logger.log(r.tbl + ' → จะลบ: อนุมัติ/ไม่อนุมัติ=' + r.done + ' แถว · รออนุมัติ=' + r.pending + ' แถว'); });
+  }catch(e){ Logger.log(body); }
 }
 
 /* ───────── ส่งสรุปออเดอร์เป็น Flex Message เข้าไลน์ลูกค้า ───────── */
@@ -901,16 +1326,133 @@ function allUidsForShop(phone, fallbackUid){
   }catch(e){} }
   return Object.keys(recips);
 }
+/* ▶ ยิงสรุป LINE ของ orderId เดิมซ้ำ (กรณีเพิ่ม User ID ทีหลัง หลังสั่งไปแล้ว) — รันในเอดิเตอร์: rePushOrder('ORD...') */
+function rePushOrder(orderId){
+  orderId = String(orderId||'').trim();
+  if(!orderId){ Logger.log('❌ ใส่ orderId ด้วย เช่น rePushOrder("ORD1784781257351")'); return; }
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sheets=[SPECIAL_ORDER_SHEET_NAME, ORDER_SHEET_NAME];
+  for(var n=0;n<sheets.length;n++){
+    var sh=ss.getSheetByName(sheets[n]); if(!sh) continue;
+    var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){return normHead(h);});
+    var oidC=H.indexOf(normHead('orderId')); if(oidC<0) continue;
+    function c(name){ return H.indexOf(normHead(name)); }
+    var last=sh.getLastRow(); if(last<2) continue;
+    var vals=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    var items=[], shopName='', shopCode='', orderUid='';
+    for(var i=0;i<vals.length;i++){
+      if(String(vals[i][oidC]).trim()!==orderId) continue;
+      if(String(vals[i][c('สถานะอนุมัติ')]||'').trim()!=='อนุมัติ') continue;
+      shopName=String(vals[i][c('ชื่อร้าน')]||''); shopCode=String(vals[i][c('รหัสร้าน')]||'');
+      if(c('email')>=0) orderUid=String(vals[i][c('email')]||'').trim();   // uid ที่ออเดอร์บันทึกไว้ (คอลัมน์ email)
+      items.push({ name:String(vals[i][c('ชื่อสินค้า')]||''), qty:Number(vals[i][c('จำนวน')])||0,
+        unit:String(vals[i][c('หน่วย')]||''), total:Number(vals[i][c('ยอดเงินรวม')])||0,
+        type:(String(vals[i][c('รูปแบบ')]||'')==='แถม'?'แถม':'ขาย'), status:'อนุมัติ', barcode:String(vals[i][c('Barcode')]||'') });
+    }
+    if(!items.length) continue;
+    var total=items.reduce(function(s,it){ return s + (it.type==='แถม'?0:(Number(it.total)||0)); }, 0);   // ← กันบั๊ก "ยอด 0 บาท": รวมยอดจากชีท (ไม่รวมของแถม)
+    var up=_shopUidPhone_(ss, shopCode);                    // ร้านส่ง: uid+เบอร์ จากชีทร้านพิเศษ
+    var phone=up.phone || _regPhoneByCode_(ss, shopCode);   // ร้านปกติ: เบอร์ จากชีทลงทะเบียน
+    var uid=up.uid || orderUid;                             // fallback = uid ที่บันทึกในออเดอร์ (คอลัมน์ email)
+    var d={ phone:phone, uid:uid, orderId:orderId, customerName:shopName, shopCode:shopCode, total:total, items:items };
+    pushLineOrder(d, sh);
+    Logger.log('✅ re-push '+orderId+' ('+items.length+' รายการ, ยอดรวม '+total+' ฿) → phone='+phone+' uid='+uid+'  (ส่งทุก User ID ของร้านนี้ผ่าน allUidsForShop)');
+    return;
+  }
+  Logger.log('❌ ไม่เจอ orderId '+orderId+' ในชีท order/Order ร้านส่ง');
+}
+/* หา User ID + เบอร์ ของร้านพิเศษ จากรหัสร้าน */
+function _shopUidPhone_(ss, code){
+  code=String(code||'').replace(/\D/g,''); var out={uid:'',phone:''};
+  var shp=getSheetByGid(ss, SPECIAL_SHEET_GID); if(!shp) return out;
+  var H=shp.getRange(1,1,1,shp.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+  var pC=H.indexOf('เบอร์'), cC=H.indexOf('รหัสร้าน'), uC=H.indexOf('User ID');
+  var last=shp.getLastRow(); if(last<2) return out;
+  var v=shp.getRange(2,1,last-1,shp.getLastColumn()).getValues();
+  for(var i=0;i<v.length;i++){ if(cC>=0 && String(v[i][cC]).replace(/\D/g,'')===code){ out.phone=pC>=0?String(v[i][pC]||''):''; out.uid=uC>=0?String(v[i][uC]||'').trim():''; if(out.uid) return out; } }
+  return out;
+}
+/* หาเบอร์โทร ของร้านปกติ จากรหัสร้าน (ชีทลงทะเบียน) — ใช้คู่ rePushOrder ให้ allUidsForShop หา User ID ทุกตัวของร้านได้ */
+function _regPhoneByCode_(ss, code){
+  code=String(code||'').replace(/\D/g,''); if(!code) return '';
+  var sh=getSheetByGid(ss, REG_SHEET_GID); if(!sh) return '';
+  var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+  var cC=H.indexOf('รหัสร้าน'), pC=H.indexOf('เบอร์โทรศัพท์'); if(cC<0||pC<0) return '';
+  var last=sh.getLastRow(); if(last<2) return '';
+  var v=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+  for(var i=0;i<v.length;i++){ if(String(v[i][cC]).replace(/\D/g,'')===code) return String(v[i][pC]||''); }
+  return '';
+}
+/* หา User ID ทั้งหมดของร้าน จาก "รหัสร้าน" หรือ "ชื่อร้าน" (ทั้งชีทร้านส่ง + ชีทลงทะเบียน) — fallback ตอนออเดอร์ไม่แนบเบอร์/uid */
+function uidsByShopCodeName_(code, name){
+  var recips={};
+  code=String(code||'').replace(/\D/g,''); name=String(name||'').trim();
+  if(!code && !name) return [];
+  try{
+    var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    // 1) ชีทร้านทำราคาพิเศษ (รหัสร้าน / ชื่อร้าน → User ID)
+    var shp=getSheetByGid(ss, SPECIAL_SHEET_GID);
+    if(shp){
+      var HP=shp.getRange(1,1,1,shp.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+      var pC=HP.indexOf('รหัสร้าน'), pN=HP.indexOf('ชื่อร้าน'), pU=HP.indexOf('User ID'), lp=shp.getLastRow();
+      if(pU>=0 && lp>=2){ var vp=shp.getRange(2,1,lp-1,shp.getLastColumn()).getValues();
+        for(var i=0;i<vp.length;i++){
+          var mc = pC>=0 && code && String(vp[i][pC]).replace(/\D/g,'')===code;
+          var mn = pN>=0 && name && String(vp[i][pN]).trim()===name;
+          if(mc||mn){ var u=String(vp[i][pU]||'').trim(); if(u) recips[u]=1; }
+        } }
+    }
+    // 2) ชีทลงทะเบียน (รหัสร้าน / ชื่อ-ร้านค้า → User ID + User ID เพิ่ม)
+    var reg=getSheetByGid(ss, REG_SHEET_GID);
+    if(reg){
+      var HR=reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+      var rC=HR.indexOf('รหัสร้าน'), rN=HR.indexOf('ชื่อ / ร้านค้า'), rU=HR.indexOf('User ID'), rE=HR.indexOf('User ID เพิ่ม'), lr=reg.getLastRow();
+      if(rU>=0 && lr>=2){ var vr=reg.getRange(2,1,lr-1,reg.getLastColumn()).getValues();
+        for(var j=0;j<vr.length;j++){
+          var m2c = rC>=0 && code && String(vr[j][rC]).replace(/\D/g,'')===code;
+          var m2n = rN>=0 && name && String(vr[j][rN]).trim()===name;
+          if(m2c||m2n){
+            var u2=String(vr[j][rU]||'').trim(); if(u2) recips[u2]=1;
+            if(rE>=0) String(vr[j][rE]||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s) recips[s]=1; });
+          }
+        } }
+    }
+  }catch(e){}
+  return Object.keys(recips);
+}
+/* ข้อความสรุป list ครบ (ใช้กับบิล >20 รายการ — Flex ยัดไม่ไหว) : เลขลำดับ + จำนวน + หน่วยสั้น(ลัง/แพ็ค) + ราคาต่อรายการ + ของแถม + ยอดรวม */
+function buildOrderTextSummary_(d, items, dateStr){
+  function ushort(u){ var m=String(u||'').match(/^[^\dxX(]+/); return m?m[0].trim():String(u||''); }   // "ลังx50(CS)"→"ลัง"
+  var L=[];
+  L.push('🧾 สรุปคำสั่งซื้อ · RATTANA OFFICIAL');
+  L.push('เลขที่ '+(d.orderId||'-'));
+  L.push('🗓️ '+dateStr);
+  L.push('🏪 ร้าน '+(d.customerName||'-'));
+  if(d.salemanName) L.push('👤 ฝ่ายขาย '+d.salemanName);
+  L.push('');
+  var sale=items.filter(function(it){return it.type!=='แถม';}), gifts=items.filter(function(it){return it.type==='แถม';});
+  L.push('📦 รายการสินค้า ('+items.length+' รายการ)');
+  sale.forEach(function(it,i){ L.push((i+1)+'. '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)+' = '+numFmt(it.total)+'฿'); });
+  if(gifts.length){ L.push(''); L.push('🎁 ของแถม'); gifts.forEach(function(it){ L.push('• '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)); }); }
+  L.push(''); L.push('━━━━━━━━━━━━━');
+  L.push('💰 ยอดเงินรวม '+numFmt(d.total)+' ฿');
+  L.push('━━━━━━━━━━━━━');
+  L.push('ขอบคุณที่อุดหนุนนะคะ 🙏💛');
+  L.push('ฝ่ายขาย ☎ 080-389-7765 · จ–ส 08:00–17:00');
+  L.push('ส่งโดยระบบอัตโนมัติ RATTANA OFFICIAL');
+  return L.join('\n');
+}
 function pushLineOrder(d, sh){
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;   // ยังไม่ตั้ง token
   var recipients = allUidsForShop(d.phone, d.uid);            // ส่งทุกไลน์ของร้าน (เบอร์เดียวกัน)
-  if(!recipients.length) return;                              // ไม่มีใครเข้าผ่านไลน์
-  var items = (d.items || []).filter(function(it){ return String(it.status||'')!=='ไม่อนุมัติ'; });   // ไม่โชว์รายการที่ลูกค้าลบออก (ยกเลิก) — ให้ตรงกับยอดรวม
+  if(!recipients.length) recipients = uidsByShopCodeName_(d.shopCode, d.customerName);   // ⭐ ออเดอร์ไม่แนบเบอร์/uid → หา uid จาก "รหัสร้าน/ชื่อร้าน" แทน (กันสรุปไม่ไปแบบเคสร่ำรวย)
+  if(!recipients.length) return;                              // หาไม่เจอจริงๆ (ร้านยังไม่เคยผูก User ID เลย)
+  var items = (d.items || []).filter(function(it){ return String(it.status||'')==='อนุมัติ'; });   // โชว์เฉพาะที่สั่งรอบนี้จริง (อนุมัติ) — ไม่รวมรออนุมัติ(ไม่ติ๊ก)/ยกเลิก ให้ตรงยอดที่สั่ง
 
   // ── พาเลตต์แบรนด์ (navy/gold = สีหลักแอป) ──
   var NAVY='#0d1b3e', GOLD='#c9a84c', GREEN='#2ecc71', INK='#3a4663', MUTE='#8a94ad', LINE='#e8e2d2', CREAM='#f6f1e3';
 
-  // ── แถวรายการสินค้า (zebra + ไอคอน) ──
+  // ── แถวรายการสินค้า (zebra + ไอคอน) — บิล ≤20 เท่านั้นที่ใช้ Flex (บิล >20 ส่งเป็นข้อความแทน ดูท้ายฟังก์ชัน) ──
   var rows = items.map(function(it, i){
     var isGift = it.type==='แถม';
     var bg = isGift ? '#f1fbf4' : (i%2 ? '#f7f8fc' : '#ffffff');
@@ -991,13 +1533,25 @@ function pushLineOrder(d, sh){
     styles:{ header:{ backgroundColor:NAVY }, footer:{ separator:true, separatorColor:LINE } }
   };
 
+  // บิล >20 รายการ → ส่งเป็นข้อความ list ครบ (Flex การ์ดสวยไว้บิล ≤20 — กัน Flex เกินลิมิต LINE)
+  var textSummary = (items.length>20) ? buildOrderTextSummary_(d, items, dateStr) : '';
+  var PUSH_URL='https://api.line.me/v2/bot/message/push';
   recipients.forEach(function(uid){
-    var msg = { to: uid, messages:[ { type:'flex', altText:'🧾 สรุปคำสั่งซื้อ '+(d.orderId||''), contents:bubble } ] };
-    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+    var msg = textSummary
+      ? { to: uid, messages:[ { type:'text', text:textSummary } ] }
+      : { to: uid, messages:[ { type:'flex', altText:'🧾 สรุปคำสั่งซื้อ '+(d.orderId||''), contents:bubble } ] };
+    var res = UrlFetchApp.fetch(PUSH_URL, {
       method:'post', contentType:'application/json',
       headers:{ Authorization:'Bearer '+LINE_TOKEN },
       payload: JSON.stringify(msg), muteHttpExceptions:true
     });
+    var code = res.getResponseCode();
+    if(code!==200){   // Flex ล้ม (มักเพราะบิลใหญ่/เกินลิมิต) → log ให้เห็นสาเหตุ + ส่งข้อความธรรมดาแทน กันสรุปหายเด็ดขาด
+      Logger.log('❌ pushLineOrder Flex '+code+' order='+(d.orderId||'')+' uid='+String(uid).slice(0,12)+' : '+res.getContentText().slice(0,300));
+      var txt='🧾 รับออเดอร์เรียบร้อยค่ะ\nเลขที่ '+(d.orderId||'-')+'\nร้าน '+(d.customerName||'-')+'\nยอดเงินรวม '+numFmt(d.total)+' บาท ('+items.length+' รายการ)\nขอบคุณที่อุดหนุนนะคะ 🙏💛';
+      UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN },
+        payload: JSON.stringify({ to:uid, messages:[ { type:'text', text:txt } ] }), muteHttpExceptions:true });
+    }
   });
 }
 /* ═══════════════════════════════════════════════════════════════════
@@ -1501,4 +2055,38 @@ function importAllFollowers(){
   }
   try{ syncFollowerShops(); }catch(e){}
   Logger.log('✅ นำเข้าเพื่อนเก่าเพิ่ม '+added+' คน');
+}
+
+/* ───────── ตัวช่วยทดสอบ (เลือกฟังก์ชัน กด Run แล้วดู Execution log) ───────── */
+function testHistory(){ Logger.log(JSON.stringify(getHistoryFor('7512100007'))); }
+
+function testSpecialSalesman(){
+  var d={shopCode:'7400090211'};
+  resolveSpecialSalesman_(d);
+  Logger.log('เซลล์: '+d.salemanName+' | รหัส: '+d.salemanCode+' | คลัง: '+d.warehouse);
+}
+
+// ดูร้านส่งที่มีตะกร้าค้าง "ทุกวัน" (ไม่กรองวัน) — เช็คว่าสแกนเจอ + ชื่อรูท/uid ครบไหม
+function debugSpecialPending(){
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh=ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME);
+  if(!sh){ Logger.log('❌ ไม่เจอชีท '+SPECIAL_ORDER_SHEET_NAME); return; }
+  var headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
+  var uidC=col('email'), routeC=col('ชื่อรูท'), oidC=col('orderId'), stC=col('สถานะอนุมัติ'), typeC=col('รูปแบบ'), shopC=col('ชื่อร้าน');
+  Logger.log('คอลัมน์ที่เจอ → email#'+uidC+' ชื่อรูท#'+routeC+' orderId#'+oidC+' สถานะอนุมัติ#'+stC+' ชื่อร้าน#'+shopC);
+  if(stC<0){ Logger.log('❌ ไม่เจอคอลัมน์ สถานะอนุมัติ'); return; }
+  var last=sh.getLastRow(); if(last<2){ Logger.log('ชีทว่าง'); return; }
+  var data=sh.getRange(2,1,last-1,headers.length).getValues();
+  var seen={}, out=[];
+  for(var r=0;r<data.length;r++){
+    if(String(data[r][stC]||'').trim()!=='รออนุมัติ') continue;
+    if(typeC>=0 && String(data[r][typeC]).trim()==='แถม') continue;
+    var oid=String(data[r][oidC]||'').trim(); if(seen[oid]) continue; seen[oid]=1;
+    var shop=shopC>=0?String(data[r][shopC]||'').trim():'';
+    var route=routeC>=0?String(data[r][routeC]||'').trim():'';
+    var uid=uidC>=0?String(data[r][uidC]||'').trim():'';
+    out.push('• '+(shop||'-')+' | ชื่อรูท='+(route||'(ว่าง)')+' | '+(uid?'มี uid ✓':'ไม่มี uid ✗')+'  ['+oid+']');
+  }
+  Logger.log('ร้านส่งค้างทั้งหมด (ทุกวัน) = '+out.length+' บิล\n'+(out.join('\n')||'(ไม่มี)'));
 }

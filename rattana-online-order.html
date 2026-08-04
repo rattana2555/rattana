@@ -4,9 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v3.28</title>
+<title>Rattana Online Order v3.74</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
+<meta name="apple-mobile-web-app-title" content="Rattana Order">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1b3e">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Rattana Order","short_name":"Rattana","start_url":"https://rattanaphaiboon.github.io/app/rattana-online-order.html","display":"standalone","background_color":"#0d1b3e","theme_color":"#0d1b3e","icons":[{"src":"https://rattanaphaiboon.github.io/app/roo-logo.png","sizes":"512x512","type":"image/png"}]}'>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
 <style>
@@ -49,8 +53,8 @@ header{background:var(--navy);color:#fff;padding:12px 18px;position:sticky;top:0
 .cart-badge{position:absolute;top:-6px;right:-6px;background:var(--gold);color:var(--navy);font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .cart-pill .cart-badge{min-width:21px;height:21px;border-radius:999px;background:#E23B3B;color:#fff;border:2px solid var(--navy);font-size:11px}
 @media(max-width:600px){
-  header{padding:10px 12px;gap:8px;padding-top:max(12px,calc(env(safe-area-inset-top) + 6px))}
-  #btnRefresh{display:none}
+  header{padding:10px 12px;gap:7px;padding-top:max(12px,calc(env(safe-area-inset-top) + 6px))}
+  .icon-btn{width:36px;height:36px;font-size:16px}   /* มือถือ: ย่อไอคอนนิด เปิดปุ่มรีเฟรช ↻ ได้ (ไลน์ไม่มีปุ่มรีเฟรชให้) */
   .uc-txt{display:none}
   .user-chip{padding:4px}
   .cart-pill{height:42px;padding:0 13px;font-size:13px}
@@ -84,7 +88,7 @@ body.dark .feat-card{border-color:var(--border)}
 .feat-card .f-promo{font-size:10px;color:var(--danger);font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* Search + filter */
-.search-bar{position:sticky;top:0;z-index:40;background:var(--bg);display:flex;gap:10px;padding:12px 14px}
+.search-bar{position:sticky;top:var(--header-h,70px);z-index:40;background:var(--bg);display:flex;gap:10px;padding:12px 14px;box-shadow:0 6px 12px -8px rgba(13,27,62,.18)}
 .search-box{flex:1;position:relative}
 .search-box input{width:100%;height:46px;border-radius:24px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);padding:0 40px 0 42px;font-size:15px;outline:none}
 .search-box input:focus{border-color:var(--gold)}
@@ -135,11 +139,11 @@ body.dark .pd-rec{background:linear-gradient(135deg,#16264e,#243b73)}   /* โ�
 .p-locked,.f-locked{align-self:flex-start;font-size:11px;font-weight:700;color:#2b6fd0;background:rgba(43,111,208,.09);border-radius:8px;padding:5px 9px;line-height:1.2}
 /* เคยสั่งบ่อย (หน้าตะกร้า) */
 .hist-sec{background:var(--card-bg);border:1px solid var(--border);border-top:3px solid var(--gold);border-radius:14px;padding:14px}
-.hist-title{font-size:14px;font-weight:800;color:var(--navy);margin-bottom:4px}
+.hist-title{font-size:14px;font-weight:800;color:var(--navy);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .hist-sub{font-size:11px;color:var(--muted);margin-bottom:10px}
 .hist-list{display:flex;flex-direction:column;gap:10px}
 .hist-card{display:flex;align-items:center;gap:10px}
-.hist-img{width:46px;height:46px;object-fit:contain;background:#f3f7fd;border-radius:8px;flex-shrink:0;padding:2px}
+.hist-img{width:46px;height:46px;object-fit:contain;background:#f3f7fd;border-radius:8px;flex-shrink:0;padding:2px;cursor:zoom-in}
 .hist-info{flex:1;min-width:0}
 .hist-name{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hist-price{font-size:12px;font-weight:800;color:var(--navy);margin-top:1px}
@@ -149,11 +153,26 @@ body.dark .pd-rec{background:linear-gradient(135deg,#16264e,#243b73)}   /* โ�
 .hist-load{color:var(--muted);font-size:13px;padding:6px 2px}
 .hist-more{width:100%;margin-top:10px;background:rgba(43,111,208,.07);color:var(--navy);border:none;border-radius:10px;font-weight:700;font-size:12.5px;padding:9px;cursor:pointer}
 .hist-more:active{transform:scale(.98)}
+.hist-collapse{background:rgba(43,111,208,.09);color:var(--navy);border:none;border-radius:8px;font-weight:700;font-size:11px;padding:4px 10px;cursor:pointer;flex:none;white-space:nowrap}
+.hist-pager{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+.hist-pg{min-width:34px;height:32px;border:1px solid var(--border);background:var(--card-bg);color:var(--navy);border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer}
+.hist-pg.on{background:var(--gold);border-color:var(--gold);color:#0d1b3e}
+/* ไนท์โหมด: ตัวหนังสือ/ราคา/ปุ่ม ที่ใช้ navy (เข้ม) → เปลี่ยนเป็นสีสว่าง กันกลืนพื้นดำ */
+body.dark .hist-title{color:var(--text)}
+body.dark .hist-price{color:var(--gold-light)}
+body.dark .hist-more,body.dark .hist-collapse{color:var(--gold-light);background:rgba(201,168,76,.13)}
+body.dark .hist-pg{color:var(--text)}
+body.dark .section-head .see-all{color:var(--gold-light)}
+.ci-ubadge{font-size:10px;padding:1px 7px;border-radius:8px;background:rgba(43,111,208,.16);color:var(--navy);font-weight:700}
+body.dark .ci-ubadge{color:var(--gold-light);background:rgba(201,168,76,.18)}
+/* ⚠️ ไลน์ LIFF ฟอร์ซ text color ของ body เป็น navy (แก้ที่ body/!important ไม่ได้) → ตั้งสีตัวหนังสือที่ .view/.modal/dropdown (ลูกของ body) แทน กันหัวข้อ/label กลืนพื้นดำ */
+body.dark .view, body.dark .modal, body.dark .dd-list{color:var(--text)}
+body.dark .section-head h2::before{background:var(--gold)}   /* แถบ accent หน้าหัวข้อ (navy→ทอง กันหายในdark) */
 .pcard .p-img{max-width:80%;max-height:86%;object-fit:contain;mix-blend-mode:multiply}
 .pcard .p-tag{position:absolute;top:9px;left:9px;font-size:10px;font-weight:700;color:#fff;padding:3px 9px;border-radius:999px;z-index:2;letter-spacing:.3px}
 .pcard .tag-promo{background:#E23B3B}
 .pcard .tag-new{background:#1E9E5A}
-.pcard .p-qty{position:absolute;top:9px;right:9px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--navy);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2}
+.pcard .p-qty{position:absolute;top:9px;right:9px;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#1E9E5A;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:3px;z-index:2;box-shadow:0 2px 6px rgba(30,158,90,.4)}
 .pcard .p-body{padding:11px 12px 13px;display:flex;flex-direction:column;gap:3px;flex:1}
 .pcard .p-name{font-size:12.5px;font-weight:600;line-height:1.35;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:34px}
 .pcard .p-price{display:flex;align-items:baseline;gap:5px;margin-top:4px}
@@ -161,11 +180,46 @@ body.dark .pd-rec{background:linear-gradient(135deg,#16264e,#243b73)}   /* โ�
 .pcard .p-price small{font-size:10.5px;color:var(--muted);font-weight:500}
 .pcard .p-unit{font-size:10.5px;color:var(--muted)}
 .pcard .p-low{align-self:flex-start;font-size:10px;font-weight:700;color:#b45309;background:rgba(245,158,11,.16);border-radius:999px;padding:3px 8px;line-height:1.2;margin-top:2px}
-.pcard .p-add{margin-top:auto;background:var(--gold);color:var(--navy);font-weight:700;font-size:13px;border-radius:11px;padding:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
-.pcard .p-add svg{stroke:var(--navy)}
-.pcard .p-add:active{transform:scale(.97)}
-.pcard .p-add.in{background:#E7EFFC;color:#1648A8}
-.pcard .p-add.in svg{stroke:#1648A8}
+/* ราคา + ปุ่ม อยู่แถวเดียวกัน (ราคาซ้าย / ปุ่มขวา) — ประหยัดพื้นที่ (v3.36) */
+.pcard .p-priceRow{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px}
+.pcard .p-priceRow .p-price{flex:1;min-width:0;margin-top:0;flex-wrap:wrap;gap:0 4px}
+/* ปุ่ม + กะทัดรัด (ยังไม่อยู่ในตะกร้า) — ขวาของราคา */
+.pcard .p-add{flex:0 0 auto;width:40px;height:40px;background:var(--gold);color:var(--navy);border-radius:11px;padding:0;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pcard .p-add svg{stroke:var(--navy);width:18px;height:18px}
+.pcard .p-add:active{transform:scale(.9)}
+/* แถวล่าง = ชิป "฿X/แพ็ค" (ซ้าย) + ปุ่ม +/สเต็ปเปอร์ (ขวา) — ปุ่ม+ ย้ายลงมาแถวนี้ */
+.pcard .p-botrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+.pcard .p-chip{display:inline-flex;align-items:baseline;gap:1px;border:.5px solid #dcc78a;background:#faf6ea;color:#a8862f;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;min-width:0}
+.pcard .p-chip .pu{font-size:9px;opacity:.85;font-weight:400}
+.pcard .p-chip .pf{margin-right:3px;font-size:11px;filter:grayscale(0)}
+.pcard .p-chip:active{transform:scale(.96)}
+body.dark .pcard .p-chip{color:var(--gold-light);background:rgba(201,168,76,.15);border-color:rgba(201,168,76,.4)}
+/* ⚡ แฟลชเซล — การ์ดสไตล์ ROO เลื่อนแนวนอน ใต้ช่องค้นหา */
+#flashSale{margin:0 0 6px}
+.fs-wrap{background:#fff;border:1px solid var(--gold);border-radius:14px;overflow:hidden;box-shadow:0 4px 14px rgba(15,27,51,.06)}
+.fs-bar{background:var(--navy);padding:9px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fs-ttl{color:var(--gold);font-size:14px;font-weight:800;display:flex;align-items:center;gap:4px}
+.fs-cd{color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.fs-cd b{background:var(--gold);color:var(--navy);border-radius:5px;padding:2px 5px;margin:0 1px;min-width:22px;display:inline-block;text-align:center}
+.fs-row{display:flex;gap:10px;overflow-x:auto;padding:12px;-webkit-overflow-scrolling:touch}
+.fs-card{flex:0 0 48%}                                                     /* กว้างเท่าการ์ดกริดปกติ (มือถือ 2 คอลัมน์) — เลื่อนแนวนอนถ้ามีหลายตัว */
+@media(min-width:640px){.fs-card{flex-basis:31.5%}}
+@media(min-width:1024px){.fs-card{flex-basis:23.5%}}
+@media(min-width:1280px){.fs-card{flex-basis:19%}}
+.fs-off{position:absolute;top:0;left:0;z-index:3;background:#e2564f;color:#fff;font-size:11px;font-weight:800;padding:2px 9px;border-radius:16px 0 10px 0;box-shadow:0 2px 5px rgba(226,86,79,.4)}
+.fs-card .p-price b.fs-price{color:#e2564f}                                /* ราคาลดโชว์แดง (ทับ --text ของ .pcard) */
+.fs-full{font-size:11px;color:var(--muted);text-decoration:line-through;font-weight:600}
+body.dark .fs-wrap{background:var(--card-bg,#141d33)}
+body.dark .fs-card .p-price b.fs-price{color:#ff6b63}
+/* การ์ดที่อยู่ในตะกร้า = ขอบทองเน้น (ติ๊กสินค้า) */
+.pcard.in-cart{border-color:var(--gold)!important;box-shadow:0 0 0 2px rgba(201,168,76,.5),0 4px 14px rgba(15,27,51,.06)}
+/* สเต็ปเปอร์ −/+ กะทัดรัด (อยู่ในตะกร้าแล้ว) — ขวาของราคา แถวเดียวกัน */
+.pcard .p-step{flex:0 0 auto;display:flex;align-items:center;background:var(--row-alt);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.pcard .p-step button{flex:0 0 28px;width:28px;height:36px;border:none;background:transparent;font-size:19px;font-weight:800;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s}
+.pcard .p-step button:first-child{color:#D64550}
+.pcard .p-step button:last-child{color:#1F9D5B}
+.pcard .p-step button:active{transform:scale(.82)}
+.pcard .p-step span{min-width:22px;text-align:center;font-size:14px;font-weight:800;color:var(--text);padding:0 2px}
 .pd-low{display:inline-flex;align-items:center;gap:6px;background:rgba(245,158,11,.16);color:#b45309;font-weight:700;font-size:13px;border-radius:8px;padding:8px 12px;margin:10px 0}
 
 /* qty stepper */
@@ -218,10 +272,17 @@ body.dark .pd-rec{background:linear-gradient(135deg,#16264e,#243b73)}   /* โ�
 body.dark .cart-item .ci-price{color:var(--gold-light)}
 .cart-item .ci-unit{font-size:10.5px;color:var(--muted);font-weight:500}
 .cart-item .ci-del{background:none;color:var(--danger);font-size:18px;padding:4px;margin-left:auto}   /* ถังขยะ ขวาสุดเสมอ */
+/* ติ๊กเลือกสินค้าที่จะสั่ง (หน้าตะกร้า) */
+.ci-chk{width:20px;height:20px;accent-color:var(--gold);cursor:pointer;flex-shrink:0;align-self:center;margin:0}
+.cart-item.unsel{opacity:.5}
+.cart-selall{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;color:var(--text);padding:2px 4px 10px;cursor:pointer;user-select:none}
+.cart-selall .muted{font-weight:500;color:var(--muted)}
 .cart-step{display:flex;align-items:center;border:1.5px solid var(--gold);border-radius:var(--radius-sm);overflow:hidden}
 .cart-step button{width:32px;height:34px;color:#fff;font-size:18px;font-weight:700}
 .cart-step button:first-child{background:#D64550}.cart-step button:last-child{background:#1F9D5B}   /* สีเดียวกับหน้าสั่งสินค้า (แดงเข้ม/เขียวเข้ม) */
 .cart-step input{width:46px;text-align:center;border:none;background:transparent;color:var(--text);font-weight:700;font-size:14px;height:34px}
+.cart-step input::-webkit-outer-spin-button,.cart-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}   /* ซ่อนลูกศร spin ของ number บนเว็บ → ตัวเลขอยู่กลางช่องจริง (มือถือไม่มีลูกศรอยู่แล้ว) */
+.cart-step input,.stepper input{-moz-appearance:textfield;appearance:textfield}
 .summary{background:var(--card-bg);border:1px solid var(--border);border-top:3px solid var(--gold);border-radius:var(--radius-md);padding:16px;margin-top:8px;box-shadow:var(--shadow-md)}
 .summary .s-line{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px}
 .summary .s-total{display:flex;justify-content:space-between;font-size:18px;font-weight:700;border-top:1px dashed var(--border);padding-top:10px;margin-top:4px}
@@ -241,11 +302,19 @@ body.dark .lang-btn{color:var(--gold-light)}
 .lang-menu button:hover{background:var(--row-alt)}
 .lang-menu button.on{background:rgba(201,168,76,.14);color:var(--navy)}
 body.dark .lang-menu button.on{color:var(--gold-light)}
-/* ซ่อนแถบบนของ Google Translate + กัน layout เลื่อน */
-.goog-te-banner-frame,.goog-te-gadget-icon,.goog-tooltip,#goog-gt-tt,.goog-te-balloon-frame{display:none!important}
-body{top:0!important}
+.lang-menu button svg.flg{width:27px;height:18px;border-radius:3px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.14);display:block}
+.lang-menu button .lang-check{margin-left:auto;color:var(--gold);font-weight:900;font-size:16px;line-height:1}
+body.dark .lang-menu button .lang-check{color:var(--gold-light)}
+/* ซ่อนแถบบนของ Google Translate (จับทุกเวอร์ชัน widget: iframe.skiptranslate = แถบบนทุกรุ่น) + กัน layout เลื่อนลง */
+.goog-te-banner-frame,iframe.skiptranslate,.goog-te-gadget-icon,.goog-tooltip,#goog-gt-tt,.goog-te-balloon-frame,.VIpgJd-ZVi9od-ORHb-OEVmcd{display:none!important}
+body>.skiptranslate{display:none!important}
+body{top:0!important;position:static!important}
+html.translated-ltr body,html.translated-rtl body{top:0!important}
 .goog-te-gadget{font-size:0!important;color:transparent!important}
 font[style]{background:transparent!important;box-shadow:none!important}
+/* 📲 กล่องสอนวิธีเพิ่มแอปไว้หน้าจอ */
+.a2hs-step{background:var(--row-alt);border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:10px;padding:11px 13px;margin-bottom:9px;font-size:13px;line-height:1.75;color:var(--text)}
+.a2hs-step b{color:var(--navy)}body.dark .a2hs-step b{color:var(--gold-light)}
 .pinfo{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px}
 .pinfo:last-child{border-bottom:none}.pinfo .pk{color:var(--muted)}
 .status-pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600}
@@ -311,11 +380,21 @@ body.dark .special-banner{color:var(--gold-light)}
 /* จำนวนของแถม — กล่องเลขเล็ก (ขอบทองตามธีม แก้ไม่ได้) + หน่วยตามด้วย ฿0 */
 .gift-qty{display:flex;align-items:center;justify-content:center;min-width:40px;height:30px;padding:0 8px;border:1.5px solid var(--gold);border-radius:var(--radius-sm);font-size:13px;font-weight:700;color:var(--navy);background:var(--card-bg)}
 body.dark .gift-qty{color:var(--gold-light)}
+.ci-chk-gap{width:20px;flex-shrink:0}   /* ช่องว่างแทนช่องติ๊ก → รูปของแถมตรงกับสินค้าแม่ */
+.gift-item.gift-dim{opacity:.45}        /* ของแถมของสินค้าที่ยังไม่ติ๊ก = สีเทา (ยังไม่ได้เอา) */
 .gift-info{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .gift-info .ci-price{font-size:13px;color:var(--success)}   /* ฿0 เขียว (ชนะ .cart-item .ci-price ที่เป็น navy เพราะมาทีหลัง) */
 
 /* Product detail modal */
-.pd-img{width:100%;height:120px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:12px;padding:8px}
+.pd-img{width:100%;height:120px;object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:12px;padding:8px;cursor:zoom-in}
+/* กดรูปสินค้า → ขยายเต็มจอ (lightbox) */
+.imgzoom-overlay{position:fixed;inset:0;z-index:100000;background:rgba(10,15,30,.92);display:none;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;-webkit-tap-highlight-color:transparent}
+.imgzoom-overlay.open{display:flex;animation:izfade .16s ease}
+@keyframes izfade{from{opacity:0}to{opacity:1}}
+.imgzoom-overlay img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.imgzoom-close{position:absolute;top:16px;right:18px;width:46px;height:46px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.imgzoom-close:active{transform:scale(.94)}
+.imgzoom-hint{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:rgba(255,255,255,.7);font-size:12px;pointer-events:none}
 .pd-name{font-size:18px;font-weight:700;margin:14px 0 4px;line-height:1.3}
 .pd-meta{font-size:13px;color:var(--muted);margin-bottom:6px}
 .pd-price{font-size:24px;font-weight:700;color:var(--navy)}
@@ -354,11 +433,11 @@ body.dark .pd-desc-btn{color:var(--gold-light)}
 .unit-btn.active small{color:rgba(255,255,255,.78)}
 body.dark .unit-btn.active{background:var(--gold);border-color:var(--gold);color:var(--navy)}
 body.dark .unit-btn.active small{color:rgba(13,27,62,.72)}
-/* แถวเดียวบาลานซ์ 50/50: จำนวน (ครึ่งซ้าย) + ปุ่มเพิ่มลงตะกร้า (ครึ่งขวา) — popup เท่าเดิม */
-.pd-actrow{display:flex;gap:10px;align-items:stretch;margin-top:2px}
-.pd-actrow .pd-qty{flex:1 1 50%;min-width:0;width:auto;margin:0}
+/* 2 บรรทัด: ปุ่ม −/+ (บน เต็มกว้าง) + ปุ่มเพิ่มลงตะกร้า (ล่าง เต็มกว้าง) */
+.pd-actrow{display:flex;flex-direction:column;gap:10px;align-items:stretch;margin-top:2px}
+.pd-actrow .pd-qty{width:auto;margin:0}
 .pd-actrow .pd-qty input{flex:1 1 auto;width:100%}
-.pd-add-btn{flex:1 1 50%;min-width:0;justify-content:center;font-size:15px;white-space:nowrap;padding-left:8px;padding-right:8px}
+.pd-add-btn{justify-content:center;font-size:15px;white-space:nowrap}
 .pd-qty button{width:46px;height:46px;font-size:22px;flex:0 0 46px}
 .pd-qty input{height:46px;font-size:18px}
 .pd-tiers{margin:8px 0}
@@ -388,6 +467,20 @@ body.dark .unit-btn.active small{color:rgba(13,27,62,.72)}
 .pd-tier-row.active b{color:#fff}
 body.dark .pd-tier-row.active{background:var(--gold);border-color:var(--gold);color:var(--navy)}
 body.dark .pd-tier-row.active b{color:var(--navy)}
+/* สเต็ปราคาแบบลูกศร (chevron) — เงื่อนไขอยู่บน / ยอดบาทอยู่ล่าง (v3.35) */
+.pd-chevs{display:flex;gap:4px;margin:6px 0 2px}
+.pd-chev{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:11px 12px;background:var(--row-alt);cursor:pointer;transition:background .12s;text-align:center;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,0 100%,9px 50%)}
+.pd-chev:first-child{clip-path:polygon(0 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,0 100%)}
+.pd-chev:active{transform:scale(.98)}
+.pd-chev-cond{font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.1;white-space:nowrap}
+.pd-chev-price{font-size:16px;font-weight:800;color:var(--navy)}
+.pd-chev.active{background:var(--navy)}
+.pd-chev.active .pd-chev-cond{color:#c3cde6}
+.pd-chev.active .pd-chev-price{color:#fff}
+body.dark .pd-chev-price{color:var(--gold-light)}
+body.dark .pd-chev.active{background:var(--gold)}
+body.dark .pd-chev.active .pd-chev-cond{color:#4a3c10}
+body.dark .pd-chev.active .pd-chev-price{color:var(--navy)}
 /* Profile contact / hub */
 .info-note{background:#fff4f4;border:1px solid #ffd5d0;color:#c0392b;border-radius:12px;padding:12px 14px;font-size:13px;font-weight:600;line-height:1.5;margin-bottom:14px}
 body.dark .info-note{background:#3a1a17;border-color:#5a2a25;color:#ff8a7e}
@@ -412,6 +505,40 @@ body.dark .dseg.active{color:var(--gold-light)}
 .hub-btn{width:100%;background:var(--card-bg);border:1.5px solid var(--border);border-top:3px solid var(--gold);border-radius:var(--radius-md);padding:20px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700;color:var(--text);box-shadow:var(--shadow-sm);min-height:96px}
 .hub-btn .hi{font-size:28px}
 .hub-btn:active{transform:scale(.97)}
+/* ── แท็บรวม โปร&New: ปุ่มสลับ (segmented) ── */
+.seg-tabs{display:flex;gap:8px;max-width:1200px;margin:0 auto}
+.seg-tab{flex:1;border:1px solid var(--border);background:var(--card-bg);color:var(--muted);padding:9px;border-radius:11px;font-size:13.5px;font-weight:700;cursor:pointer;transition:all .15s}
+.seg-tab.on{background:var(--navy);color:var(--gold);border-color:var(--navy);box-shadow:0 3px 8px rgba(13,27,62,.22)}
+body.dark .seg-tab.on{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+.seg-tab:active{transform:scale(.98)}
+/* ปุ่มสลับ โปร/ใหม่ ตรึงติดใต้ช่องค้นหา (sticky) ตอนเลื่อนจอ */
+#specialBanner{position:sticky;top:calc(var(--header-h,70px) + var(--searchbar-h,60px) - 1px);z-index:39;background:var(--bg);margin:0 auto;padding:8px 14px 10px;box-shadow:0 6px 10px -9px rgba(13,27,62,.16)}
+/* ── หน้าสรุปออเดอร์ (แท็บ 📋) ── */
+.sum-hint{font-size:12px;color:var(--muted)}
+.sum-load,.sum-empty{text-align:center;color:var(--muted);font-size:14px;padding:44px 16px;line-height:1.6}
+#summaryBody{padding:4px 14px 28px;max-width:1200px;margin:0 auto}
+.sum-dhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 2px 8px}
+.sum-date{font-size:14px;font-weight:700;color:var(--text)}
+.sum-dtot{font-size:12px;color:var(--muted);white-space:nowrap}
+.sum-dtot b{color:#16a34a;font-weight:800}
+.sum-card{display:flex;align-items:center;gap:10px;background:var(--card-bg);border:1px solid var(--border);border-left:3px solid #16a34a;border-radius:12px;padding:11px 12px;cursor:pointer;user-select:none}
+.sum-card.open{border-radius:12px 12px 0 0}
+.sum-ic{width:36px;height:36px;border-radius:9px;background:var(--row-alt);display:flex;align-items:center;justify-content:center;font-size:18px;flex:0 0 auto}
+.sum-mid{flex:1;min-width:0}
+.sum-oid{font-size:13.5px;font-weight:700;color:var(--text)}
+.sum-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.sum-right{text-align:right;flex:0 0 auto}
+.sum-tm{font-size:11px;color:var(--muted)}
+.sum-amt{font-size:15.5px;font-weight:800;color:#16a34a;margin-top:3px;white-space:nowrap}
+.sum-chev{font-size:13px;color:var(--muted);flex:0 0 auto;transition:transform .2s}
+.sum-card.open .sum-chev{transform:rotate(180deg)}
+.sum-items{max-height:0;overflow:hidden;transition:max-height .3s ease;background:var(--row-alt);border-left:3px solid #16a34a;border-radius:0 0 12px 12px;margin:0 0 8px}
+.sum-items.open{max-height:3000px}
+.sum-it{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;line-height:1.35;padding:6px 12px;border-bottom:1px solid var(--border)}
+.sum-it:last-child{border-bottom:none}
+.sum-it .nm{color:var(--muted);min-width:0}
+.sum-it .nm em{font-style:normal;color:var(--text);opacity:.75}
+.sum-it b{color:var(--text);font-weight:700;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -420,7 +547,7 @@ body.dark .dseg.active{color:var(--gold-light)}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v3.28</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v3.74</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -445,6 +572,7 @@ body.dark .dseg.active{color:var(--gold-light)}
       </div>
     </div>
   </div>
+  <div id="flashSale" style="display:none"></div>
   <div id="specialBanner" class="special-banner" style="display:none"></div>
   <div class="grid" id="productGrid"></div>
 </section>
@@ -453,8 +581,9 @@ body.dark .dseg.active{color:var(--gold-light)}
 <section class="view" id="viewCart">
   <div class="section-head"><h2>สรุปออเดอร์</h2><button class="see-all" onclick="goShop()">← เลือกสินค้าต่อ</button></div>
   <div class="cart-wrap">
-    <div id="cartList"></div>
-    <div id="cartHistory" style="margin-top:14px"></div>
+    <div id="cartHistory"></div>
+    <div id="districtReco" style="margin-top:14px"></div>
+    <div id="cartList" style="margin-top:14px"></div>
     <div class="summary" id="cartSummary" style="display:none">
       <div class="s-line"><span>จำนวนรายการ</span><span id="sumItems">0</span></div>
       <div class="s-line"><span>จำนวนหน่วยรวม</span><span id="sumQty">0</span></div>
@@ -488,10 +617,40 @@ body.dark .dseg.active{color:var(--gold-light)}
   <div class="profile-wrap" id="profileWrap"></div>
 </section>
 
+<!-- ===== SUMMARY VIEW (สรุปออเดอร์) ===== -->
+<section class="view" id="viewSummary">
+  <div class="section-head"><h2>สรุปออเดอร์</h2><span class="sum-hint">ย้อนหลัง 14 วัน</span></div>
+  <div id="summaryBody"></div>
+</section>
+
+<!-- 📲 สอนวิธีเพิ่มแอปไว้หน้าจอโฮม -->
+<div class="modal-overlay" id="a2hsModal" onclick="if(event.target===this)closeModal('a2hsModal')">
+  <div class="modal" style="max-width:390px">
+    <div class="modal-head"><h3>📲 บันทึกแอปไว้หน้าจอ</h3><button class="modal-close" onclick="closeModal('a2hsModal')">×</button></div>
+    <div class="modal-body">
+      <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px">เพิ่มไอคอน Rattana ไว้หน้าจอมือถือ กดสั่งของได้ทันที เหมือนแอปจริง 📱</p>
+      <button class="btn btn-primary btn-block" style="margin-bottom:12px" onclick="openInBrowserForA2HS()">🧭 เปิดในเบราว์เซอร์ก่อน (แตะที่นี่)</button>
+      <div class="a2hs-step"><b>📱 iPhone</b><br>1. แตะปุ่ม <b>เปิดในเบราว์เซอร์</b> ข้างบน (แอปจะเด้งไป Safari)<br>2. ใน Safari กดปุ่มแชร์ <b>⬆️</b> (แถบล่างตรงกลาง)<br>3. เลือก <b>เพิ่มไปยังหน้าจอโฮม ➕</b></div>
+      <div class="a2hs-step"><b>🤖 Android</b><br>1. แตะปุ่ม <b>เปิดในเบราว์เซอร์</b> ข้างบน (แอปจะเด้งไป Chrome)<br>2. กด <b>⋮</b> มุมขวาบน → <b>ติดตั้งแอป</b> / <b>เพิ่มลงในหน้าจอหลัก</b></div>
+      <p style="font-size:12px;color:var(--muted);margin-top:6px">💡 กดผ่านไลน์ <b>เพิ่มหน้าจอตรงๆ ไม่ได้</b> — ต้องออกมาเบราว์เซอร์ก่อน (ปุ่มด้านบนช่วยเปิดให้) · เสร็จแล้วมีไอคอนกดสั่งได้เลย ไม่ต้องเข้าไลน์</p>
+    </div>
+  </div>
+</div>
+
 <!-- 🌐 ตัวแปลภาษา (Google Translate) — ซ่อน widget ไว้ ใช้ปุ่มโลกในหน้า Profile สลับ ไทย/မြန်မာ/English -->
 <div id="google_translate_element" class="notranslate" style="display:none"></div>
-<script>function googleTranslateElementInit(){
+<script>
+// ล้างแถบบน Google + กันหน้าเลื่อนลง (belt-and-suspenders เผื่อ CSS จับ class ไม่ทันเวอร์ชันใหม่)
+function _killGTChrome(){
+  try{
+    var els=document.querySelectorAll('iframe.skiptranslate,.goog-te-banner-frame,.VIpgJd-ZVi9od-ORHb-OEVmcd,body>.skiptranslate');
+    for(var i=0;i<els.length;i++){ if(els[i].id!=='google_translate_element') els[i].style.display='none'; }
+    if(document.body && document.body.style.top && document.body.style.top!=='0px') document.body.style.top='0px';
+  }catch(e){}
+}
+function googleTranslateElementInit(){
   try{ new google.translate.TranslateElement({pageLanguage:'th', includedLanguages:'th,my,en', autoDisplay:false}, 'google_translate_element'); }catch(e){}
+  _killGTChrome(); setInterval(_killGTChrome, 500);   // ซ่อนแถบทันที + คอยเช็คทุก 0.5 วิ (แถบไม่โผล่/หน้าไม่กระตุกลง)
   // auto-apply ภาษาที่เลือกไว้ (เผื่อ cookie ไม่ทำงาน เช่นบน file://)
   setTimeout(function(){ try{ var l=localStorage.getItem('roo_lang'); if(l&&l!=='th'){ var c=document.querySelector('.goog-te-combo'); if(c){ c.value=l; c.dispatchEvent(new Event('change')); } } }catch(e){} },900);
 }</script>
@@ -500,9 +659,9 @@ body.dark .dseg.active{color:var(--gold-light)}
 <!-- Bottom nav -->
 <nav class="bottom-nav">
   <button class="bn-btn active" id="navShop" onclick="goShop()"><span class="bi">🏠</span>หน้าหลัก</button>
-  <button class="bn-btn" id="navPromo" onclick="goPromo()"><span class="bi">🎁</span>โปร</button>
-  <button class="bn-btn" id="navNew" onclick="goNew()"><span class="bi">🆕</span>ใหม่</button>
+  <button class="bn-btn" id="navSpecial" onclick="goSpecial()"><span class="bi">🎁</span>โปร&New</button>
   <button class="bn-btn" id="navCart" onclick="goCart()"><span class="bi">🛒</span>ตะกร้า<span class="bn-badge" id="cartBadgeNav" style="display:none">0</span></button>
+  <button class="bn-btn" id="navSummary" onclick="goSummary()"><span class="bi">📋</span>สรุป</button>
   <button class="bn-btn" id="navProfile" onclick="goProfile()"><span class="bi">👤</span>Profile</button>
 </nav>
 
@@ -590,12 +749,19 @@ body.dark .dseg.active{color:var(--gold-light)}
   </div>
 </div>
 
+<!-- กดรูปสินค้า → ขยายเต็มจอ (แตะที่ไหนก็ปิด) -->
+<div class="imgzoom-overlay" id="imgZoom" onclick="closeImgZoom()">
+  <button class="imgzoom-close" onclick="closeImgZoom()" aria-label="ปิด">×</button>
+  <img id="imgZoomImg" src="" alt="รูปสินค้า">
+  <div class="imgzoom-hint">แตะที่ไหนก็ได้เพื่อปิด</div>
+</div>
+
 <!-- เตือน "ใกล้ได้ของแถม" ตอนกดสั่งซื้อ -->
 <div class="modal-overlay" id="nearPromoModal" onclick="if(event.target===this)closeModal('nearPromoModal')">
   <div class="modal" style="max-width:430px">
     <div class="modal-head"><h3>🎁 ใกล้ได้ของแถมแล้ว!</h3><button class="modal-close" onclick="closeModal('nearPromoModal')">×</button></div>
     <div class="modal-body">
-      <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px">ซื้ออีกนิดเดียวก็ได้ของแถม — สนใจสั่งเพิ่มไหมครับ?</p>
+      <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px">อีกนิดเดียวก่อนกดสั่ง — คุ้มกว่าเดิมนะครับ 👇</p>
       <div id="nearPromoBody"></div>
       <div style="display:flex;gap:10px;margin-top:18px">
         <button class="btn btn-outline btn-block" onclick="nearPromoProceed()">สั่งเลย ไม่เอาแถม</button>
@@ -645,6 +811,8 @@ const CFG = {
   geoGid:'467187215',  // ชีท Data Center — ที่อยู่ (ตำบล,อำเภอ,จังหวัด) + รหัสไปรษณีย์ + เดือน
   customerGid:'1169768881', // ชีท Customer — ที่อยู่ (ต.,อ.,จ.) + WH ของร้านเดิม ใช้เดาคลังของร้านใหม่ตามพื้นที่
   specialGid:'1471115272',  // ชีท "ร้านทำราคาพิเศษ" (ร้านส่ง) — เบอร์|รหัสร้าน|ชื่อร้าน|ใบกำกับ(N)|Step
+  specialPriceGid:'1754519297',  // ชีท "ราคาสินค้า" (รายสินค้าต่อร้าน) — เบอร์|ชื่อร้าน|วิธีวัด|รายการ|Step|บวกราคา ; ว่าง=ปิด
+  drecoSheetId:'1dAxF4Mz-zhJIVbuJ_Ql126gt08qvVS1wndJD50pqCZI',  // Backend Sales App แท็บ DistrictReco (สินค้าขายดีต่ออำเภอ, gen รายเดือน) — ROO อ่านตรงผ่าน gviz filter รายอำเภอ
   // Supabase (อ่านประวัติการสั่งของร้านจากตาราง roo_sales) — anon public key อ่านฝั่งเว็บได้ (RLS เปิด anon-select)
   SUPABASE_URL:'https://ncmgqigufxmlgiqfisdf.supabase.co',
   SUPABASE_ANON_KEY:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5jbWdxaWd1ZnhtbGdpcWZpc2RmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1MDU5NzAsImV4cCI6MjA5NzA4MTk3MH0.jU0ZOe2AtO9YR6dKOmOQzkmvqj_27eiDisYNvLzVItQ',
@@ -705,7 +873,9 @@ function closeModal(id){document.getElementById(id).classList.remove('open');}
 </script>
 <script>
 /* ===================== STATE ===================== */
-let PRODUCTS=[], PROMOS=[], USERS=[], CUSTOMERS=[], SPECIAL_SHOPS=[], VENDOR_CREDIT={};
+let PRODUCTS=[], PROMOS=[], USERS=[], CUSTOMERS=[], SPECIAL_SHOPS=[], SPECIAL_PRICES=[], VENDOR_CREDIT={};
+let specialPriceIndex={};          // phone -> [{field,values[],step}]  (ราคาส่งพิเศษรายสินค้า)
+let PROD_BY_NAME=new Map();         // PRODUCT NAME -> product (หา O(1) แทน PRODUCTS.find)
 /* ร้านทำราคาพิเศษ (ร้านส่ง): 1 เบอร์มีได้หลายชื่อ — ไม่มี N=default, มี N=ไม่เอาใบกำกับ + เงื่อนไขจับสินค้าต่อชื่อ (CAT TYPE/BRAND/VENDOR/เครดิต) */
 function splitCond(s){ return clean(s).split(/[,\n;]+/).map(function(x){return x.trim();}).filter(Boolean); }
 function mapSpecial(r){ return { phone:digits(r['เบอร์']), code:clean(r['รหัสร้าน']), name:clean(r['ชื่อร้าน']), noInv:clean(r['ใบกำกับ']).toUpperCase()==='N', step:clean(r['Step']),
@@ -744,7 +914,24 @@ function identityForProduct(prod){
   const base=specialActiveId(currentCustomer); return {code:base.code, name:base.name};
 }
 /* พรีฟิกซ์คอลัมน์ราคาของร้านพิเศษตามช่อง Step: ว่าง→S00, S01/S02/S03 ตามที่ระบุ (ร้านปกติ=S03) */
-function specialPricePrefix(c){ if(!isSpecial(c)) return 'PRICE S03 '; const m=String(c.step||'').toUpperCase().match(/S0[0-3]/); return 'PRICE '+(m?m[0]:'S00')+' '; }
+function specialPricePrefix(c){ return specialPricePrefixFor(c,null); }
+/* ราคาส่งพิเศษ "รายสินค้า" (ชีท ราคาสินค้า) — คีย์เบอร์ร้าน → กฎ {field,values,step,add} เหมือน Purchase Actions
+   ลำดับ: สินค้าเข้ากฎ "ที่จำเพาะสุด" → Step + บวกราคา ของกฎนั้น | ไม่เข้า → ค่ากลาง = Step เดิมของร้าน (ว่าง=S00) */
+// ความจำเพาะวิธีวัด (เลขน้อย=แคบกว่า ชนะ): PRODUCT NAME/CODE > SHORT NAME > CAT SIZE > CAT BRAND > CAT GROUP > CAT TYPE
+const SPEC_RANK={ 'PRODUCT NAME':1,'CODE EA':1,'CODE CS':1,'CODE PA':1,'SHORT NAME':2,'CAT SIZE':3,'CAT BRAND':4,'CAT GROUP':5,'CAT TYPE':6 };
+function mapSpecialPrice(r){ const method=clean(r['วิธีวัด']); return { phone:digits(r['เบอร์']), name:clean(r['ชื่อร้าน']),
+  field:PROMO_FIELD[method]||'', values:splitCond(r['รายการ']).map(x=>x.toLowerCase()), step:clean(r['Step']), add:numOr0(r['บวกราคา']) }; }
+function buildSpecialPriceIndex(){ specialPriceIndex={}; SPECIAL_PRICES.forEach(r=>{ if(!r.phone||!r.field||!r.values.length||!(r.step||r.add)) return;
+  (specialPriceIndex[r.phone]=specialPriceIndex[r.phone]||[]).push(r); }); }
+/* กฎที่ตรงกับสินค้า + จำเพาะสุด (CAT SIZE ชนะ CAT GROUP) → คืน rule {step,add} หรือ null */
+function specialPriceRuleFor(c,prod){ const ph=digits(c&&c.phone); if(!ph||!prod) return null; const rules=specialPriceIndex[ph]; if(!rules) return null;
+  let best=null,bestRank=99;
+  for(const r of rules){ const val=clean(prod[r.field]).toLowerCase(); if(val && r.values.indexOf(val)>=0){ const rk=SPEC_RANK[r.field]||50; if(rk<bestRank){ bestRank=rk; best=r; } } }
+  return best; }
+function specialPriceAddFor(c,prod){ if(!isSpecial(c)) return 0; const r=specialPriceRuleFor(c,prod); return r?numOr0(r.add):0; }   // บวกราคา(บาท) ของกฎที่เข้า
+function specialPricePrefixFor(c,prod){ if(!isSpecial(c)) return 'PRICE S03 ';
+  const r=specialPriceRuleFor(c,prod); if(r){ const m=String(r.step||'').toUpperCase().match(/S0[0-3]/); if(m) return 'PRICE '+m[0]+' '; }   // เข้ากฎรายสินค้า (มี Step)
+  const m2=String(c.step||'').toUpperCase().match(/S0[0-3]/); return 'PRICE '+(m2?m2[0]:'S00')+' '; }                                          // ค่ากลางของร้าน
 let promoIndex={};                 // field -> Map(valueLower -> [promoObj])
 let EA_SET=new Set();              // CAT SIZE (lowercase) ที่ขายแบบชิ้น (EA) ได้
 let BARCODE_INDEX=new Map();       // barcode -> product (จาก CODE EA/PA/BP/CS)
@@ -753,15 +940,27 @@ let cart=loadCart();               // { 'name__TYPE': {key,name,type,unitName,pr
 /* ===================== ORDER DRAFT (สถานะรายชิ้น + orderId คงที่ต่อ draft) ===================== */
 let removedItems=(function(){ try{return JSON.parse(localStorage.getItem('rop_removed'))||{};}catch{return{}} })();
 function saveRemoved(){ lsSet('rop_removed',JSON.stringify(removedItems)); }
+let cartUnsel=(function(){ try{return new Set(JSON.parse(localStorage.getItem('rop_unsel'))||[]);}catch{return new Set()} })();   // ชิ้นที่ "ไม่ติ๊ก" (จะไม่สั่งรอบนี้) — ที่เหลือ = ติ๊กอัตโนมัติ
 function draftOrderId(){ let id=localStorage.getItem('rop_orderId'); if(!id){ id='ORD'+Date.now(); lsSet('rop_orderId',id); } return id; }
 function resetDraft(){ localStorage.removeItem('rop_orderId'); removedItems={}; saveRemoved(); }
-function cancelItem(key){ if(cart[key]){ removedItems[key]=Object.assign({},cart[key]); saveRemoved(); delete cart[key]; } }  // ลบจากตะกร้า = ทำเครื่องหมาย "ไม่อนุมัติ"
+function cancelItem(key){ if(cart[key]){ removedItems[key]=Object.assign({},cart[key]); saveRemoved(); delete cart[key]; } if(cartUnsel.delete(key)) saveUnsel(); }  // ลบจากตะกร้า = ทำเครื่องหมาย "ไม่อนุมัติ"
+/* ── ติ๊กเลือกสินค้าที่จะสั่ง (หน้าตะกร้า แบบ Shopee) — สั่งเฉพาะที่ติ๊ก ที่เหลือค้างในตะกร้า ── */
+function isSel(key){ return !cartUnsel.has(key); }
+function saveUnsel(){ try{ lsSet('rop_unsel',JSON.stringify([...cartUnsel])); }catch(e){} }
+function toggleSel(key){ if(cartUnsel.has(key)) cartUnsel.delete(key); else cartUnsel.add(key); saveUnsel(); renderCart(); }
+function setSelAll(on){ if(on) cartUnsel.clear(); else Object.keys(cart).forEach(k=>cartUnsel.add(k)); saveUnsel(); renderCart(); }
+function selectedItems(){ return Object.values(cart).filter(i=>isSel(i.key)); }
+function selectedTotal(){ return selectedItems().reduce((s,i)=>s+i.qty*itemUnitPrice(i),0); }
+function selectedQty(){ return selectedItems().reduce((s,i)=>s+i.qty,0); }
 // รายการสินค้าสำหรับส่ง backend: ในตะกร้า=activeStatus, ที่ลบแล้ว=ไม่อนุมัติ
-function buildOrderItems(activeStatus, routeSpecial){
+function buildOrderItems(activeStatus, routeSpecial, useSelection){
   // ร้านพิเศษ + ตอนกดส่ง: จับสินค้าแต่ละชิ้น → ชื่อร้าน/รหัสตามเงื่อนไข (draft ไม่ route = ชื่อ default)
   const rt=(it,src)=>{ if(routeSpecial && isSpecial(currentCustomer)){ const p=findProduct(src.name)||((barcodeEntry(src.barcode)||{}).p); const id=p?identityForProduct(p):null; if(id){ it.shopName=id.name; it.shopCode=id.code; } } return it; };
-  const items=Object.values(cart).map(i=>{const up=itemUnitPrice(i);return rt({name:i.name,qty:i.qty,unit:(i.unitDetail||i.unitName),type:'ขาย',barcode:i.barcode||'',price:up,total:i.qty*up,promo:(i.promo||[]).join(' | '),status:activeStatus,img:i.img||''}, i);});
-  computeGifts().forEach(g=>items.push(rt({name:g.name,qty:g.qty,unit:(g.unitDetail||'ของแถม'),type:'แถม',barcode:g.barcode||'',price:0,total:0,promo:'ของแถมจาก '+g.from,status:activeStatus,img:g.img||''}, g)));
+  // ติ๊ก=activeStatus (อนุมัติตอนกดสั่ง) / ไม่ติ๊ก=รออนุมัติ (ค้างในบิล ไม่ใช่ไม่อนุมัติ) · "ไม่อนุมัติ" เฉพาะที่กดลบ(🗑)=removedItems ข้างล่าง
+  const items=Object.values(cart).map(i=>{const up=itemUnitPrice(i);const st=(useSelection&&!isSel(i.key))?'รออนุมัติ':activeStatus;return rt({name:i.name,qty:i.qty,unit:(i.unitDetail||i.unitName),type:'ขาย',barcode:i.barcode||'',price:up,total:i.qty*up,promo:(i.promo||[]).join(' | '),status:st,img:i.img||''}, i);});
+  // ของแถม: ครบโปรจากที่ติ๊ก=activeStatus / ที่เหลือ=รออนุมัติ (ส่งครบทุกชิ้น กันโดนมาร์ค "ไม่อนุมัติ")
+  const _actBC=useSelection?new Set(computeGifts(selectedItems()).map(g=>g.barcode)):null;
+  computeGifts().forEach(g=>{ const st=(useSelection&&!_actBC.has(g.barcode))?'รออนุมัติ':activeStatus; items.push(rt({name:g.name,qty:g.qty,unit:(g.unitDetail||'ของแถม'),type:'แถม',barcode:g.barcode||'',price:0,total:0,promo:'ของแถมจาก '+g.from,status:st,img:g.img||''}, g)); });
   Object.values(removedItems).forEach(i=>{const up=itemUnitPrice(i);items.push({name:i.name,qty:i.qty,unit:(i.unitDetail||i.unitName),type:i.type||'ขาย',barcode:i.barcode||'',price:up,total:i.qty*up,promo:((i.promo&&i.promo.join)?i.promo.join(' | '):''),status:'ไม่อนุมัติ'});});
   return items;
 }
@@ -783,17 +982,26 @@ function orderMeta(draft){
     warehouse:wh||'', shopCode:(currentCustomer&&currentCustomer.shopCode)||'' };
 }
 let _syncTimer=null;
-// ยิงสถานะ "รออนุมัติราคา" ลงแท็บ order + Supabase ทันทีที่ใส่/ลบ/แก้จำนวน (หน่วง 1.5 วิ)
+function _postSyncOrder(){
+  const noteEl=document.getElementById('orderNote'); const note=noteEl?clean(noteEl.value):'';
+  // ร้านพิเศษ: draft ใช้ชื่อ default (orderMeta(true)) → ลงชีท "Order ร้านส่ง" สถานะ "รออนุมัติ" กันออเดอร์หาย เหมือน ROO
+  postGAS(Object.assign({action:'syncOrder',orderId:draftOrderId(),note,deliver:deliverMode,total:cartTotal(),items:buildOrderItems('รออนุมัติ')},orderMeta(isSpecial(currentCustomer))));
+}
+// ยิงสถานะ "รออนุมัติ" ลงแท็บ order + Supabase (หน่วง 1.5 วิ) — ตอนใส่/แก้จำนวน
 function syncOrderSoon(){
   if(!currentCustomer) return;
   if(!CFG.GAS_URL||CFG.GAS_URL.startsWith('PASTE')) return;
   if(!Object.keys(cart).length && !Object.keys(removedItems).length) return;
   if(_syncTimer) clearTimeout(_syncTimer);
-  _syncTimer=setTimeout(()=>{
-    const noteEl=document.getElementById('orderNote'); const note=noteEl?clean(noteEl.value):'';
-    // ร้านพิเศษ: draft ใช้ชื่อ default (orderMeta(true)) → ลงชีท "Order ร้านส่ง" สถานะ "รออนุมัติ" กันออเดอร์หาย เหมือน ROO
-    postGAS(Object.assign({action:'syncOrder',orderId:draftOrderId(),note,deliver:deliverMode,total:cartTotal(),items:buildOrderItems('รออนุมัติ')},orderMeta(isSpecial(currentCustomer))));
-  },1500);
+  _syncTimer=setTimeout(_postSyncOrder,1500);
+}
+// ยิงทันที (ไม่รอ 1.5วิ) — ใช้ตอน "ลบสินค้า" ให้ "ไม่อนุมัติ" ลงก่อน กันลบแล้วรีบใส่ซ้ำแล้วรวบเป็นแถวเดียว
+function syncOrderNow(){
+  if(_syncTimer){ clearTimeout(_syncTimer); _syncTimer=null; }
+  if(!currentCustomer) return;
+  if(!CFG.GAS_URL||CFG.GAS_URL.startsWith('PASTE')) return;
+  if(!Object.keys(cart).length && !Object.keys(removedItems).length) return;
+  _postSyncOrder();
 }
 let currentCustomer=null;
 let activeCat='ทั้งหมด';
@@ -860,7 +1068,12 @@ function pullCart(force){
   document.head.appendChild(s);
   setTimeout(()=>{ if(window[cb]){ delete window[cb]; const s2=document.getElementById(cb); if(s2) s2.remove(); } },8000);
 }
-function startCartSync(){ if(_cartSyncOn) return; _cartSyncOn=true; setInterval(()=>pullCart(false),8000); }
+/* v3.74: poll 8→20 วิ + หยุดตอนแอปอยู่เบื้องหลัง — ลดโหลด Apps Script ช่วงเช้า (ทุกเครื่องที่เปิดแอป poll พร้อมกัน
+   จนชนลิมิต 30 executions → ยืนยันออเดอร์/ซิงค์ล้มเป็นช่วงๆ) · กลับเข้าแอป = ดึงทันทีชดเชย */
+function startCartSync(){ if(_cartSyncOn) return; _cartSyncOn=true;
+  setInterval(()=>{ if(!document.hidden) pullCart(false); },20000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pullCart(false); });
+}
 
 /* ===================== CUSTOMER / SESSION ===================== */
 function mapCustomer(row){
@@ -909,6 +1122,20 @@ async function tryLiff(){
   }catch(e){ console.warn('LIFF',e); }
   return null; // ไม่บังคับ login (ให้ guest เปิดดูได้) — login ผ่านปุ่มแทน
 }
+/* เปิดแอปในเบราว์เซอร์ภายนอก (Safari/Chrome) เพื่อ "เพิ่มไปหน้าจอโฮม" — ในไลน์กด A2HS ตรงๆ ไม่ได้ ต้องออกมา browser ก่อน
+   ใช้ liff.openWindow({external:true}) = วิธีทางการของ LIFF (openExternalBrowser=1 ใช้กับ LIFF ไม่ได้) */
+async function openInBrowserForA2HS(){
+  const url=location.origin+location.pathname;   // หน้าแอปเว็บล้วน (ตัด query ของไลน์ทิ้ง)
+  try{
+    await ensureLiff();
+    if(window.liff && liff.isInClient && liff.isInClient()){
+      liff.openWindow({url:url, external:true});   // อยู่ในไลน์ → สั่งเปิดเบราว์เซอร์ภายนอกให้เลย
+      return;
+    }
+  }catch(e){ console.warn('openWindow',e); }
+  // อยู่ในเบราว์เซอร์อยู่แล้ว (ไม่ใช่ในไลน์) → เพิ่มหน้าจอได้จากตรงนี้เลย
+  showToast('อยู่ในเบราว์เซอร์แล้ว — กดปุ่มแชร์ ⬆️ ของเบราว์เซอร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”','info');
+}
 // ปุ่ม "เข้าสู่ระบบด้วย LINE" (สำหรับเบราว์เซอร์ภายนอก / ยังไม่ล็อกอิน)
 async function lineLogin(){
   if(!CFG.LIFF_ID){ showToast('ยังไม่ได้ตั้งค่า LINE','warning'); return; }
@@ -952,29 +1179,33 @@ let WH_BY_AREA=null;   // { full:{'ต,อ,จ':WH}, ao:{'อ,จ':WH}, jw:{'จ
 function normArea(s){ return clean(s).replace(/^(ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด)\s*/,'').replace(/\s+/g,''); }
 /* สร้าง map จากชีท Customer: นับ WH ของแต่ละพื้นที่ (3 ระดับ) แล้วเก็บอันที่เป็น "ส่วนใหญ่" */
 function buildWhByArea(rows){
-  const lvl={full:{}, ao:{}, jw:{}}; const byCode={}, salesByCode={}, routeByCode={}, shipByCode={}, routeByName={}, shipByName={};
+  const lvl={full:{}, ao:{}, jw:{}}; const byCode={}, salesByCode={}, routeByCode={}, shipByCode={}, routeByName={}, shipByName={}, distByCode={}, provAmphoes={}, provByCode={};
   function bump(map,key,wh){ if(!key||!wh) return; (map[key]||(map[key]={}))[wh]=(map[key][wh]||0)+1; }
   (rows||[]).forEach(r=>{
     const code=clean(r['รหัส บีพลัส']);
     const nm=clean(r['ชื่อร้านค้า']);
     const rt=clean(r['ชื่อรูท']), sd=clean(r['วันส่ง']);          // ชื่อรูท + วันส่ง (โชว์ในโปรไฟล์)
     const wh=clean(r['WH']).toUpperCase();
-    if(code){                                                     // รหัสร้าน → คลังส่ง + เซลล์ผู้ดูแล + รูท/วันส่ง
+    const parts=clean(r['ต.,อ.,จ. ขอพร']).split(',').map(normArea);
+    const t=parts[0]||'', a=parts[1]||'', j=parts[2]||'';
+    if(a && j) (provAmphoes[j]=provAmphoes[j]||{})[a]=1;          // จังหวัด → เซตอำเภอ (เสริม reco ระดับจังหวัด)
+    if(code){                                                     // รหัสร้าน → คลังส่ง + เซลล์ผู้ดูแล + รูท/วันส่ง + อำเภอ + จังหวัด
       if(wh && !byCode[code]) byCode[code]=shipFromSeller(wh);
       const sn=clean(r['เซลล์ผู้ดูแล']); if(sn && !salesByCode[code]) salesByCode[code]=sn;
       if(rt && !routeByCode[code]) routeByCode[code]=rt;
       if(sd && !shipByCode[code]) shipByCode[code]=sd;
+      if(a && !distByCode[code]) distByCode[code]=a;              // อำเภอของร้าน (สำหรับ reco อำเภอ ของร้านส่งที่ไม่มี district)
+      if(j && !provByCode[code]) provByCode[code]=j;              // จังหวัดของร้าน (สำหรับ reco จังหวัด)
     }
     if(nm){ if(rt && !routeByName[nm]) routeByName[nm]=rt; if(sd && !shipByName[nm]) shipByName[nm]=sd; }   // fallback จับด้วยชื่อร้าน
     if(!wh) return;
-    const parts=clean(r['ต.,อ.,จ. ขอพร']).split(',').map(normArea);
-    const t=parts[0]||'', a=parts[1]||'', j=parts[2]||'';
     if(t&&a&&j) bump(lvl.full, t+','+a+','+j, wh);
     if(a&&j)    bump(lvl.ao,   a+','+j, wh);
     if(j)       bump(lvl.jw,   j, wh);
   });
   function major(m){ const o={}; for(const k in m){ let best='',n=-1; for(const wh in m[k]){ if(m[k][wh]>n){ n=m[k][wh]; best=wh; } } o[k]=best; } return o; }
-  return { full:major(lvl.full), ao:major(lvl.ao), jw:major(lvl.jw), byCode:byCode, salesByCode:salesByCode,
+  const provAmphoesArr={}; Object.keys(provAmphoes).forEach(function(pj){ provAmphoesArr[pj]=Object.keys(provAmphoes[pj]); });
+  return { full:major(lvl.full), ao:major(lvl.ao), jw:major(lvl.jw), byCode:byCode, salesByCode:salesByCode, distByCode:distByCode, provAmphoes:provAmphoesArr, provByCode:provByCode,
            routeByCode:routeByCode, shipByCode:shipByCode, routeByName:routeByName, shipByName:shipByName };
 }
 /* คอลัมน์ WH ในชีต Customer = "คลังเซลล์" → แปลงเป็น "คลังส่งจริง" (เฉพาะร้านใหม่ที่ยังไม่มีเซลล์):
@@ -1001,6 +1232,10 @@ function isWalkIn(c){ return !!(c && /ลูกค้าหน้าร้าน
 function specialWarehouse(c){ const code=clean(c&&c.shopCode); const w=(WH_BY_AREA&&WH_BY_AREA.byCode&&WH_BY_AREA.byCode[code])||''; return w||'W1'; }
 /* เซลล์ผู้ดูแลของร้านพิเศษ: จับจากรหัสร้าน (รหัส บีพลัส) ในชีท Customer (คอลัมน์ เซลล์ผู้ดูแล) */
 function specialSalesman(c){ const code=clean(c&&c.shopCode); return (WH_BY_AREA&&WH_BY_AREA.salesByCode&&WH_BY_AREA.salesByCode[code])||''; }
+/* อำเภอของร้านพิเศษ (ร้านส่ง): จับจากรหัสร้าน (รหัส บีพลัส) ในชีท Customer → ใช้กับ "แนะนำขายดีในอำเภอ" (ร้านส่งไม่มี district) */
+function specialDistrict(c){ const code=clean(c&&c.shopCode); return (WH_BY_AREA&&WH_BY_AREA.distByCode&&WH_BY_AREA.distByCode[code])||''; }
+/* อำเภอของลูกค้าใดๆ: ปกติ=district / ร้านส่ง=resolve จากรหัสร้าน */
+function custDistrict(c){ if(!c) return ''; if(clean(c.district)) return c.district; if(isSpecial(c)) return specialDistrict(c); return ''; }
 /* ชื่อรูท + วันส่ง ของลูกค้า (จากชีท Customer) — จับด้วยรหัสร้าน (รหัส บีพลัส) ก่อน ไม่เจอจับชื่อร้าน */
 function custRoute(c){ if(!c||!WH_BY_AREA) return ''; const code=clean(c.shopCode), nm=clean(c.name); return (code&&WH_BY_AREA.routeByCode[code])||(nm&&WH_BY_AREA.routeByName[nm])||''; }
 function custShipDay(c){ if(!c||!WH_BY_AREA) return ''; const code=clean(c.shopCode), nm=clean(c.name); return (code&&WH_BY_AREA.shipByCode[code])||(nm&&WH_BY_AREA.shipByName[nm])||''; }
@@ -1019,6 +1254,39 @@ function buildPromoIndex(){
     const key=clean(p['ชื่อ']).toLowerCase(); if(!key) return;
     if(!promoIndex[field]) promoIndex[field]=new Map();
     const m=promoIndex[field]; if(!m.has(key)) m.set(key,[]); m.get(key).push(p);
+  });
+}
+/* ⚡ แฟลชเซล ROO: อ่านชีท Promotion แถวที่ Warehouses มี "ROO" + ลดราคา=สเต็ป(S00-S03) + อยู่ในช่วง เริ่ม-จบ
+   ราคาแฟลช = PRICE {สเต็ป} {หน่วย(CS/PA)} · ราคาเต็ม = PRICE S03 {หน่วย} · %OFF คิดเอง · คิดราคาจริงตอนสั่ง (FLASH_MAP ทับใน unitsFor) */
+let FLASH_LIST=[], FLASH_MAP={};
+function parseFlashDate(s){ s=clean(s); if(!s) return null; const m=s.replace(/[-.]/g,'/').split('/').map(x=>x.trim()); if(m.length!==3) return null;
+  let y,mo,d; if(m[0].length===4){ y=+m[0];mo=+m[1];d=+m[2]; } else { d=+m[0];mo=+m[1];y=+m[2]; }   // YYYY/MM/DD หรือ DD/MM/YYYY(YY)
+  if(y<100) y+=(y>=50?2500:2000);   // 2 หลัก: 69→2569(พ.ศ.) / 26→2026(ค.ศ.)
+  if(y>2400) y-=543;                 // พ.ศ. → ค.ศ.
+  if(!(y&&mo>=1&&mo<=12&&d>=1&&d<=31)) return null; return new Date(y,mo-1,d,0,0,0); }
+function buildFlashIndex(){
+  FLASH_LIST=[]; FLASH_MAP={}; const now=new Date();
+  const fp=(PROMOS||[]).filter(pr=>{
+    if(clean(pr['Warehouses']).toUpperCase().indexOf('ROO')<0) return false;                 // เฉพาะแฟลช ROO
+    if(!/^S0[0-3]$/.test(clean(pr['ลดราคา']).toUpperCase())) return false;                     // ลดราคา = สเต็ป S00-S03
+    const s=parseFlashDate(pr['เริ่มโปร']); if(s && now<s) return false;                        // ยังไม่เริ่ม
+    const e=parseFlashDate(pr['จบโปร']||pr['Period']); if(e && now>new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59,59)) return false;   // จบแล้ว (สิ้นวัน)
+    return true;
+  });
+  if(!fp.length) return;
+  PRODUCTS.forEach(p=>{
+    for(const pr of fp){
+      const field=PROMO_FIELD[clean(pr['วิธีวัด'])]; if(!field) continue;
+      if(clean(p[field]).toLowerCase()!==clean(pr['ชื่อ']).toLowerCase()) continue;
+      const unit=(clean(pr['รูปแบบขาย']).toUpperCase()==='PA')?'PA':'CS';
+      const step=clean(pr['ลดราคา']).toUpperCase();
+      const flashP=numOr0(p['PRICE '+step+' '+unit]), fullP=numOr0(p['PRICE S03 '+unit]);
+      if(!(flashP>0 && fullP>0 && flashP<fullP)) continue;                                     // ต้องลดจริง
+      const name=clean(p['PRODUCT NAME']), off=Math.round((fullP-flashP)/fullP*100), e=parseFlashDate(pr['จบโปร']||pr['Period']);
+      FLASH_LIST.push({name,unit,step,flashPrice:flashP,fullPrice:fullP,off,end:e,p});
+      FLASH_MAP[name+'__'+unit]={step,flashPrice:flashP,fullPrice:fullP,off};
+      break;   // 1 แฟลช/สินค้า
+    }
   });
 }
 /* คลังส่งของลูกค้า (แปลงคลังเซลล์→คลังส่งด้วย shipFromSeller) — memo ตาม currentCustomer กันคำนวณซ้ำถี่ */
@@ -1090,11 +1358,12 @@ function barcodeEntry(bc){ return BARCODE_INDEX.get(clean(bc))||null; }
 function productByBarcode(bc){ const e=barcodeEntry(bc); return e?e.p:null; }
 /* ของแถม: ยึด "หน่วยที่ซื้อ" (รูปแบบขาย CS/PA/EA) — โปรหน่วยไหนใช้กับสินค้าหน่วยนั้นเท่านั้น
    แล้วดู Barcode สินค้าแถม + จำนวนแถม เทียบ threshold "จำนวน" */
-function computeGifts(){
+function computeGifts(srcItems){
   /* รวมจำนวนซื้อ "ทั้งกลุ่มโปร" ก่อนค่อยเทียบ threshold — รองรับโปรคละรส
-     (สินค้าหลายตัวที่อยู่โปรเดียวกัน เช่น หนองโพ 225 ทุกรส ให้บวกจำนวนรวมกัน) */
+     (สินค้าหลายตัวที่อยู่โปรเดียวกัน เช่น หนองโพ 225 ทุกรส ให้บวกจำนวนรวมกัน)
+     srcItems (ไม่ส่ง = ทั้งตะกร้า) → ส่ง selectedItems() นับเฉพาะที่ติ๊ก / ส่ง [it] เช็คว่าตัวเดียวเข้าโปรไหม */
   const groups=new Map();   // gkey = ชื่อโปร|หน่วย -> { qty, items:[{key,name}], tiers:Map(threshold|barcode -> tier) }
-  Object.values(cart).forEach(it=>{
+  (srcItems||Object.values(cart)).forEach(it=>{
     const p=findProduct(it.name); if(!p) return;
     const unit=String(it.type).toUpperCase();
     const counted=new Set();   // กันบวก qty ของสินค้าตัวเดิมซ้ำ เมื่อโปรเดียวมีหลายขั้น
@@ -1165,6 +1434,21 @@ function computeNearPromos(){
   });
   return out;
 }
+/* เตือน "ใกล้ครบลัง" (กลไก B) — คละแพ็ค CAT SIZE เดียวกันเกินครึ่งลังแต่ยังไม่ครบ → ชวนซื้อเพิ่มให้ครบ (ได้ราคา S02) */
+function computeNearCase(){
+  if(isSpecial(currentCustomer)) return [];
+  const groups=new Map();
+  Object.values(cart).forEach(it=>{ if(it.type!=='PA'||!isSel(it.key)) return;
+    const p=findProduct(it.name); if(!p) return; const ppc=packsPerCase(p); const size=clean(p['CAT SIZE']); if(ppc<=0||!size) return;
+    const s02=numOr0(p['PRICE S02 PA']), s03=numOr0(p['PRICE S03 PA']); if(!(s02>0)||s02>=s03) return;   // ไม่มีส่วนลดจริง → ไม่ชวน
+    const gk=size.toLowerCase()+'|'+ppc; let g=groups.get(gk); if(!g){ g={size,ppc,packs:0,unitName:it.unitName||'แพ็ค',s02,s03,names:[]}; groups.set(gk,g); }
+    g.packs+=it.qty; if(g.names.indexOf(it.name)<0) g.names.push(it.name); if(s03>g.s03) g.s03=s03; if(s02<g.s02) g.s02=s02; });
+  const out=[];
+  groups.forEach(g=>{ const rem=g.packs % g.ppc; if(rem<=0) return;   // ครบลังพอดี → ไม่เตือน
+    if(rem*2<=g.ppc) return;                                          // ยังไม่เกินครึ่งลัง → ไม่เตือน
+    const need=g.ppc-rem; out.push({names:g.names, size:g.size, unitName:g.unitName, have:g.packs, need, ppc:g.ppc, s02:g.s02, save:(g.s03-g.s02)*g.ppc}); });
+  return out;
+}
 function giftImg(name){ const p=findProduct(name); return (p&&imgUrl(p['SKU_USAGE']))||PLACEHOLDER; }
 
 /* ===================== PRODUCT VISIBILITY ===================== */
@@ -1213,7 +1497,7 @@ function stockBadge(p){
 function stockBandHtml(p){
   const s=stockBadge(p);
   if(s==='out') return '<div class="stock-band out">🚫 สินค้าหมดชั่วคราว</div>';
-  if(s==='low') return '<div class="stock-band low">⚠️ สินค้าอาจจะหมด</div>';
+  if(s==='low') return '<div class="stock-band low">⚠️ สินค้าเหลือน้อย</div>';
   return '';
 }
 /* สินค้าใหม่: ยึด RANK = "New" ของคลังลูกค้า (ไม่ใช่ FIRST STOCK DATE แล้ว) */
@@ -1222,11 +1506,12 @@ function isNewProduct(p){ return productRank(p,displayWarehouse(currentCustomer)
 function cardTint(p){ return '#fff'; }
 function priceOf(p){
   // โชว์ราคาหน้าการ์ด: ยึด "ลัง" (CS) เสมอ → ไม่มีลังค่อยตกไป แพ็ค/ชิ้น; ไม่มีราคาเลย = ฿0/ลัง (ไม่โชว์ /ชิ้น)
-  const P = specialPricePrefix(currentCustomer);   // ร้านพิเศษ = สเต็ปตามช่อง Step (ว่าง=S00) / ร้านปกติ = S03
+  const P = specialPricePrefixFor(currentCustomer, p);   // ร้านพิเศษ = ราคาพิเศษรายสินค้า→ค่ากลาง(Step) / ร้านปกติ = S03
   let v=numOr0(p[P+'CS']), unit=clean(p['UNIT CS'])||'ลัง';
   if(!v){ v=numOr0(p[P+'PA']); unit=clean(p['UNIT PA'])||'แพ็ค'; }
   if(!v){ v=numOr0(p[P+'EA']); unit=clean(p['UNIT EA'])||'ชิ้น'; }
   if(!v){ unit=clean(p['UNIT CS'])||'ลัง'; }
+  if(v>0 && isSpecial(currentCustomer)) v+=specialPriceAddFor(currentCustomer,p);   // บวกราคาร้านพิเศษ (ทุกหน่วยเท่ากัน)
   return {value:v,unit};
 }
 // มีราคาขายจริงอย่างน้อย 1 หน่วย (ลัง/แพ็ค หรือ ชิ้นที่เปิดขาย) — ราคา 0/ว่าง = ไม่โชว์ในแอป
@@ -1240,23 +1525,28 @@ function salesForWh(p,wh){
   if(['W1','W2','W3'].includes(wh)) return numOr0(p['AVERAGE 60D_'+wh]);
   return ['W1','W2','W3','W4','C4'].reduce((s,w)=>s+numOr0(p['AVERAGE 60D_'+w]),0);
 }
+let _visCache=null, _visKey='';   // memo visibleProducts (เรียง 12k แพง) — ขึ้นกับคลังลูกค้า ; ล้าง _visCache=null ตอนโหลดข้อมูลใหม่ (applyData)
 function visibleProducts(){
   const wh=displayWarehouse(currentCustomer);
+  if(_visCache && _visKey===wh) return _visCache;   // ⚡ cache: กันเรียงสินค้าซ้ำทุกครั้งที่กด (renderCart/reco/grid เรียกหลายรอบ)
   const base=PRODUCTS.filter(p=>clean(p['PRODUCT NAME']) && hasPrice(p) && isSellable(p,wh));   // ร้านพิเศษ = กรองตามคลังจริงเหมือน ROO
   const keyed=base.map(p=>({p,out:stockBadge(p)==='out',s:salesForWh(p,wh)}));
   // พร้อมขาย + อาจจะหมด → เรียงยอดขายคลังลูกค้า มาก→น้อย
   const avail=keyed.filter(x=>!x.out).sort((a,b)=>b.s-a.s);
   // หมดชั่วคราว → เรียงยอดขาย แล้ว "แทรกกระจายสม่ำเสมอทั่วทั้งลิสต์" (ไม่กองท้าย ลูกค้าจะได้ไม่เจอหน้าหมดติดกันยาวๆ)
   const out=keyed.filter(x=>x.out).sort((a,b)=>b.s-a.s);
-  if(!out.length) return avail.map(x=>x.p);
-  const total=avail.length+out.length, result=[]; let ai=0,oi=0;
-  for(let i=0;i<total;i++){
-    const wantOut=Math.round((i+1)*out.length/total);   // โควต้าสะสมของหมดชั่วคราว ณ ตำแหน่งนี้
-    if(wantOut>oi && oi<out.length) result.push(out[oi++].p);
-    else if(ai<avail.length) result.push(avail[ai++].p);
-    else if(oi<out.length) result.push(out[oi++].p);
+  let result;
+  if(!out.length){ result=avail.map(x=>x.p); }
+  else {
+    const total=avail.length+out.length; result=[]; let ai=0,oi=0;
+    for(let i=0;i<total;i++){
+      const wantOut=Math.round((i+1)*out.length/total);   // โควต้าสะสมของหมดชั่วคราว ณ ตำแหน่งนี้
+      if(wantOut>oi && oi<out.length) result.push(out[oi++].p);
+      else if(ai<avail.length) result.push(avail[ai++].p);
+      else if(oi<out.length) result.push(out[oi++].p);
+    }
   }
-  return result;
+  _visCache=result; _visKey=wh; return result;
 }
 function newestProducts(){
   const wh=displayWarehouse(currentCustomer);
@@ -1273,7 +1563,7 @@ function filteredProducts(){
 }
 
 /* ===================== RENDER ===================== */
-function renderAll(){ updateLogo(); renderCatDropdown(); renderProducts(); renderCartBadge(); }
+function renderAll(){ updateLogo(); renderCatDropdown(); renderProducts(); renderCartBadge(); renderFlashSale(); }
 function updateLogo(){ const el=document.getElementById('logoImg'); el.src='roo-logo.png'; el.onerror=()=>{ el.onerror=null; el.src=LOGO_RATTANA; }; }   // โลโก้ ROO (ไฟล์ใน repo) — โหลดไม่ได้ fallback โลโก้เดิม
 
 const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
@@ -1318,7 +1608,7 @@ function selectCat(c){
   activeCat = c==='__ALL__'?'ทั้งหมด':c;
   document.getElementById('catLabel').textContent = c==='__ALL__'?'📂 ทุกหมวดหมู่':c;
   document.querySelector('#catDD .dd-panel').classList.remove('show');
-  currentPage=1; renderCatDropdown(); renderProducts();
+  currentPage=1; renderCatDropdown(); renderProducts(); renderFlashSale();
 }
 function toggleDD(id){
   const wrap=document.getElementById(id); const p=wrap.querySelector('.dd-panel'); const open=p.classList.contains('show');
@@ -1414,14 +1704,17 @@ function setSpecial(mode){
   specialFilter=mode; activeCat='ทั้งหมด'; searchTerm=''; currentPage=1;
   document.getElementById('searchInput').value='';
   document.getElementById('catLabel').textContent='📂 ทุกหมวดหมู่';
-  const b=document.getElementById('specialBanner'); b.style.display='flex';
-  b.innerHTML=`<span>${mode==='promo'?'🎁 แสดงเฉพาะสินค้ามีโปรโมชั่น':'🆕 แสดงเฉพาะสินค้าใหม่ (RANK New)'}</span><button class="btn btn-sm btn-outline" onclick="goShop()">✕ ล้าง</button>`;
-  renderCatDropdown(); renderProducts();
+  const b=document.getElementById('specialBanner'); b.style.display='block';
+  b.innerHTML=`<div class="seg-tabs">
+      <button class="seg-tab ${mode==='promo'?'on':''}" onclick="setSpecial('promo')">🎁 โปรโมชั่น</button>
+      <button class="seg-tab ${mode==='new'?'on':''}" onclick="setSpecial('new')">🆕 สินค้าใหม่</button>
+    </div>`;
+  renderCatDropdown(); renderProducts(); renderFlashSale();
 }
-function clearSpecial(){ specialFilter='none'; document.getElementById('specialBanner').style.display='none'; currentPage=1; renderProducts(); }
+function clearSpecial(){ specialFilter='none'; document.getElementById('specialBanner').style.display='none'; currentPage=1; renderProducts(); renderFlashSale(); }
 
-function onSearch(){ const v=document.getElementById('searchInput').value; searchTerm=clean(v); const x=document.getElementById('searchClear'); if(x) x.style.display=v?'flex':'none'; currentPage=1; renderProducts(); }
-function clearSearch(){ document.getElementById('searchInput').value=''; searchTerm=''; activeCat='ทั้งหมด'; specialFilter='none'; document.getElementById('specialBanner').style.display='none'; document.getElementById('catLabel').textContent='📂 ทุกหมวดหมู่'; const x=document.getElementById('searchClear'); if(x) x.style.display='none'; currentPage=1; renderCatDropdown(); renderProducts(); }
+function onSearch(){ const v=document.getElementById('searchInput').value; searchTerm=clean(v); const x=document.getElementById('searchClear'); if(x) x.style.display=v?'flex':'none'; currentPage=1; renderProducts(); renderFlashSale(); }
+function clearSearch(){ document.getElementById('searchInput').value=''; searchTerm=''; activeCat='ทั้งหมด'; specialFilter='none'; document.getElementById('specialBanner').style.display='none'; document.getElementById('catLabel').textContent='📂 ทุกหมวดหมู่'; const x=document.getElementById('searchClear'); if(x) x.style.display='none'; currentPage=1; renderCatDropdown(); renderProducts(); renderFlashSale(); }
 
 /* ===================== SCAN BARCODE ===================== */
 let _scanner=null,_scanLib=false,_scanBusy=false;
@@ -1461,9 +1754,12 @@ async function startNativeScan(hint){
   if(!_scanDetector){ try{ _scanDetector=new _BDClass({formats:['ean_13','ean_8','upc_a','upc_e','code_128']}); }catch(e){ _scanDetector=new _BDClass(); } }
   _scanNative=true;
   hint.textContent='เล็งกล้องไปที่บาร์โค้ดสินค้า';
+  let _scanLast=0;   // ⏱️ throttle: อ่านบาร์โค้ด ~8 ครั้ง/วิ พอเหลือเฟือ (คนเล็งกล้องใช้เวลาเป็นวินาที) แต่ไม่รีดซีพียูทุกเฟรม → เครื่องเก่าไม่ค้าง/ไม่ร้อน/แบตอึดขึ้น
   const tick=async()=>{
     if(!_scanNative) return;
-    if(_scanVideo && _scanVideo.readyState>=2){
+    const now=(window.performance&&performance.now)?performance.now():Date.now();
+    if(_scanVideo && _scanVideo.readyState>=2 && now-_scanLast>=120){
+      _scanLast=now;
       try{ const codes=await _scanDetector.detect(_scanVideo);
         if(codes&&codes.length){ if(onScanHit(String(codes[0].rawValue||''))) return; }   // เจอ+ตรงสินค้า → หยุดลูป
       }catch(e){}
@@ -1584,8 +1880,9 @@ function openProduct(name,preferType,hideRec,keepStack){
   const p=findProduct(name); if(!p) return;
   if(!keepStack) pdStack=[];             // entry ปกติ (คลิกการ์ด/สแกน/ประวัติ) → เริ่ม breadcrumb ใหม่
   const units=unitsFor(p); const promo=promosFor(p);
-  const sel=((preferType&&units.find(u=>u.type===preferType))||units.find(u=>u.type==='CS')||units[0]).type;   // default หน่วยลัง (CS) — เน้นขายลัง
-  window._pd={name, units, sel, qty:1};
+  const _inCartU=(cart[name+'__PA']?'PA':(cart[name+'__CS']?'CS':''));   // สินค้านี้อยู่ในตะกร้าหน่วยไหน (แพ็คมาก่อน ให้ตรงกับการ์ด)
+  const sel=((preferType&&units.find(u=>u.type===preferType))||(_inCartU&&units.find(u=>u.type===_inCartU))||units.find(u=>u.type==='CS')||units[0]).type;   // preferType > หน่วยที่อยู่ในตะกร้า > ลัง(default)
+  window._pd={name, units, sel, qty:(cart[name+'__'+sel]?cart[name+'__'+sel].qty:1)};   // เปิดมา = โชว์หน่วย+จำนวนที่มีในตะกร้า (เช่น สั่ง 2 แพ็ค → เปิดมาแพ็ค x2) ไม่งั้น 1
   const _rk=productRank(p,displayWarehouse(currentCustomer));   // โชว์ทุก rank ต่อท้ายบรรทัดหมวด (ไม่ใส่คำว่า "Rank")
   const meta=[clean(p['CAT BRAND']),clean(p['CAT GROUP']),clean(p['CAT SIZE']),_rk].filter(Boolean).join(' • ');
   const inCart=inCartQtyOf(name);
@@ -1595,7 +1892,7 @@ function openProduct(name,preferType,hideRec,keepStack){
   document.getElementById('pdBody').innerHTML=`
     <div class="pd-grid">
       <div class="pd-col-img">
-        <div class="pd-imgwrap"><img class="pd-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">${stockBandHtml(p)}</div>
+        <div class="pd-imgwrap"><img class="pd-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" onclick="openImgZoom(this.src)">${stockBandHtml(p)}</div>
       </div>
       <div class="pd-col-info">
         <div class="pd-name">${name}</div>
@@ -1615,10 +1912,10 @@ function openProduct(name,preferType,hideRec,keepStack){
       <div class="pd-actrow">
         <div class="stepper pd-qty">
           <button onclick="pdQty(-1)">−</button>
-          <input type="number" min="1" id="pdQtyInput" value="1" onchange="pdSetQty(this.value)">
+          <input type="number" min="1" id="pdQtyInput" value="${window._pd.qty}" onchange="pdSetQty(this.value)">
           <button onclick="pdQty(1)">+</button>
         </div>
-        <button class="btn btn-gold pd-add-btn" onclick="confirmAddToCart()">🛒 เพิ่มลงตะกร้า</button>
+        <button class="btn btn-gold pd-add-btn" id="pdAddBtn" onclick="confirmAddToCart()">${cart[name+'__'+sel]?'🛒 อัปเดตจำนวนในตะกร้า':'🛒 เพิ่มลงตะกร้า'}</button>
       </div>
       ${inCart?`<div class="txt-sm muted" style="margin-top:8px">🛒 ในตะกร้าแล้ว ${inCart} หน่วย</div>`:''}
     </div>
@@ -1626,12 +1923,26 @@ function openProduct(name,preferType,hideRec,keepStack){
   renderPdUnits(); renderPdPrice(); renderPdTiers(); openModal('productModal');
   const _pm=document.querySelector('#productModal .modal'); if(_pm) _pm.scrollTop=0;   // เปิดมา = เห็นรูปสินค้าเต็มด้านบนเสมอ (ไม่เด้งลงล่าง)
 }
+/* กดรูปสินค้า → ขยายเต็มจอ (lightbox) */
+function openImgZoom(src){
+  if(!src) return;
+  const o=document.getElementById('imgZoom'), im=document.getElementById('imgZoomImg');
+  if(!o||!im) return;
+  im.src=src; o.classList.add('open');
+  document.addEventListener('keydown', _imgZoomEsc);
+}
+function closeImgZoom(){
+  const o=document.getElementById('imgZoom'); if(o) o.classList.remove('open');
+  document.removeEventListener('keydown', _imgZoomEsc);
+}
+function _imgZoomEsc(e){ if(e.key==='Escape') closeImgZoom(); }
 function renderPdUnits(){
   const pd=window._pd; if(!pd) return;
   document.getElementById('pdUnits').innerHTML=pd.units.map(u=>
     `<button class="unit-btn ${u.type===pd.sel?'active':''}" onclick="selUnit('${u.type}')">${u.name}${u.detail?'<small>'+u.detail+'</small>':''}</button>`).join('');
 }
-function selUnit(t){ window._pd.sel=t; renderPdUnits(); renderPdPrice(); renderPdTiers(); }
+function selUnit(t){ const pd=window._pd; pd.sel=t; pd.qty=(cart[pd.name+'__'+t]?cart[pd.name+'__'+t].qty:1); const qi=document.getElementById('pdQtyInput'); if(qi) qi.value=pd.qty; renderPdUnits(); renderPdPrice(); renderPdTiers(); pdSyncAddBtn(); }   // สลับหน่วย → โชว์จำนวนของหน่วยนั้นในตะกร้า (ถ้ามี) + ปรับปุ่ม
+function pdSyncAddBtn(){ const pd=window._pd; if(!pd) return; const b=document.getElementById('pdAddBtn'); if(b) b.innerHTML=cart[pd.name+'__'+pd.sel]?'🛒 อัปเดตจำนวนในตะกร้า':'🛒 เพิ่มลงตะกร้า'; }
 function openPdInfo(){   // ❗/🎁 → popup รายละเอียด+โปรโมชัน ซ้อนบน modal สินค้า (ไม่ดันแถวในหน้า)
   const pd=window._pd; if(!pd||!pd.infoHtml) return;
   document.getElementById('pdInfoBody').innerHTML=pd.infoHtml;
@@ -1657,9 +1968,10 @@ function renderPdTiers(){
   }
   if(!u.tiers || u.tiers.length<2){ el.innerHTML=''; return; }
   let actMin=u.tiers[0].min; u.tiers.forEach(t=>{ if(pd.qty>=t.min) actMin=t.min; });
-  const lbl=pdStrip(u.detail)||u.name;
-  el.innerHTML='<div class="pd-tiers-title">💰 ราคาตามจำนวน (ยิ่งซื้อเยอะยิ่งถูก) — แตะเพื่อเลือกจำนวน</div>'+u.tiers.map(t=>
-    `<div class="pd-tier-row ${t.min===actMin?'active':''}" onclick="pdSetQty(${t.min})"><span>${t.min} ${lbl} ขึ้นไป</span><b>${baht(t.price)}</b></div>`).join('');
+  const lbl=u.name;   // คำหน่วยสั้นๆ (ลัง/แพ็ค) ให้พอดีในการ์ดลูกศร
+  el.innerHTML='<div class="pd-tiers-title">💰 ราคาตามจำนวน (ยิ่งซื้อยิ่งถูก) — แตะเพื่อเลือก</div>'+
+    '<div class="pd-chevs">'+u.tiers.map(t=>
+      `<div class="pd-chev ${t.min===actMin?'active':''}" onclick="pdSetQty(${t.min})"><span class="pd-chev-cond">${t.min} ${lbl}+</span><b class="pd-chev-price">${baht(t.price)}</b></div>`).join('')+'</div>';
 }
 function pdQty(d){ const pd=window._pd; pd.qty=Math.max(1,(pd.qty||1)+d); document.getElementById('pdQtyInput').value=pd.qty; renderPdPrice(); renderPdTiers(); }
 function pdSetQty(v){ const pd=window._pd; pd.qty=Math.max(1,parseInt(v)||1); document.getElementById('pdQtyInput').value=pd.qty; renderPdPrice(); renderPdTiers(); }
@@ -1667,12 +1979,40 @@ function confirmAddToCart(){
   const pd=window._pd; if(!pd) return; const u=pd.units.find(x=>x.type===pd.sel); const p=findProduct(pd.name);
   const key=pd.name+'__'+u.type;
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // กดเพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
+  const existed=!!cart[key];
   if(!cart[key]) cart[key]={key,name:pd.name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
-  cart[key].qty+=pd.qty; saveCart();
+  if(existed) cart[key].qty=pd.qty; else cart[key].qty+=pd.qty;   // มีอยู่แล้ว = ตั้งจำนวนใหม่ (แก้ในตัวตามที่โชว์) / ยังไม่มี = เพิ่ม
+  saveCart();
   renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
   const back=pdStack.length?pdStack.pop():null;   // มาจากสินค้าแนะนำ → ถอยกลับตัวก่อนหน้า (กันลืมสั่ง = กันเสียโอกาสขาย)
-  if(back){ showToast(`เพิ่ม ${pd.name} แล้ว ↩️ กลับมาที่ ${back}`,'success'); openProduct(back,null,false,true); }
-  else { showToast(`เพิ่ม ${pd.name} (${pd.qty} ${u.name}) ลงตะกร้าแล้ว`,'success'); closeModal('productModal'); }
+  if(back){ showToast(`${existed?'อัปเดต':'เพิ่ม'} ${pd.name} แล้ว ↩️ กลับมาที่ ${back}`,'success'); openProduct(back,null,false,true); }
+  else { showToast(`${existed?'อัปเดตจำนวน':'เพิ่ม'} ${pd.name} (${pd.qty} ${u.name}) ${existed?'ในตะกร้าแล้ว':'ลงตะกร้าแล้ว'}`,'success'); closeModal('productModal'); }
+}
+/* ➕ เพิ่มลงตะกร้าเร็วจากหน้ากริด (ไม่เด้ง popup) — ใช้หน่วยเริ่มต้น (ลัง/CS) จำนวน 1 · แตะการ์ดยังเปิดรายละเอียดได้เหมือนเดิม */
+function quickAdd(name,ev){
+  if(ev) ev.stopPropagation();
+  if(!requireLogin()) return;
+  const p=findProduct(name); if(!p) return;
+  const u=unitsFor(p)[0];   // หน่วยเริ่มต้น = ลัง(CS) ถ้ามี ไม่งั้นตัวแรกที่ขายได้ (เหมือน default หน้ารายละเอียด)
+  const key=name+'__'+u.type;
+  if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // เพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
+  if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
+  cart[key].qty+=1; saveCart();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
+}
+/* กดชิป "฿X/แพ็ค" บนการ์ด → บวก 1 แพ็ค ทันที (ไม่เข้าหน้าสินค้า) → การ์ดพลิกเป็นราคาแพ็ค+สเต็ปเปอร์ (เอาลังออก) */
+function quickAddPack(name,ev){
+  if(ev) ev.stopPropagation();
+  if(!requireLogin()) return;
+  const p=findProduct(name); if(!p) return;
+  const u=unitsFor(p).find(x=>x.type==='PA'); if(!u) return;
+  const key=name+'__PA';
+  if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
+  if(!cart[key]) cart[key]={key,name,type:'PA',unitName:u.name,unitDetail:u.detail,price:u.price,tiers:null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
+  cart[key].qty+=1; saveCart();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
 }
 
 /* รายการเลขหน้าแบบมี … (เช่น 1 2 3 … 227) */
@@ -1699,19 +2039,32 @@ function renderProducts(){
   const start=(currentPage-1)*PAGE_SIZE;
   const list=all.slice(start,start+PAGE_SIZE);
   const cardsHtml=list.map(p=>{
-    const name=clean(p['PRODUCT NAME']); const {value,unit}=priceOf(p); const word=unitWord(unit,unit);
+    const name=clean(p['PRODUCT NAME']); const units=unitsFor(p);
     const promo=promosFor(p); const inCart=inCartQtyOf(name); const band=stockBandHtml(p); const isNew=isNewProduct(p); const tint=cardTint(p);
-    return `<div class="pcard" onclick="openProduct('${esc(name)}')">
+    const paUnit=units.find(u=>u.type==='PA'), csUnit=units.find(u=>u.type==='CS');
+    const paKey=name+'__PA'; const paInCart=!!(paUnit&&cart[paKey]);
+    const actU=(paInCart?paUnit:units[0])||units[0];   // การ์ดโชว์หน่วยนี้: แพ็คในตะกร้า→แพ็ค (เอาราคาลังออก) / ไม่งั้น→ลัง(หน่วยแรก)
+    const value=actU.price, unit=actU.detail||actU.name, word=actU.name||'';
+    const dkey=currentCustomer?(name+'__'+actU.type):''; const dqty=(dkey&&cart[dkey])?cart[dkey].qty:0;
+    let cardDisc=null; if(actU.type==='PA'&&dqty>0){ const cd=caseDiscountPA(p); if(cd!=null&&cd<value) cardDisc={base:value,disc:cd}; }   // คละครบลัง → แพ็คราคาลด (ขีดฆ่า)
+    const showPack=currentCustomer&&paUnit&&csUnit&&inCart===0;   // โชว์ชิป "👉฿X/แพ็ค" เฉพาะตอนยังไม่มีอะไรของสินค้านี้ในตะกร้า (กดสั่งลัง/แพ็คแล้ว → ชิปหาย)
+    return `<div class="pcard ${inCart?'in-cart':''}" onclick="openProduct('${esc(name)}')">
       <div class="p-thumb" style="background:${tint}">
         <img class="p-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" loading="lazy">
         ${promo.length?'<span class="p-tag tag-promo">โปร</span>':(isNew?'<span class="p-tag tag-new">ใหม่</span>':'')}
-        ${inCart?`<span class="p-qty">${inCart}</span>`:''}
         ${band}
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
-        ${currentCustomer?`<div class="p-price"><b>${baht(value)}</b><small>/${unit||word}</small></div>
-        <button class="p-add ${inCart?'in':''}" onclick="event.stopPropagation();openProduct('${esc(name)}')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg> ${inCart?('ในตะกร้า '+inCart):'เพิ่มลงตะกร้า'}</button>`:''}
+        ${currentCustomer?`<div class="p-priceRow"><div class="p-price">${cardDisc
+            ? `<b>${baht(cardDisc.disc)}</b><small>📦 <s style="opacity:.55">${baht(cardDisc.base)}</s>/${unit||word}</small>`
+            : `<b>${baht(value)}</b><small>/${unit||word}</small>`}</div></div>
+        <div class="p-botrow">
+          ${showPack?`<button class="p-chip" onclick="quickAddPack('${esc(name)}',event)"><span class="pf" aria-hidden="true">👉</span>${baht(paUnit.price)}<span class="pu">/แพ็ค</span></button>`:`<span></span>`}
+          ${dqty>0
+            ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',1)">+</button></div>`
+            : `<button class="p-add" onclick="quickAdd('${esc(name)}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
+        </div>`:''}
       </div></div>`;
   }).join('');
   let pagerHtml='';
@@ -1730,7 +2083,7 @@ function renderProducts(){
 }
 
 /* ===================== CART OPS ===================== */
-function findProduct(name){ return PRODUCTS.find(p=>clean(p['PRODUCT NAME'])===name); }
+function findProduct(name){ return PROD_BY_NAME.get(clean(name)) || PRODUCTS.find(p=>clean(p['PRODUCT NAME'])===name) || null; }
 /* หน่วยที่ขายได้ของสินค้า: ลัง(CS) / แพ็ค(PA) เสมอถ้ามีราคา, ชิ้น(EA) เฉพาะ CAT SIZE ที่อยู่ในชีทขาย EA */
 /* ราคาขั้นบันได (ลัง/CS) ตาม RANK ของคลังลูกค้า:
    A: 1=S03, 10=S02, 1เลท(CS PALLET)=S01 | B,C: 1=S03, 5=S02, 10=S01 | D,E,F,New: 1=S03, 2=S02, 5=S01
@@ -1757,29 +2110,108 @@ function tierPriceForQty(tiers,qty){
   if(!tiers||!tiers.length) return 0;
   let chosen=tiers[0]; tiers.forEach(t=>{ if(qty>=t.min) chosen=t; }); return chosen.price;
 }
+/* ── กลไก B: ซื้อแพ็คคละครบลัง (CAT SIZE + ลังเท่ากัน) → ได้ราคาแพ็ค S02 — เฉพาะร้านปกติ (ร้านส่งใช้ราคาพิเศษของตัวเอง)
+   แพ็ค/ลัง = QTY CS ÷ QTY PA (Stocksync) · นับเฉพาะแพ็คที่ "ติ๊ก" ในตะกร้า · ราคาขายกำหนด(โปร)=พื้นราคา ห้ามต่ำกว่า ── */
+function packsPerCase(p){ const cs=numOr0(p['QTY CS']), pa=numOr0(p['QTY PA']); if(cs>0&&pa>0){ const n=Math.round(cs/pa); return n>1?n:0; } return 0; }
+function promoFixedPrice(promo){ for(const k in promo){ if(k.indexOf('ราคาขาย')>=0){ const n=numOr0(promo[k]); if(n>0) return n; } } return 0; }   // อ่าน "ราคาขายกำหนด" (เผื่อหัวคอลัมน์ยาว/ตัด)
+function fixedPricePA(p){ let fx=0; promoObjsFor(p).forEach(promo=>{ const u=clean(promo['รูปแบบขาย']).toUpperCase(); if(u&&u!=='PA') return; const n=promoFixedPrice(promo); if(n>0&&(!fx||n<fx)) fx=n; }); return fx; }
+function caseGroupPacks(p){ const size=clean(p['CAT SIZE']).toLowerCase(); const ppc=packsPerCase(p); if(!size||ppc<=0) return 0;
+  let sum=0; Object.values(cart).forEach(it=>{ if(it.type!=='PA'||!isSel(it.key)) return; const q=findProduct(it.name); if(!q) return;
+    if(clean(q['CAT SIZE']).toLowerCase()!==size || packsPerCase(q)!==ppc) return; sum+=it.qty; }); return sum; }
+function caseDiscountPA(p){ if(isSpecial(currentCustomer)) return null; const ppc=packsPerCase(p); if(ppc<=0) return null;
+  const s02=numOr0(p['PRICE S02 PA']), s03=numOr0(p['PRICE S03 PA']); if(!(s02>0)||s02>=s03) return null;   // ไม่มีส่วนลดจริง (S02=S03) → ไม่ทำ
+  if(caseGroupPacks(p)<ppc) return null;                                                                    // ยังไม่ครบลัง
+  const fx=fixedPricePA(p); return fx>0 ? Math.max(s02,fx) : s02; }                                          // ห้ามต่ำกว่าราคาขายกำหนด
+/* สินค้าชิ้นนี้กำลังได้ราคาคละครบลังอยู่ไหม → {base,disc} เพื่อโชว์ราคาเดิมขีดฆ่า + ป้าย (ไม่โชว์ชื่อ Step) */
+function itemCaseDiscounted(it){
+  if(!it || it.type!=='PA' || isSpecial(currentCustomer) || !(it.key==null||isSel(it.key))) return null;
+  const p=findProduct(it.name); if(!p) return null;
+  const d=caseDiscountPA(p); if(d==null) return null;
+  const u=unitsFor(p).find(x=>x.type==='PA'); const base=u?u.price:0;
+  return (base>0 && d<base) ? {base, disc:d} : null;
+}
 function itemUnitPrice(it){
   // ราคาปัจจุบันจาก Stocksync + Price Override (คำนวณสดทุกครั้ง) — กันราคาค้างจากวันที่กดใส่ตะกร้า
   const p=findProduct(it.name);
   if(p){ const u=unitsFor(p).find(x=>x.type===it.type);
-    if(u) return (u.tiers&&u.tiers.length)?tierPriceForQty(u.tiers,it.qty):u.price; }
+    if(u){ let base=(u.tiers&&u.tiers.length)?tierPriceForQty(u.tiers,it.qty):u.price;
+      if(it.type==='PA' && !isSpecial(currentCustomer) && (it.key==null||isSel(it.key))){ const d=caseDiscountPA(p); if(d!=null&&d<base) base=d; }   // คละครบลัง→S02
+      return base; } }
   return (it.tiers&&it.tiers.length)?tierPriceForQty(it.tiers,it.qty):it.price;   // fallback: สินค้าหลุด catalog → ใช้ราคาที่เก็บไว้
 }
 function unitWord(detail,fallback){ const d=clean(detail); if(!d) return fallback; const m=d.match(/^([^\dxX]+)/); return (m&&m[1].trim())||fallback; }
 function unitsFor(p){
   const sp=isSpecial(currentCustomer);
-  const P = specialPricePrefix(currentCustomer);   // ร้านพิเศษ = ราคาส่งตามช่อง Step (ว่าง=S00) ราคาเดียว ไม่มีขั้นบันได
+  const P = specialPricePrefixFor(currentCustomer, p);   // ร้านพิเศษ = ราคาพิเศษรายสินค้า (เข้ากฎ→Step กฎ / ไม่เข้า→ค่ากลาง Step ร้าน) ราคาเดียว ไม่มีขั้นบันได
+  const add = sp ? specialPriceAddFor(currentCustomer, p) : 0;   // บวกราคา (บาท) ทุกหน่วยเท่ากัน — เฉพาะร้านพิเศษที่เข้ากฎ
   const wh=displayWarehouse(currentCustomer);
   const u=[];
-  const cs=numOr0(p[P+'CS']); if(cs>0){ const dt=clean(p['UNIT CS']); u.push({type:'CS',name:unitWord(dt,'ลัง'),price:cs,barcode:clean(p['CODE CS']),detail:dt,tiers: sp?null:priceTiersCS(p,wh)}); }
-  const pa=numOr0(p[P+'PA']); if(pa>0){ const dt=clean(p['UNIT PA']); u.push({type:'PA',name:unitWord(dt,'แพ็ค'),price:pa,barcode:clean(p['CODE PA']),detail:dt,tiers:null}); }
+  const cs=numOr0(p[P+'CS']); if(cs>0){ const dt=clean(p['UNIT CS']); u.push({type:'CS',name:unitWord(dt,'ลัง'),price:cs+add,barcode:clean(p['CODE CS']),detail:dt,tiers: sp?null:priceTiersCS(p,wh)}); }
+  const pa=numOr0(p[P+'PA']); if(pa>0){ const dt=clean(p['UNIT PA']); u.push({type:'PA',name:unitWord(dt,'แพ็ค'),price:pa+add,barcode:clean(p['CODE PA']),detail:dt,tiers:null}); }
   const ea=numOr0(p[P+'EA']);
-  if(ea>0 && EA_SET.has(clean(p['CAT SIZE']).toLowerCase())){ const dt=clean(p['UNIT EA']); u.push({type:'EA',name:unitWord(dt,'ชิ้น'),price:ea,barcode:clean(p['CODE EA']),detail:dt,tiers:null}); }
+  if(ea>0 && EA_SET.has(clean(p['CAT SIZE']).toLowerCase())){ const dt=clean(p['UNIT EA']); u.push({type:'EA',name:unitWord(dt,'ชิ้น'),price:ea+add,barcode:clean(p['CODE EA']),detail:dt,tiers:null}); }
   if(!u.length){ const f=priceOf(p); u.push({type:'PA',name:f.unit,price:f.value,barcode:'',detail:'',tiers:null}); }
+  if(FLASH_MAP && Object.keys(FLASH_MAP).length){ const _fn=clean(p['PRODUCT NAME']); u.forEach(x=>{ const f=FLASH_MAP[_fn+'__'+x.type]; if(f){ x.price=f.flashPrice; x.tiers=null; x.flash=f; } }); }   // ⚡ แฟลชเซล → ราคาหน่วยนั้น=ราคาแฟลช (ทับ ไม่มีขั้นบันได) คิดจริงตอนสั่ง
   return u;
 }
+/* ⚡ แถบแฟลชเซล (ใต้ช่องค้นหา) — การ์ดสไตล์ ROO เลื่อนแนวนอน + %OFF มุมซ้ายบน + ราคาเต็มขีดฆ่า + นับถอยหลัง */
+let _flashTimer=null;
+function quickAddUnit(name,type,ev){   // เพิ่ม 1 ชิ้นหน่วยที่ระบุ (ใช้กับปุ่ม + ในแฟลช)
+  if(ev) ev.stopPropagation();
+  if(!requireLogin()) return;
+  const p=findProduct(name); if(!p) return;
+  const u=unitsFor(p).find(x=>x.type===type)||unitsFor(p)[0]; if(!u) return;
+  const key=name+'__'+u.type;
+  if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
+  if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
+  cart[key].qty+=1; saveCart();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
+}
+function flashOn(){ return !!(currentCustomer && FLASH_LIST.length && activeCat==='ทั้งหมด' && !searchTerm && specialFilter==='none'); }
+function renderFlashSale(){
+  const box=document.getElementById('flashSale'); if(!box) return;
+  if(!currentCustomer || !FLASH_LIST.length){ box.style.display='none'; box.innerHTML=''; if(_flashTimer){clearInterval(_flashTimer);_flashTimer=null;} return; }
+  if(!flashOn()){ box.style.display='none'; return; }   // มีแฟลชแต่กำลังค้นหา/เลือกหมวด/หน้าโปร → ซ่อน (โชว์เฉพาะหน้าแรก) — คงเนื้อหาไว้ กลับมาโชว์ได้
+  const cards=FLASH_LIST.map(f=>{
+    const p=f.p, name=f.name;
+    const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER; const tint=cardTint(p);
+    const uObj=(unitsFor(p).find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
+    const dkey=name+'__'+f.unit; const dqty=cart[dkey]?cart[dkey].qty:0;
+    return `<div class="pcard fs-card ${dqty>0?'in-cart':''}" onclick="openProduct('${esc(name)}','${f.unit}')">
+      <div class="p-thumb" style="background:${tint}">
+        <img class="p-img" src="${img}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="event.stopPropagation();openImgZoom(this.src)">
+        <span class="fs-off">-${f.off}%</span>
+        ${stockBandHtml(p)}
+      </div>
+      <div class="p-body">
+        <div class="p-name">${name}</div>
+        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div></div>
+        <div class="p-botrow">
+          <span></span>
+          ${dqty>0
+            ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',1)">+</button></div>`
+            : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${f.unit}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
+        </div>
+      </div></div>`;
+  }).join('');
+  const ends=FLASH_LIST.map(f=>f.end).filter(Boolean).map(e=>new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59,59).getTime());
+  box.dataset.end=ends.length?Math.min.apply(null,ends):0;
+  box.style.display='block';
+  box.innerHTML=`<div class="fs-wrap"><div class="fs-bar"><div class="fs-ttl">⚡ แฟลชเซล · ลดเฉพาะช่วงนี้</div><div class="fs-cd" id="fsCd"></div></div><div class="fs-row">${cards}</div></div>`;
+  tickFlash(); if(_flashTimer) clearInterval(_flashTimer); if(+box.dataset.end) _flashTimer=setInterval(tickFlash,1000);
+}
+function tickFlash(){
+  const box=document.getElementById('flashSale'), cd=document.getElementById('fsCd'); if(!box||!cd) return;
+  const end=+box.dataset.end||0; if(!end){ cd.textContent=''; return; }
+  let s=Math.max(0,Math.floor((end-Date.now())/1000)); const p=n=>(n<10?'0':'')+n; const days=Math.floor(s/86400);
+  if(days>=1) cd.innerHTML='เหลือ <b>'+days+'</b> วัน <b>'+p(Math.floor(s%86400/3600))+'</b> ชม.';   // 7-14 วัน → โชว์วัน
+  else cd.innerHTML='จบใน <b>'+p(Math.floor(s/3600))+'</b>:<b>'+p(Math.floor(s%3600/60))+'</b>:<b>'+p(s%60)+'</b>';   // วันสุดท้าย → นับวินาที (เร่งด่วน)
+  if(s<=0){ if(_flashTimer){clearInterval(_flashTimer);_flashTimer=null;} }
+}
 function inCartQtyOf(name){ return Object.values(cart).filter(c=>c.name===name).reduce((s,c)=>s+c.qty,0); }
-function changeQty(key,d){ if(!cart[key])return; cart[key].qty+=d; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); } saveCart(); renderProducts(); renderCart(); renderCartBadge(); }
-function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return; if(q<=0){ cancelItem(key); renderCartHistory(); } else cart[key].qty=q; saveCart(); renderProducts(); renderCart(); renderCartBadge(); }
+function changeQty(key,d){ if(!cart[key])return; cart[key].qty+=d; var _rm=false; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); _rm=true; } saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); }
+function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return; var _rm=false; if(q<=0){ cancelItem(key); renderCartHistory(); _rm=true; } else cart[key].qty=q; saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); }
 let _delKey=null;
 function removeItem(key){   // 🗑 กดลบ → ถามยืนยันก่อน (แล้วค่อยมาร์ค "ไม่อนุมัติ" แบบเดิม)
   const it=cart[key]; if(!it) return;
@@ -1789,7 +2221,7 @@ function removeItem(key){   // 🗑 กดลบ → ถามยืนยัน
 }
 function doRemoveItem(){   // กดปุ่ม "ลบ" ในกล่องยืนยัน → ทำงานเดิม (cancelItem = ไม่อนุมัติ)
   const key=_delKey; _delKey=null; closeModal('delConfirmModal'); if(!key) return;
-  cancelItem(key); saveCart(); renderProducts(); renderCart(); renderCartBadge(); renderCartHistory();
+  cancelItem(key); saveCart(); syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderCartHistory();
 }
 function cartCount(){ return Object.values(cart).reduce((s,i)=>s+i.qty,0); }
 function cartTotal(){ return Object.values(cart).reduce((s,i)=>s+i.qty*itemUnitPrice(i),0); }
@@ -1802,7 +2234,7 @@ function renderCartBadge(){
 /* ===================== เคยสั่งบ่อย (ยอดขายย้อนหลังจริงจาก BigQuery ผ่าน backend) =====================
    จับร้านด้วย "รหัสร้าน" (Customer_Code ของ B-Plus) → backend query BQ_2024_2025 เรียงยอดขายมาก→น้อย
    (เลิกดึงจาก Supabase roo_sales แล้ว — ข้อมูลทดสอบปน ทำให้ขึ้นผิด) */
-let _history=null, _historyShop='', _histShowAll=false;
+let _history=null, _historyShop='', _histShowAll=false, _histPage=0, _bought=null, _boughtShop='';
 async function fetchHistory(){
   const code=clean(currentCustomer&&currentCustomer.shopCode);
   if(!code) return [];                                   // ร้านยังไม่มีรหัสร้าน (B-Plus) → ไม่มีประวัติ
@@ -1819,6 +2251,16 @@ async function loadHistory(){
   if(_historyShop===code && _history!==null) return;          // โหลดแล้ว
   _historyShop=code; _history=null; _history=await fetchHistory();
 }
+/* บาร์โค้ดที่ร้านเคยซื้อ "ทั้งหมด" (BQ ไม่จำกัด top 60) → Set : ใช้ตัดออกจาก reco อำเภอ ให้ครบ
+   backward-safe: backend เก่าไม่มี action getBoughtCodes → เซ็ตว่าง = ตัดด้วย _history (top 60) อย่างเดียวเหมือนเดิม */
+async function loadBought(){
+  const code=clean(currentCustomer&&currentCustomer.shopCode);
+  if(!currentCustomer||!code){ _bought=new Set(); _boughtShop=''; return; }
+  if(_boughtShop===code && _bought!==null) return;
+  _boughtShop=code; _bought=null;
+  const r=await jsonpGet({action:'getBoughtCodes',code},15000);
+  _bought=(r&&r.ok&&Array.isArray(r.codes)) ? new Set(r.codes.map(c=>clean(c))) : new Set();
+}
 function inCartByName(name){ name=clean(name); return Object.values(cart).some(i=>clean(i.name)===name); }
 function renderCartHistory(){
   const box=document.getElementById('cartHistory'); if(!box) return;
@@ -1833,21 +2275,30 @@ function renderCartHistory(){
     sugg.push({x,p});                                                           // (เรียงตามซื้อบ่อยมาแล้วจาก fetchHistory)
   }
   if(!sugg.length){ box.innerHTML=''; return; }
-  const LIMIT=5;
-  const shown = _histShowAll ? sugg : sugg.slice(0,LIMIT);
-  const cards=shown.map(({x,p})=>{
+  const DEFAULT=5, PER=20;   // ย่อ=5 · กางดูเพิ่ม=หน้าละ 20 (ไม่ยาวรวดเดียว ลูกค้าไม่ต้องเลื่อนสุด)
+  const card=({x,p})=>{
     const nm=clean(p['PRODUCT NAME']); const pr=priceOf(p); const word=unitWord(pr.unit,pr.unit);
     return `<div class="hist-card">
-      <img class="hist-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" loading="lazy">
+      <img class="hist-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="openImgZoom(this.src)">
       <div class="hist-info"><div class="hist-name">${nm}</div><div class="hist-price">${baht(pr.value)} <small>/${word}</small></div></div>
       <button class="hist-add" onclick="addFromHistory('${esc(nm)}','${esc(x.barcode||'')}','${esc(x.unit||'')}')">+ สั่ง</button>
     </div>`;
-  }).join('');
-  let more='';
-  if(sugg.length>LIMIT) more = _histShowAll
-    ? `<button class="hist-more" onclick="_histShowAll=false;renderCartHistory()">ย่อ ▴</button>`
-    : `<button class="hist-more" onclick="_histShowAll=true;renderCartHistory()">ดูเพิ่ม (${sugg.length-LIMIT}) ▾</button>`;
-  box.innerHTML=`<div class="hist-sec"><div class="hist-title">🧾 เคยซื้อ แต่รอบนี้ไม่ได้สั่ง</div><div class="hist-sub">แตะ "+ สั่ง" เพิ่มเข้าตะกร้าได้เลย</div><div class="hist-list">${cards}</div>${more}</div>`;
+  };
+  let shown, foot='', top='';
+  if(!_histShowAll){
+    shown=sugg.slice(0,DEFAULT);
+    if(sugg.length>DEFAULT) foot=`<button class="hist-more" onclick="_histShowAll=true;_histPage=0;renderCartHistory()">ดูเพิ่ม (${sugg.length-DEFAULT}) ▾</button>`;
+  } else {
+    const pages=Math.ceil(sugg.length/PER);
+    if(_histPage>=pages) _histPage=pages-1; if(_histPage<0) _histPage=0;
+    shown=sugg.slice(_histPage*PER, _histPage*PER+PER);
+    top=`<button class="hist-collapse" onclick="_histShowAll=false;_histPage=0;renderCartHistory()">ย่อ ▴</button>`;   // ปุ่มย่อมุมขวาบน
+    let pg='';
+    if(pages>1){ for(let i=0;i<pages;i++) pg+=`<button class="hist-pg${i===_histPage?' on':''}" onclick="_histPage=${i};renderCartHistory();var _e=document.getElementById('cartHistory');if(_e)_e.scrollIntoView({behavior:'smooth',block:'start'})">${i+1}</button>`; pg=`<div class="hist-pager">${pg}</div>`; }
+    foot=pg+`<button class="hist-more" onclick="_histShowAll=false;_histPage=0;renderCartHistory()">ย่อ ▴</button>`;
+  }
+  const cards=shown.map(card).join('');
+  box.innerHTML=`<div class="hist-sec"><div class="hist-title"><span>🧾 เคยซื้อ แต่รอบนี้ไม่ได้สั่ง</span>${top}</div><div class="hist-sub">แตะ "+ สั่ง" เพิ่มเข้าตะกร้าได้เลย · ${sugg.length} รายการ</div><div class="hist-list">${cards}</div>${foot}</div>`;
 }
 function addFromHistory(name, barcode, unit){
   const p=findProduct(name)||((barcodeEntry(barcode)||{}).p); if(!p) return;
@@ -1856,16 +2307,98 @@ function addFromHistory(name, barcode, unit){
   let preferType = e ? e.type : (unitsFor(p).find(z=>clean(z.detail)===clean(unit)||clean(z.name)===clean(unit))||{}).type;
   openProduct(clean(p['PRODUCT NAME']), preferType, true);   // เปิด popup เหมือนสั่งปกติ แต่ไม่โชว์สินค้าแนะนำ
 }
+/* ── 📍 แนะนำจากอำเภอ (v3.43) — อ่านชีท DistrictReco (Sales App backend gen รายเดือนจากยอดขายจริง POS) เฉพาะอำเภอลูกค้า
+   จับ รหัสร้าน→อำเภอ (currentCustomer.district) → สินค้าขายดีในอำเภอ · ตัดของที่ร้านเคยซื้อ (_history BQ) + ในตะกร้า → เหลือ "ยังไม่เคยสั่ง"
+   = ฟีเจอร์ "เคยซื้อ" กลับด้าน · โชว์ใต้เคยซื้อในหน้าตะกร้า · ไม่มีประเภทร้านใน ROO → ใช้แถวรวมทุกประเภท (ประเภทร้าน ว่าง) ── */
+let _dreco=null, _drecoAmphoe='', _drecoProv=null, _drecoProvKey='', _drecoProvInflight=false;
+function _drecoNorm(s){ return String(s||'').replace(/^\s*(?:อ\.|อำเภอ|เขต)\s*/,'').trim(); }
+function _drecoNum(v){ return parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''))||0; }
+/* จังหวัดของลูกค้า: ปกติ=province / ร้านส่ง=resolve จากรหัสร้าน */
+function custProvince(c){ if(!c) return ''; if(clean(c.province)) return c.province; if(isSpecial(c)) return (WH_BY_AREA&&WH_BY_AREA.provByCode&&WH_BY_AREA.provByCode[clean(c.shopCode)])||''; return ''; }
+async function fetchDrecoWhere(where){
+  try{
+    const tq=encodeURIComponent("select * where "+where);
+    const url='https://docs.google.com/spreadsheets/d/'+CFG.drecoSheetId+'/gviz/tq?tqx=out:csv&sheet=DistrictReco&tq='+tq;
+    const r=await fetch(url); if(!r.ok) return [];
+    return parseCsv(await r.text())||[];
+  }catch(e){ return []; }   // ชีทล่ม/อ่านไม่ได้ → ไม่โชว์ ไม่พังแอป
+}
+async function loadDistrictReco(){
+  const amphoe=_drecoNorm(custDistrict(currentCustomer));
+  if(!currentCustomer||!amphoe){ _dreco=[]; _drecoAmphoe=''; return; }
+  if(_drecoAmphoe===amphoe && _dreco!==null) return;   // โหลดแล้วต่ออำเภอนี้ (memo ต่อ session)
+  _drecoAmphoe=amphoe; _dreco=null; _dreco=await fetchDrecoWhere("A = '"+amphoe.replace(/'/g,'')+"'");
+}
+/* เสริม: ขายดี "ทั้งจังหวัด" (รวมทุกอำเภอในจังหวัด → รวมยอดต่อสินค้า) — โหลด lazy เฉพาะเมื่ออำเภอเหลือ <5 */
+async function loadDistrictProv(){
+  const prov=normArea(custProvince(currentCustomer));
+  if(!prov){ _drecoProv=[]; _drecoProvKey=''; return; }
+  if(_drecoProvKey===prov && _drecoProv!==null) return;
+  if(_drecoProvInflight) return;                        // กันยิงซ้อน (renderDistrictReco เรียกหลายรอบ)
+  _drecoProvInflight=true;
+  try{
+    _drecoProvKey=prov; _drecoProv=null;
+    const amps=(WH_BY_AREA&&WH_BY_AREA.provAmphoes&&WH_BY_AREA.provAmphoes[prov])||[];
+    if(!amps.length){ _drecoProv=[]; return; }
+    const where=amps.map(a=>"A = '"+String(a).replace(/'/g,'')+"'").join(' or ');
+    const rows=await fetchDrecoWhere(where);
+    const agg={};                                       // รวมยอดบาท+ร้านซื้อ ต่อสินค้า ข้ามอำเภอ
+    (rows||[]).forEach(r=>{ if(String(r['ประเภทร้าน']||'').trim()) return; const code=String(r['รหัสสินค้า']||'').trim(); if(!code) return;
+      const a=(agg[code]=agg[code]||{code, name:String(r['ชื่อสินค้า']||''), baht:0, buyers:0});
+      a.baht+=_drecoNum(r['ยอดขายบาท']); a.buyers+=_drecoNum(r['ร้านที่ซื้อ']); });
+    _drecoProv=Object.values(agg);
+  } finally { _drecoProvInflight=false; }
+}
+function renderDistrictReco(){
+  const box=document.getElementById('districtReco'); if(!box) return;
+  if(!currentCustomer){ box.innerHTML=''; return; }
+  const amphoe=_drecoNorm(custDistrict(currentCustomer));
+  if(!amphoe){ box.innerHTML=''; return; }                                     // ร้านไม่มีอำเภอ → เงียบ
+  if(_dreco===null || _history===null || _bought===null){ box.innerHTML='<div class="hist-load">⏳ กำลังโหลดสินค้าแนะนำจากอำเภอ...</div>'; return; }
+  const visSet=new Set(visibleProducts());
+  const exclP=new Set();                                                       // ตัดของที่ร้านเคยซื้อ "ทั้งหมด" (BQ ไม่จำกัด top 60) + ในตะกร้า → ไม่ซ้ำ "เคยซื้อ"
+  (_history||[]).forEach(x=>{ const p=findProduct(clean(x.product_name))||((barcodeEntry(clean(x.barcode))||{}).p); if(p) exclP.add(p); });
+  if(_bought) _bought.forEach(bc=>{ const e=barcodeEntry(bc); if(e&&e.p) exclP.add(e.p); });   // ★ บาร์โค้ดเคยซื้อทั้งหมด → resolve เป็น product แล้วตัด (แก้เคสองุ่นหลุด top 60)
+  Object.values(cart).forEach(i=>{ const p=findProduct(clean(i.name))||((barcodeEntry(clean(i.barcode))||{}).p); if(p) exclP.add(p); });
+  const seen=new Set(), picks=[];
+  const take=(bc,name,buyers,pct,scope)=>{ if(picks.length>=5) return; const p=(bc?(barcodeEntry(bc)||{}).p:null)||findProduct(clean(name)); if(!p||!visSet.has(p)||exclP.has(p)||seen.has(p)) return; seen.add(p); picks.push({p, nm:clean(p['PRODUCT NAME']), bc, buyers, pct, scope}); };
+  // 1) อำเภอก่อน — ไล่ยอดลงลึก (ข้ามของที่เคยซื้อไปเรื่อยๆ ไม่ใช่แค่ท็อป) จนได้ 5 หรือหมดอำเภอ
+  _dreco.filter(r=>!String(r['ประเภทร้าน']||'').trim())
+    .map(r=>({ bc:String(r['รหัสสินค้า']||'').replace(/^BC-/i,'').trim(), name:r['ชื่อสินค้า'], buyers:_drecoNum(r['ร้านที่ซื้อ']), pct:_drecoNum(r['%เข้าถึง']), baht:_drecoNum(r['ยอดขายบาท']) }))
+    .sort((a,b)=>(b.baht-a.baht)||(b.buyers-a.buyers))
+    .forEach(r=>take(r.bc, r.name, r.buyers, r.pct, 'อำเภอ'));
+  // 2) ยังไม่ครบ 5 → เสริมด้วยขายดี "ทั้งจังหวัด" (โหลด lazy ครั้งเดียว)
+  if(picks.length<5 && custProvince(currentCustomer)){
+    if(_drecoProv===null){ box.innerHTML='<div class="hist-load">⏳ กำลังโหลดสินค้าแนะนำในพื้นที่...</div>'; if(!_drecoProvInflight) loadDistrictProv().then(renderDistrictReco); return; }
+    _drecoProv.slice().sort((a,b)=>(b.baht-a.baht)||(b.buyers-a.buyers)).forEach(r=>take(String(r.code||'').replace(/^BC-/i,'').trim(), r.name, r.buyers, 0, 'จังหวัด'));
+  }
+  if(!picks.length){ box.innerHTML=''; return; }
+  const sub=x=>{ if(!x.buyers) return '';
+    if(x.scope==='จังหวัด') return `<div class="hist-price" style="color:var(--muted);font-weight:500;font-size:11px">${Math.round(x.buyers)} ร้านในจังหวัดซื้อ <span style="color:var(--gold);font-weight:700">· ทั้งจังหวัด</span></div>`;
+    return `<div class="hist-price" style="color:var(--muted);font-weight:500;font-size:11px">${Math.round(x.buyers)} ร้านในอำเภอซื้อ · ${Math.round(x.pct)}%<div style="height:4px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:3px;overflow:hidden;max-width:150px"><i style="display:block;height:100%;width:${Math.max(4,Math.min(100,Math.round(x.pct)))}%;background:var(--gold)"></i></div></div>`; };
+  const card=x=>`<div class="hist-card">
+    <img class="hist-img" src="${imgUrl(x.p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="openImgZoom(this.src)">
+    <div class="hist-info"><div class="hist-name">${x.nm.replace(/^[0-9]+@/,'')}</div>${sub(x)}</div>
+    <button class="hist-add" onclick="addFromHistory('${esc(x.nm)}','${esc(x.bc||'')}','')">+ ใส่</button>
+  </div>`;   // โชว์ตัด prefix "เลข@" (quirk 56 สินค้า) แต่ onclick ส่งชื่อดิบ x.nm → findProduct เจอ
+  box.innerHTML=`<div class="hist-sec"><div class="hist-title">🔥 สินค้าขายดี</div><div class="hist-sub">ที่ร้านยังไม่เคยสั่ง · จากยอดขายจริงในพื้นที่</div><div class="hist-list">${picks.map(card).join('')}</div></div>`;
+}
 function renderCart(){
   const list=document.getElementById('cartList'); const sum=document.getElementById('cartSummary');
   const items=Object.values(cart);
   if(!items.length){ list.innerHTML='<div class="empty">🛒 ยังไม่มีสินค้าในตะกร้า<br><button class="btn btn-gold" style="margin-top:14px" onclick="goShop()">เลือกสินค้า</button></div>'; sum.style.display='none'; return; }
-  const gifts=computeGifts();
-  const itemHtml=i=>`<div class="cart-item">
-    <img class="ci-img" src="${i.img||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'">
+  const activeGifts=computeGifts(selectedItems());   // ครบโปรจาก "ที่ติ๊ก" → ของแถมโชว์ปกติ (เขียว)
+  const _activeBC=new Set(activeGifts.map(g=>g.barcode));
+  const grayGifts=computeGifts().filter(g=>!_activeBC.has(g.barcode));   // ทั้งตะกร้าครบโปร แต่ที่ติ๊ก "ยังไม่ครบ" → โชว์เทา (ยังไม่ได้เอา) · ทั้งตะกร้ายังไม่ครบโปรเลย = ไม่อยู่ใน list = ไม่ขึ้น (เหมือนเดิม)
+  const itemHtml=i=>{
+    const cd=itemCaseDiscounted(i);
+    return `<div class="cart-item ${isSel(i.key)?'':'unsel'}">
+    <input type="checkbox" class="ci-chk" ${isSel(i.key)?'checked':''} onchange="toggleSel('${esc(i.key)}')" title="เลือกสั่งชิ้นนี้">
+    <img class="ci-img" src="${i.img||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" onclick="openImgZoom(this.src)" style="cursor:zoom-in">
     <div class="ci-body">
-      <div class="ci-name">${i.name} <span style="font-size:10px;padding:1px 7px;border-radius:8px;background:rgba(43,111,208,.16);color:var(--navy);font-weight:700">${i.unitName}</span></div>
+      <div class="ci-name">${i.name} <span class="ci-ubadge">${i.unitName}</span></div>
       ${i.promo&&i.promo.length?`<div class="ci-promo">🎁 ${i.promo.join(' • ')}</div>`:''}
+      ${cd?`<div class="ci-promo" style="color:#8a6a12">📦 คละครบลัง — เหลือ ${baht(cd.disc)}/${i.unitName}</div>`:''}
       <div class="ci-row">
         <div class="cart-step">
           <button onclick="changeQty('${esc(i.key)}',-1)">−</button>
@@ -1874,13 +2407,15 @@ function renderCart(){
         </div>
         <div class="ci-priceblock">
           <span class="ci-price">${baht(i.qty*itemUnitPrice(i))}</span>
-          <span class="ci-unit">${baht(itemUnitPrice(i))} / ${i.unitName}</span>
+          <span class="ci-unit">${cd?`<s style="opacity:.5;font-weight:400">${baht(cd.base)}</s> `:''}${baht(itemUnitPrice(i))} / ${i.unitName}</span>
         </div>
         <button class="ci-del" onclick="removeItem('${esc(i.key)}')">🗑</button>
       </div>
     </div></div>`;
-  const giftHtml=g=>`<div class="cart-item gift-item">
-    <img class="ci-img" src="${g.img||giftImg(g.name)}" onerror="this.src='${PLACEHOLDER}'">
+  };
+  const giftHtml=(g,dim)=>`<div class="cart-item gift-item${dim?' gift-dim':''}">
+    <span class="ci-chk-gap" aria-hidden="true"></span>
+    <img class="ci-img" src="${g.img||giftImg(g.name)}" onerror="this.src='${PLACEHOLDER}'" onclick="openImgZoom(this.src)" style="cursor:zoom-in">
     <div class="ci-body">
       <div class="ci-name">${g.name}<span class="gift-badge">🎁 ของแถม ฟรี</span></div>
       <div class="ci-row">
@@ -1889,24 +2424,71 @@ function renderCart(){
       </div>
     </div></div>`;
   // แสดงของแถมไว้ใต้สินค้าที่ซื้อทันที
-  list.innerHTML=items.map(i=> itemHtml(i) + gifts.filter(g=>g.fromKey===i.key).map(giftHtml).join('') ).join('');
+  const allSel=items.every(i=>isSel(i.key));
+  const head=`<label class="cart-selall"><input type="checkbox" class="ci-chk" ${allSel?'checked':''} onchange="setSelAll(this.checked)"> เลือกทั้งหมด <span class="muted">(${selectedItems().length}/${items.length})</span></label>`;
+  list.innerHTML=head + items.map(i=> itemHtml(i)
+    + activeGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,false)).join('')
+    + grayGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,true)).join('') ).join('');
   sum.style.display='block';
-  document.getElementById('sumItems').textContent=items.length+' รายการ'+(gifts.length?` + ของแถม ${gifts.length}`:'');
-  document.getElementById('sumQty').textContent=cartCount();
-  document.getElementById('sumTotal').textContent=baht(cartTotal());
+  const selN=selectedItems().length, selGifts=activeGifts.length;
+  document.getElementById('sumItems').textContent=selN+' รายการ'+(selGifts?` + ของแถม ${selGifts}`:'');
+  document.getElementById('sumQty').textContent=selectedQty();
+  document.getElementById('sumTotal').textContent=baht(selectedTotal());
   // ปุ่มใบกำกับ: โชว์เฉพาะร้านพิเศษที่มี 2 ตัวตน (เอา/ไม่เอา)
   const invSec=document.getElementById('invoiceSection');
   if(invSec){ if(isSpecial(currentCustomer)&&currentCustomer._noinv){ invSec.style.display='block'; syncInvoiceButtons(); } else invSec.style.display='none'; }
+  renderDistrictReco();   // อัปเดตแนะนำอำเภอ (ตัดของที่เพิ่งใส่ตะกร้าออก)
 }
 
 /* ===================== NAV ===================== */
-function setNav(id){ ['navShop','navPromo','navNew','navCart','navProfile'].forEach(n=>document.getElementById(n).classList.remove('active')); document.getElementById(id).classList.add('active'); }
-function showView(v){ ['viewShop','viewCart','viewProfile'].forEach(x=>document.getElementById(x).classList.remove('active')); document.getElementById(v).classList.add('active'); window.scrollTo(0,0); }
+function setNav(id){ ['navShop','navSpecial','navCart','navSummary','navProfile'].forEach(n=>{const e=document.getElementById(n); if(e) e.classList.remove('active');}); const a=document.getElementById(id); if(a) a.classList.add('active'); }
+function showView(v){ ['viewShop','viewCart','viewProfile','viewSummary'].forEach(x=>{const e=document.getElementById(x); if(e) e.classList.remove('active');}); document.getElementById(v).classList.add('active'); window.scrollTo(0,0); }
 function goShop(){ showView('viewShop'); setNav('navShop'); clearSpecial(); }
-function goPromo(){ setNav('navPromo'); showView('viewShop'); setSpecial('promo'); }
-function goNew(){ setNav('navNew'); showView('viewShop'); setSpecial('new'); }
-function goCart(){ _histShowAll=false; showView('viewCart'); setNav('navCart'); renderCart(); renderCartHistory(); loadHistory().then(renderCartHistory); pullCart(false); }
+function goSpecial(){ setNav('navSpecial'); showView('viewShop'); setSpecial('promo'); }   // แท็บรวม โปร&New (ปุ่มสลับด้านบน)
+function goSummary(){ setNav('navSummary'); showView('viewSummary'); loadSummary(); }        // หน้าสรุปออเดอร์
+function goCart(){ _histShowAll=false; _histPage=0; showView('viewCart'); setNav('navCart'); renderCart(); renderCartHistory(); renderDistrictReco(); loadHistory().then(()=>{ renderCartHistory(); renderDistrictReco(); }); loadDistrictReco().then(renderDistrictReco); loadBought().then(renderDistrictReco); pullCart(false); }
 function goProfile(){ showView('viewProfile'); setNav('navProfile'); renderProfile(); }
+
+/* ===================== สรุปออเดอร์ (แท็บ 📋) — ออเดอร์ย้อนหลัง 14 วัน จัดกลุ่มตามวัน ===================== */
+let _sumData=null;
+async function loadSummary(){
+  const box=document.getElementById('summaryBody'); if(!box) return;
+  if(!currentCustomer){ box.innerHTML='<div class="sum-empty">🔒 กรุณาเข้าสู่ระบบก่อนดูสรุปออเดอร์</div>'; return; }
+  box.innerHTML='<div class="sum-load">⏳ กำลังโหลดสรุปออเดอร์…</div>';
+  try{
+    const r=await jsonpGet({ action:'getOrders', shop:clean(currentCustomer.name||''), uid:clean(currentCustomer.uid||''), code:clean(currentCustomer.shopCode||'') }, 20000);
+    if(r===null){ box.innerHTML='<div class="sum-empty">⚠️ โหลดช้าหรือไม่สำเร็จ<br><button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="loadSummary()">🔄 ลองใหม่</button></div>'; return; }
+    _sumData=(r&&r.ok&&Array.isArray(r.days))?r.days:[];
+    renderSummary();
+  }catch(e){ box.innerHTML='<div class="sum-empty">โหลดไม่สำเร็จ<br><button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="loadSummary()">🔄 ลองใหม่</button></div>'; }
+}
+function sumDateLabel(ds){
+  const m=String(ds||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(!m) return ds||'';
+  const d=new Date(+m[3],+m[2]-1,+m[1]), today=new Date(); today.setHours(0,0,0,0);
+  const diff=Math.round((today-d)/86400000);
+  const th=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const base=(+m[1])+' '+th[+m[2]-1]+' '+((+m[3]+543)%100);
+  return diff===0?('วันนี้ · '+base):diff===1?('เมื่อวาน · '+base):base;
+}
+function renderSummary(){
+  const box=document.getElementById('summaryBody'); if(!box) return;
+  const days=_sumData||[];
+  if(!days.length){ box.innerHTML='<div class="sum-empty">📋 ยังไม่มีออเดอร์ใน 14 วันล่าสุด</div>'; return; }
+  box.innerHTML=days.map(d=>{
+    const cards=d.bills.map(b=>{
+      const iid='sit_'+String(b.orderId).replace(/\W/g,'');
+      const items=b.items.map((it,ii)=>`<div class="sum-it"><span class="nm">${ii+1}. ${esc(it.name)} <em>×${it.qty} ${esc(unitWord(it.unit,it.unit))}</em></span><b>${it.gift?'ฟรี':baht(it.total)}</b></div>`).join('');
+      return `<div class="sum-card" onclick="toggleSumBill('${iid}',this)">
+          <div class="sum-ic">🧾</div>
+          <div class="sum-mid"><div class="sum-oid">ออเดอร์ #…${esc(String(b.orderId).slice(-4))}</div><div class="sum-sub">${b.count} รายการ</div></div>
+          <div class="sum-right"><div class="sum-tm">${esc(b.time)} น.</div><div class="sum-amt">${baht(b.total)}</div></div>
+          <span class="sum-chev">▾</span>
+        </div><div class="sum-items" id="${iid}">${items}</div>`;
+    }).join('');
+    return `<div class="sum-dhead"><div class="sum-date">📅 ${esc(sumDateLabel(d.date))}</div><div class="sum-dtot">${d.billCount} บิล · รวม <b>${baht(d.dayTotal)}</b></div></div>${cards}`;
+  }).join('');
+}
+function toggleSumBill(id, card){ const p=document.getElementById(id); if(!p) return; const open=p.classList.toggle('open'); card.classList.toggle('open', open); }
 
 const CONTACT={ dept:'ฝ่ายขาย (สำนักงานใหญ่)', phone:'0803897765', lineOA:'@rpbsale' };
 const DELIVERY_AREAS=[
@@ -1940,12 +2522,21 @@ function quickHubHtml(){
   </div>`;
 }
 /* 🌐 ตัวแปลภาษา (Google Translate) — ปุ่มโลกในหน้า Profile สลับ ไทย/မြန်မာ/English (จำค่าใน cookie googtrans) */
+/* ธงชาติแบบ SVG (วาดเอง) — อีโมจิธง 🇹🇭🇲🇲🇬🇧 ไม่ขึ้นบน Windows/แอนดรอยด์เก่า (โชว์เป็นตัวอักษร TH/MM/GB) → ใช้ SVG ขึ้นครบทุกเครื่อง */
+function flagSvg(code){
+  const f={
+    th:'<svg viewBox="0 0 30 20" class="flg"><rect width="30" height="20" fill="#A51931"/><rect y="3.33" width="30" height="13.34" fill="#fff"/><rect y="6.67" width="30" height="6.66" fill="#2D2A4A"/></svg>',
+    my:'<svg viewBox="0 0 30 20" class="flg"><rect width="30" height="6.67" fill="#FECB00"/><rect y="6.67" width="30" height="6.66" fill="#34B233"/><rect y="13.33" width="30" height="6.67" fill="#EA2839"/><polygon points="15,3 16.65,7.73 21.66,7.84 17.66,10.87 19.11,15.66 15,12.8 10.89,15.66 12.34,10.87 8.34,7.84 13.35,7.73" fill="#fff"/></svg>',
+    en:'<svg viewBox="0 0 30 20" class="flg"><rect width="30" height="20" fill="#012169"/><path d="M0,0 L30,20 M30,0 L0,20" stroke="#fff" stroke-width="4"/><path d="M0,0 L30,20 M30,0 L0,20" stroke="#C8102E" stroke-width="2"/><rect x="12" width="6" height="20" fill="#fff"/><rect y="7" width="30" height="6" fill="#fff"/><rect x="13.5" width="3" height="20" fill="#C8102E"/><rect y="8.5" width="30" height="3" fill="#C8102E"/></svg>'
+  };
+  return f[code]||'';
+}
 function langSwitcherHtml(){
   const cur=localStorage.getItem('roo_lang')||'th';
-  const opt=(code,flag,label)=>`<button class="${cur===code?'on':''}" onclick="setLang('${code}')">${flag} ${label}</button>`;
+  const opt=(code,label)=>`<button class="${cur===code?'on':''}" onclick="setLang('${code}')">${flagSvg(code)}<span>${label}</span>${cur===code?'<span class="lang-check">✓</span>':''}</button>`;
   return `<div class="lang-wrap notranslate">
     <button class="lang-btn" onclick="toggleLangMenu(event)" title="เปลี่ยนภาษา / Language / ဘာသာစကား">🌐</button>
-    <div class="lang-menu" id="langMenu">${opt('th','🇹🇭','ไทย')}${opt('my','🇲🇲','မြန်မာ')}${opt('en','🇬🇧','English')}</div>
+    <div class="lang-menu" id="langMenu">${opt('th','ไทย')}${opt('my','မြန်မာ')}${opt('en','English')}</div>
   </div>`;
 }
 function toggleLangMenu(e){ if(e) e.stopPropagation(); const m=document.getElementById('langMenu'); if(m) m.classList.toggle('open'); }
@@ -2000,6 +2591,7 @@ function renderProfile(){
   html+=`<div class="info-note">❗ หากลูกค้าสั่งซื้อสินค้าหลังจากเวลา 08.00 น. ของวันที่สั่งซื้อ ขออนุญาตส่งสินค้ารอบสัปดาห์ถัดไป</div>`;
   html+=contactCardHtml();
   html+=quickHubHtml();
+  html+=`<button class="btn btn-outline btn-block" style="margin-bottom:10px" onclick="openModal('a2hsModal')">📲 บันทึกแอปไว้หน้าจอ (กดสั่งง่ายๆ)</button>`;
   if(currentCustomer) html+=`<button class="btn btn-outline btn-block" onclick="logout()">ออกจากระบบ</button>`;
   w.innerHTML=html;
   const pl=document.getElementById('profileLang'); if(pl) pl.innerHTML=langSwitcherHtml();   // ปุ่มโลกแปลภาษา (มุมขวาหัวข้อโปรไฟล์)
@@ -2125,22 +2717,30 @@ function syncInvoiceButtons(){
 async function submitOrder(force){
   if(!Object.keys(cart).length){ showToast('ตะกร้าว่าง','warning'); return; }
   if(!currentCustomer){ showToast('กรุณาเข้าสู่ระบบก่อนสั่งซื้อ','warning'); openModal('loginModal'); return; }
-  if(!force){ const near=computeNearPromos(); if(near.length){ showNearPromoDialog(near); return; } }   // ใกล้ได้แถม → เตือนก่อน (กันพลาดโปร)
+  const selItems=selectedItems();
+  if(!selItems.length){ showToast('กรุณาติ๊กเลือกสินค้าที่จะสั่งก่อน','warning'); return; }   // ไม่ติ๊กสักชิ้น → ไม่ให้สั่ง
+  if(!force){ const near=computeNearPromos(), nearCase=computeNearCase(); if(near.length||nearCase.length){ showNearPromoDialog(near,nearCase); return; } }   // ใกล้ได้แถม/ใกล้ครบลัง → เตือนก่อน (กันพลาดโปร/ส่วนลด)
   const orderId=draftOrderId();   // ใช้ orderId เดิมของ draft (ที่ sync รออนุมัติราคา ไว้แล้ว) → ยืนยันทับเป็นอนุมัติราคา
   const noteEl=document.getElementById('orderNote'); const note=noteEl?clean(noteEl.value):'';
-  // รูปแบบ = ขาย/แถม/ไม่อนุมัติ , หน่วย = หน่วยละเอียดตามบาร์โค้ด ; สถานะตอนยืนยัน = อนุมัติราคา
-  const payload=Object.assign({ action:'order', orderId, note, deliver:deliverMode, total:cartTotal(), items:buildOrderItems('อนุมัติ', true) }, orderMeta());
+  const selKeys=selItems.map(i=>i.key);   // จำ "ชิ้นที่สั่ง" ไว้ (ตะกร้าอาจเปลี่ยนระหว่างรอผล)
+  // ติ๊ก=อนุมัติ / ไม่ติ๊ก=ไม่อนุมัติ (ยกเลิกจากบิลนี้) → ที่เหลือค้างในตะกร้าไป re-draft เป็นออเดอร์ใหม่ ; หน่วย=หน่วยละเอียดตามบาร์โค้ด
+  const payload=Object.assign({ action:'order', orderId, note, deliver:deliverMode, total:selectedTotal(), items:buildOrderItems('อนุมัติ', true, true) }, orderMeta());
   showSpinner('กำลังส่งออเดอร์...');
   _orderInFlight=true;                       // กันผู้ใช้ปิดหน้าระหว่างส่ง (beforeunload เตือน)
   let ok=false;
   try{
-    if(isSpecial(currentCustomer)){ await postGAS(payload,{retries:3,timeoutMs:15000}); ok=true; }   // ร้านพิเศษ: ลงชีทแยก ไม่ verify ผ่านชีท order หลัก
+    if(isSpecial(currentCustomer)) ok=await sendAndConfirmSpecial(payload, orderId);   // ร้านส่ง: verify จากชีท "Order ร้านส่ง" (backward-safe — .gs เก่าไม่พัง)
     else ok=await sendAndConfirm(payload, orderId);
   }
   finally{ _orderInFlight=false; hideSpinner(); }
   if(ok){
-    cart={}; resetDraft(); saveCart(); if(noteEl) noteEl.value=''; setDeliver('ส่งถึงร้านลูกค้า'); renderCart(); renderProducts(); renderCartBadge();
-    showToast('ส่งออเดอร์สำเร็จ! เลขที่ '+orderId,'success');
+    selKeys.forEach(k=>delete cart[k]);       // เอาเฉพาะชิ้นที่สั่ง (ติ๊ก) ออกจากตะกร้า ; ที่ไม่ติ๊กค้างเป็น "รออนุมัติ" ในบิลเดิม
+    cartUnsel.clear(); saveUnsel();           // ที่เหลือกลับมาติ๊กอัตโนมัติ (พร้อมสั่งรอบหน้า)
+    const remain=Object.keys(cart).length;
+    if(!remain) resetDraft();                 // สั่งครบทั้งตะกร้า → เริ่ม draft ใหม่ ; ถ้ายังเหลือ = คง orderId เดิม (ชิ้นที่เหลือยัง "รออนุมัติ" อยู่ในบิลนั้น — .gs ไม่ block draft แล้ว v1.19)
+    saveCart();
+    if(noteEl) noteEl.value=''; setDeliver('ส่งถึงร้านลูกค้า'); renderCart(); renderProducts(); renderCartBadge();
+    showToast('ส่งออเดอร์สำเร็จ! เลขที่ '+orderId+(remain?(' · เหลือในตะกร้า '+remain+' รายการ (รออนุมัติ)'):''),'success');
     goShop();
   } else {
     // ❗ ยังยืนยันไม่ได้ (เน็ตไม่ดี) → ไม่ล้างตะกร้า ออเดอร์ยังอยู่ในตะกร้าลูกค้า ให้กดส่งใหม่เอง (ไม่ส่งอัตโนมัติ)
@@ -2148,15 +2748,29 @@ async function submitOrder(force){
   }
 }
 /* เตือน "ใกล้ได้ของแถม" ตอนกดสั่งซื้อ → เลือกซื้อเพิ่ม หรือ ยืนยันสั่งเลย */
-function showNearPromoDialog(near){
-  const rows=near.map(n=>{
-    const prod=n.names.slice(0,2).join(', ')+(n.names.length>2?(' +'+(n.names.length-2)+' รส'):'');
-    return `<div class="np-item">
-      <div class="np-prod">${prod}</div>
-      <div class="np-detail">ตอนนี้ <b>${n.qty} ${n.unitName}</b> · ซื้ออีก <b style="color:var(--gold)">${n.shortBy} ${n.unitName}</b> (ครบ ${n.threshold}) ได้แถม <b>${n.giftName}</b>${n.giftEach>0?(' ฟรี '+n.giftEach+' ชิ้น'):''}</div>
-    </div>`;
-  }).join('');
-  document.getElementById('nearPromoBody').innerHTML=rows;
+function showNearPromoDialog(near, nearCase){
+  near=near||[]; nearCase=nearCase||[];
+  const secHead=(txt,first)=>`<div style="font-size:14px;font-weight:700;color:#0d1b3e;display:flex;align-items:center;gap:6px;margin:${first?'2px':'16px'} 0 8px;${first?'':'border-top:1px solid #ece2cb;padding-top:14px'}">${txt}</div>`;
+  let html='';
+  if(near.length){
+    html+=secHead('🎁 ใกล้ได้ของแถมแล้ว', true);
+    html+=near.map(n=>{
+      const prod=n.names.slice(0,2).join(', ')+(n.names.length>2?(' +'+(n.names.length-2)+' รส'):'');
+      return `<div class="np-item"><div class="np-prod">${prod}</div>
+      <div class="np-detail">ตอนนี้ <b>${n.qty} ${n.unitName}</b> · ซื้ออีก <b style="color:var(--gold)">${n.shortBy} ${n.unitName}</b> (ครบ ${n.threshold}) ได้แถม <b>${n.giftName}</b>${n.giftEach>0?(' ฟรี '+n.giftEach+' ชิ้น'):''}</div></div>`;
+    }).join('');
+  }
+  if(nearCase.length){
+    html+=secHead('📦 ซื้ออีกนิดครบลัง ได้ส่วนลด', !near.length);
+    html+=nearCase.map(n=>{
+      const prod=n.names.slice(0,2).join(', ')+(n.names.length>2?(' +'+(n.names.length-2)+' รส'):'');
+      return `<div class="np-item"><div class="np-prod">${prod} <span style="color:#8a8a8a;font-weight:normal">· ${n.size}</span></div>
+      <div class="np-detail">ซื้อคละครบลัง (${n.ppc} ${n.unitName}) เหลือ <b style="color:var(--gold)">${baht(n.s02)}</b>/${n.unitName} · ตอนนี้ <b>${n.have} ${n.unitName}</b> ซื้ออีก <b style="color:var(--gold)">${n.need} ${n.unitName}</b> ครบลัง ลดรวม <b>${baht(n.save)}</b></div></div>`;
+    }).join('');
+  }
+  document.getElementById('nearPromoBody').innerHTML=html;
+  const h=document.querySelector('#nearPromoModal .modal-head h3');
+  if(h) h.textContent = (near.length&&nearCase.length) ? '🎁 อีกนิดเดียว ได้เพิ่ม!' : near.length ? '🎁 ใกล้ได้ของแถมแล้ว!' : '📦 ซื้ออีกนิดครบลัง ได้ส่วนลด!';
   openModal('nearPromoModal');
 }
 function nearPromoProceed(){ closeModal('nearPromoModal'); submitOrder(true); }        // ยืนยันสั่งเลย (ข้ามการเตือน)
@@ -2168,6 +2782,42 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let _orderInFlight=false;
 window.addEventListener('beforeunload',e=>{ if(_orderInFlight){ e.preventDefault(); e.returnValue='กำลังส่งออเดอร์อยู่ — อย่าเพิ่งปิดหน้านี้'; return e.returnValue; } });
 window.addEventListener('online',()=>{ try{ showToast('🌐 กลับมาออนไลน์แล้ว','info'); pullCart(true); }catch(e){} });   // เน็ตกลับ → ซิงค์ตะกร้า/สถานะทันที
+/* แถบค้นหา (ค้นหา/กล้อง/หมวดหมู่) sticky ใต้ header — วัดความสูง header (เปลี่ยนตาม safe-area/จอ) → ตั้ง --header-h */
+function syncHeaderH(){ try{ const h=document.querySelector('header'); if(h) document.documentElement.style.setProperty('--header-h', h.offsetHeight+'px'); const s=document.querySelector('.search-bar'); if(s) document.documentElement.style.setProperty('--searchbar-h', s.offsetHeight+'px'); }catch(e){} }
+window.addEventListener('load', syncHeaderH);
+window.addEventListener('resize', syncHeaderH);
+window.addEventListener('orientationchange', function(){ setTimeout(syncHeaderH,250); });
+syncHeaderH();
+/* ── เช็คเวอร์ชันใหม่อัตโนมัติ — เทียบ <title> ที่ deploy (ดึงสดกัน cache) กับที่รันอยู่ → มีใหม่ = เด้งปุ่มอัปเดต ──
+   แก้ปัญหา "ค้างเวอร์ชันเก่า" ในไลน์ LIFF (cache HTML) — ผู้ใช้ไม่ต้องเดาว่าต้องปิด-เปิดแอปเมื่อไหร่ */
+const APP_VER=(document.title.match(/v([\d.]+)/)||[])[1]||'';
+function _verGt(a,b){ a=String(a).split('.').map(Number); b=String(b).split('.').map(Number); for(let i=0;i<Math.max(a.length,b.length);i++){ const x=a[i]||0,y=b[i]||0; if(x>y)return true; if(x<y)return false; } return false; }
+let _updBarShown=false;
+async function checkAppUpdate(){
+  if(_updBarShown||!APP_VER) return;
+  try{
+    const u=new URL(location.href); u.searchParams.set('_ck', Date.now());   // กัน cache → ได้ HTML สดจาก GitHub Pages
+    const r=await fetch(u.toString(), { cache:'no-store', headers:{ Range:'bytes=0-3000' } });   // ดึงแค่ ~3KB แรก (พอเห็น <title>)
+    const t=await r.text(); const m=t.match(/Rattana Online Order v([\d.]+)/);
+    if(m && _verGt(m[1], APP_VER)){ _updBarShown=true; showUpdateBar(m[1]); }
+  }catch(e){}
+}
+function showUpdateBar(v){
+  if(document.getElementById('updBar')) return;
+  const bar=document.createElement('div'); bar.id='updBar';
+  bar.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9999;background:var(--gold);color:#0d1b3e;border-radius:13px;padding:13px 16px;font-weight:800;font-size:14px;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.34);cursor:pointer';
+  bar.textContent='🔄 มีเวอร์ชันใหม่ v'+v+' — แตะเพื่ออัปเดตเลย';
+  bar.onclick=function(){
+    if(bar._busy) return; bar._busy=true;
+    try{ if(cart && Object.keys(cart).length) syncOrderNow(); }catch(_){}   // flush ตะกร้าลงชีทให้เสร็จก่อน กันรายการล่าสุด (ที่เพิ่งใส่ <1.5วิ) หลุดตอน pullCart หลังรีโหลด
+    bar.textContent='⏳ กำลังอัปเดต…'; bar.style.cursor='default';
+    const uu=new URL(location.href); uu.searchParams.set('_v', Date.now());   // reload แบบ cache-bust (คงพารามเดิม เช่น uid)
+    setTimeout(()=>location.replace(uu.toString()), 700);   // หน่วงให้คำขอ sync ออกจากเบราว์เซอร์ก่อนค่อยรีโหลด → ตะกร้าครบแน่นอน
+  };
+  document.body.appendChild(bar);
+}
+setTimeout(checkAppUpdate, 3500);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(checkAppUpdate, 800); });   // กลับเข้าแอป → เช็คใหม่
 /* อ่านผลจากเซิร์ฟเวอร์แบบ JSONP (ต่างจาก postGAS no-cors ที่อ่านผลไม่ได้) */
 function jsonpGet(params, timeoutMs){
   return new Promise(resolve=>{
@@ -2181,20 +2831,86 @@ function jsonpGet(params, timeoutMs){
     setTimeout(()=>fin(null), timeoutMs||5000);
   });
 }
-async function orderStatusRaw(orderId){ return await jsonpGet({action:'getOrderStatus',orderId}, 5000); }
+async function orderStatusRaw(orderId){ return await jsonpGet({action:'getOrderStatus',orderId}, 8000); }
 function statusSupported(r){ return !!(r && Object.prototype.hasOwnProperty.call(r,'approved')); }   // backend รองรับ getOrderStatus ไหม
-/* ยิงออเดอร์ + ยืนยันว่าเขียน "อนุมัติ" ลงหลังบ้านจริง — เช็คก่อนกันส่งซ้ำ, ตรวจซ้ำ 3 รอบ
-   • backend ใหม่ + เน็ตดี → ยืนยันจริง  • backend เก่า (ยังไม่ deploy) → โหมดเดิม  • เน็ตอ่านผลไม่ได้ → ถือว่ายังไม่ยืนยัน (เก็บตะกร้าไว้) */
+/* ── verify "รายชิ้น" (v3.74) — แก้บั๊กใหญ่: บิลที่เคยยืนยันบางส่วนมีแถว "อนุมัติ" ปนอยู่
+   การเช็คธง approved ระดับบิล ทำให้แอปคิดว่า "ส่งแล้ว" ทั้งที่ชิ้นใหม่ยังไม่ถูกส่ง → ไม่ส่งจริง + ล้างตะกร้า
+   + โชว์สำเร็จ = แถว "รออนุมัติ" ค้างในชีท/Supabase ตลอด (ลูกค้าเจอจริง 31 ก.ค.-4 ส.ค.)
+   ทางแก้: backend v1.23 คืน lines:[{k,st}] ต่อแถว → เทียบเฉพาะ "ชิ้นที่สั่งรอบนี้" ว่าขึ้น "อนุมัติ" ครบ */
+const _lineKeyJs=(bc,type,unit)=>String(bc||'').trim()+'|'+(String(type||'').trim()==='แถม'?'แถม':'ขาย')+'|'+String(unit||'').trim();
+function _needKeys(payload){ return (payload.items||[]).filter(it=>String(it.status||'')==='อนุมัติ').map(it=>_lineKeyJs(it.barcode,it.type,it.unit)); }
+/* คืน true=ทุกชิ้นที่สั่งมีแถว "อนุมัติ" ในชีทแล้ว / false=ยังไม่ครบ / null=backend เก่า (ไม่มี lines)
+   (เช็คแค่ "มีแถวอนุมัติ" พอ — ห้ามเช็ค "ไม่มีแถวรอค้าง" เพราะบิลเก่าบางบิลมีแถวรอซ้ำคีย์ตกค้าง จะไม่มีวันผ่าน) */
+function _linesOk(st,need){
+  if(!st || !Array.isArray(st.lines)) return null;
+  const ap=new Set();
+  st.lines.forEach(l=>{ if(l.st==='อนุมัติ') ap.add(l.k); });
+  return need.every(k=>ap.has(k));
+}
+/* ยิงออเดอร์ + ยืนยันว่าเขียนหลังบ้านจริง — กันส่งซ้ำ + กันหมุนค้าง + กันสำเร็จปลอม (v3.74)
+   คืน true เมื่อ (ก) ชีทขึ้น "อนุมัติ" ครบทุกชิ้นที่สั่ง [รายชิ้น backend v1.23 — ไวสุด ~4-6 วิ]
+   หรือ (ข) postGAS จบ = เซิร์ฟเวอร์เขียนเสร็จ แล้วเช็คสถานะซ้ำยืนยัน [backend เก่า = เช็คระดับบิลหลัง POST จบเท่านั้น]
+   ⚠️ ไม่ retry (retry ทับซ้อน = ออเดอร์เบิ้ล) · ห้ามเชื่อธง approved ระดับบิล "ก่อน" POST จบ (อาจเป็นของรอบก่อน)
+   · fetch ล้มจริง → คืน false เก็บตะกร้าไว้ให้กดใหม่ */
 async function sendAndConfirm(payload, orderId){
+  const need=_needKeys(payload);
   const pre=await orderStatusRaw(orderId);
-  if(statusSupported(pre) && pre.approved) return true;   // ส่งไปแล้วก่อนหน้า (เน็ตเด้ง) → ไม่ส่งซ้ำ
-  await postGAS(payload,{retries:3,timeoutMs:20000});     // เน็ตสะดุด → ยิงซ้ำเองในคลิกเดียว (backend กันแถวซ้ำแล้ว)
-  for(let i=0;i<4;i++){
-    await sleep(1500);
+  const preOk=_linesOk(pre,need);
+  if(preOk===true) return true;                                         // กดซ้ำหลังส่งสำเร็จ (ทุกชิ้นอนุมัติแล้ว) → ไม่ส่งซ้ำ
+  if(preOk===null && statusSupported(pre) && pre.approved && !pre.pending) return true;   // backend เก่า: ทั้งบิลอนุมัติหมด ไม่มีค้าง = ส่งแล้วจริง
+  let done=false, postOk=false;
+  const posting=postGAS(payload,{retries:1,timeoutMs:180000})           // ยิงครั้งเดียว · no-cors resolve = เซิร์ฟเวอร์ประมวลผลจบ+ตอบกลับแล้ว
+    .then(v=>{ postOk=!!v; done=true; return v; }).catch(()=>{ postOk=false; done=true; });
+  for(let i=0;i<90;i++){                                                // poll — คืนไวสุดเมื่อชีทขึ้น "อนุมัติ" ครบรายชิ้น (ไม่ต้องรอ LINE/Supabase)
+    await sleep(2000);
     const st=await orderStatusRaw(orderId);
-    if(st===null) continue;                  // เน็ตล่ม อ่านผลไม่ได้ → รอรอบต่อไป
-    if(!statusSupported(st)) return true;     // backend ยังไม่มี getOrderStatus → โหมดเดิม (postGAS ไม่ throw=สำเร็จ)
-    if(st.approved) return true;              // ยืนยันแล้ว ✓ (อ่านจากชีทจริง ไม่เชื่อ HTTP)
+    if(_linesOk(st,need)===true) return true;                           // ✓ ชีทขึ้น "อนุมัติ" ครบทุกชิ้นที่สั่ง
+    if(done){                                                           // เซิร์ฟเวอร์ตอบกลับแล้ว = เขียนชีทเสร็จ
+      if(!postOk) return false;                                         // ยิงไม่สำเร็จ (fetch ล้ม) → ยังไม่ยืนยัน เก็บตะกร้าไว้
+      for(let j=0;j<3;j++){
+        await sleep(1500);
+        const f=await orderStatusRaw(orderId);
+        const v=_linesOk(f,need);
+        if(v===true) return true;
+        if(v===null && f && statusSupported(f) && f.approved) return true;   // backend เก่า: เชื่อระดับบิลได้เพราะ POST จบแล้ว (เขียนของรอบนี้เสร็จก่อนตอบ)
+        if(f && !statusSupported(f)) return true;                            // backend เก่ามาก (ไม่มี getOrderStatus) → เชื่อ POST ที่จบแล้ว
+      }
+      const last=await orderStatusRaw(orderId);                         // ยิงสำเร็จแต่อ่านสถานะไม่ได้ (JSONP โดนบล็อก) → เชื่อ POST ที่จบแล้ว ไม่ปล่อยให้หมุนค้าง
+      const lv=_linesOk(last,need);
+      if(lv!==null) return lv;
+      return statusSupported(last) ? !!last.approved : true;
+    }
+  }
+  return false;
+}
+/* ร้านส่ง: verify จากชีท "Order ร้านส่ง" (getOrderStatus&special=1) — โครงเดียวกับด้านบน
+   backward-safe: .gs เก่าตอบไม่มี checkedSpecial → postGAS จบ = ถือว่าสำเร็จ (ไม่พัง) ; .gs ใหม่ → ยืนยันรายชิ้นจากชีทจริง */
+async function sendAndConfirmSpecial(payload, orderId){
+  const q={action:'getOrderStatus',orderId,special:1};
+  const need=_needKeys(payload);
+  const pre=await jsonpGet(q,8000);
+  const preOk=(pre && pre.checkedSpecial) ? _linesOk(pre,need) : null;
+  if(preOk===true) return true;
+  if(preOk===null && pre && pre.checkedSpecial && pre.approved && !pre.pending) return true;   // .gs v1.22 (มี checkedSpecial แต่ไม่มี lines): ทั้งบิลอนุมัติหมด = ส่งแล้วจริง
+  let done=false, postOk=false;
+  const posting=postGAS(payload,{retries:1,timeoutMs:180000})
+    .then(v=>{ postOk=!!v; done=true; return v; }).catch(()=>{ postOk=false; done=true; });
+  for(let i=0;i<90;i++){
+    await sleep(2000);
+    const st=await jsonpGet(q,8000);
+    if(st && st.checkedSpecial && _linesOk(st,need)===true) return true;
+    if(done){
+      if(!postOk) return false;
+      for(let j=0;j<3;j++){
+        await sleep(1500);
+        const f=await jsonpGet(q,8000);
+        if(f && f.checkedSpecial){ const v=_linesOk(f,need); if(v===true) return true; if(v===null && f.approved) return true; }
+        if(f && !f.checkedSpecial) return true;                          // .gs เก่า (ยังเช็คชีทร้านส่งไม่ได้) → เชื่อ POST ที่จบแล้ว
+      }
+      const last=await jsonpGet(q,8000);
+      if(last && last.checkedSpecial){ const lv=_linesOk(last,need); if(lv!==null) return lv; return !!last.approved; }
+      return true;
+    }
   }
   return false;
 }
@@ -2230,9 +2946,10 @@ async function refreshData(){
   await loadAll(true);
   b.disabled=false; setTimeout(()=>{b.style.transform='';b.style.transition='';},600);
   showToast('อัพเดทข้อมูลแล้ว ✓','success');
+  checkAppUpdate();   // กด ↻ = เช็คเวอร์ชันใหม่ด้วย
 }
 // ชีทสินค้ามี 122 คอลัมน์ (~28MB) แต่แอปใช้จริงแค่ ~35 → ตัดทิ้งก่อนแคช/ใช้งาน (เล็กลง 4-5 เท่า, แคชลง localStorage ได้, เร็วขึ้นมาก)
-const PRODUCT_COLS=['PRODUCT NAME','SHORT NAME','SKU_USAGE','DESCRIPTION','CAT GROUP','CAT BRAND','CAT SIZE','CAT TYPE','CAT VENDOR','VENDOR CODE','FIRST STOCK DATE','CS PALLET',
+const PRODUCT_COLS=['PRODUCT NAME','SHORT NAME','SKU_USAGE','DESCRIPTION','CAT GROUP','CAT BRAND','CAT SIZE','CAT TYPE','CAT VENDOR','VENDOR CODE','FIRST STOCK DATE','CS PALLET','QTY EA','QTY PA','QTY BP','QTY CS',
   'PRICE S00 CS','PRICE S00 PA','PRICE S00 EA','PRICE S01 CS','PRICE S01 PA','PRICE S01 EA','PRICE S02 CS','PRICE S02 PA','PRICE S02 EA','PRICE S03 CS','PRICE S03 PA','PRICE S03 EA','UNIT CS','UNIT PA','UNIT EA','CODE CS','CODE PA','CODE EA','CODE BP',
   'IB W1','IB W2','IB W3','IB W4','IB C4','STOCK W1','STOCK W2','STOCK W3','STOCK W4','STOCK C4','RANK W1','RANK W2','RANK W3','RANK W4','RANK C4',
   'OR_CS.EA W1','OR_CS.EA W2','OR_CS.EA W3','OR_CS.EA W4','OR_CS.EA C4',
@@ -2306,28 +3023,31 @@ function applyPriceOverride(products, overrideRows){
   });
   if(n) console.log('[Price Override] ปรับราคา '+n+' สินค้า จากชีท Price Override');
 }
-function applyData(prod,promo,users,cust,ea,whmap,special,rubclaim,override){
-  PRODUCTS=prod||[]; applyPriceOverride(PRODUCTS, override); PROMOS=promo||[]; USERS=users||[]; CUSTOMERS=(cust||[]).map(mapCustomer); SPECIAL_SHOPS=(special||[]).map(mapSpecial);
+function applyData(prod,promo,users,cust,ea,whmap,special,rubclaim,override,specialPrice){
+  PRODUCTS=prod||[]; PROD_BY_NAME=new Map(PRODUCTS.map(p=>[clean(p['PRODUCT NAME']),p]));   // index หาชื่อ O(1) (ใช้กับตะกร้า/คละลัง)
+  _visCache=null;   // ข้อมูลสินค้า/สต็อกเปลี่ยน → ล้าง memo visibleProducts
+  applyPriceOverride(PRODUCTS, override); PROMOS=promo||[]; USERS=users||[]; CUSTOMERS=(cust||[]).map(mapCustomer); SPECIAL_SHOPS=(special||[]).map(mapSpecial);
+  SPECIAL_PRICES=(specialPrice||[]).map(mapSpecialPrice);
   VENDOR_CREDIT=buildVendorCredit(rubclaim);
   // เปิดขายชิ้น (EA) เฉพาะ CAT SIZE ที่คอลัมน์ Allow_EA ไม่ว่าง → สินค้าที่ CAT SIZE เดียวกันก็ขายชิ้นได้ ("ไม่กำหนดขนาด" ห้ามขายชิ้นเสมอ)
   EA_SET=new Set((ea||[]).filter(r=>clean(r['Allow_EA'])).map(r=>clean(r['CAT SIZE']).toLowerCase()).filter(s=>s && s!=='ไม่กำหนดขนาด'));
   if(whmap) WH_BY_AREA=whmap;   // map พื้นที่→WH ส่วนใหญ่ (โชว์สินค้าตามคลังของพื้นที่ร้าน)
-  buildBarcodeIndex(); buildPromoIndex();
+  buildBarcodeIndex(); buildPromoIndex(); buildSpecialPriceIndex(); buildFlashIndex();
   refreshCurrentCustomer();   // ดึงข้อมูลร้านล่าสุดจากชีท (ที่อยู่/เซลล์/คลัง/สถานะ)
 }
 async function loadAll(silent){
   localStorage.removeItem('rop_products');   // ของเก่าเคยเก็บที่นี่ (28MB) — ย้ายไป IndexedDB แล้ว คืนพื้นที่
   // ── วาดทันทีจากแคช: สินค้าอ่านจาก IndexedDB, ที่เหลืออ่านจาก localStorage ──
-  const small=['rop_promo','rop_users','rop_customers','rop_ea','rop_whmap','rop_special','rop_rubclaim','rop_override'].map(k=>getCached(k,true));
+  const small=['rop_promo','rop_users','rop_customers','rop_ea','rop_whmap','rop_special','rop_rubclaim','rop_override','rop_specialprice'].map(k=>getCached(k,true));
   const prodCache=await idbGet('rop_products');
   const haveCache=prodCache && small.slice(0,4).every(Boolean);   // whmap/rubclaim ไม่บังคับสำหรับ instant paint
-  if(haveCache){ applyData(prodCache,small[0],small[1],small[2],small[3],small[4],small[5],small[6],small[7]); renderAll(); }   // ⚡ instant paint
+  if(haveCache){ applyData(prodCache,small[0],small[1],small[2],small[3],small[4],small[5],small[6],small[7],small[8]); renderAll(); }   // ⚡ instant paint
   else if(!silent){ showSpinner('กำลังโหลดสินค้า...'); }
   try{
     let prod;
     try{ prod=await fetchProductsSmart(); idbSet('rop_products',prod); }   // ⚡ parse ใน Web Worker (UI ไม่ค้าง) — มี fallback เมน thread
     catch(e){ if(!prodCache) throw e; prod=prodCache; }   // เน็ตล่ม → ใช้แคช
-    const [promo,users,cust,ea,whmap,special,rubclaim,override]=await Promise.all([
+    const [promo,users,cust,ea,whmap,special,rubclaim,override,specialPrice]=await Promise.all([
       getData('rop_promo',()=>fetchCsvExport(CFG.promoSheetId,CFG.promoGid)),
       getData('rop_users',()=>fetchCsvGid(CFG.usersSheetId,CFG.usersGid)),
       getData('rop_customers',()=>fetchCsvGid(CFG.regSheetId,CFG.regGid)),
@@ -2336,8 +3056,9 @@ async function loadAll(silent){
       getData('rop_special',()=>fetchCsvExport(CFG.regSheetId,CFG.specialGid)),   // ร้านทำราคาพิเศษ (ร้านส่ง) — ใช้ export (gviz มั่วเมื่อเพิ่มคอลัมน์)
       getData('rop_rubclaim',()=>fetchCsvExport(CFG.promoSheetId,'1980490376')),   // ชีทรับเคลม (Vendor code → เครดิต)
       getData('rop_override',()=>fetchCsvExport(CFG.promoSheetId,CFG.overrideGid)),   // Price Override (สินค้าปรับราคา → ทับ Stocksync)
+      getData('rop_specialprice',()=>CFG.specialPriceGid?fetchCsvExport(CFG.regSheetId,CFG.specialPriceGid):Promise.resolve([])),   // ราคาส่งพิเศษรายสินค้า (gid ว่าง=ข้าม)
     ]);
-    applyData(prod,promo,users,cust,ea,whmap,special,rubclaim,override);
+    applyData(prod,promo,users,cust,ea,whmap,special,rubclaim,override,specialPrice);
     await resolveLogin();
     ensureUidLinked(currentCustomer);   // เผื่อมี LINE uid ใหม่ที่ยังไม่ผูกกับร้าน
     renderAll();

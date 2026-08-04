@@ -1,0 +1,121 @@
+═══════════════════════════════════════════════════════════════════════
+  PATCH .gs v1.23 — แก้ "กดยืนยันแล้วสถานะไม่เปลี่ยน รออนุมัติ→อนุมัติ" (ต้นเหตุจริง)
+═══════════════════════════════════════════════════════════════════════
+
+ต้นเหตุ: แอปเช็คสถานะ "ระดับทั้งบิล" ก่อนส่ง — บิลที่เคยยืนยันบางส่วน (ติ๊กบางชิ้น)
+        มีแถว "อนุมัติ" ของรอบก่อนปนอยู่ → แอปคิดว่า "ส่งแล้ว" → ไม่ส่งจริง + ล้างตะกร้า
+        + โชว์ "ส่งออเดอร์สำเร็จ!" ให้ลูกค้าเห็น → แถว "รออนุมัติ" ค้างในชีท+Supabase ตลอดไป
+        (พิสูจน์แล้วจากบิลจริง 31 ก.ค. - 4 ส.ค. + ทดลองซ้ำได้ 100%)
+แก้:   getOrderStatus คืนสถานะ "รายชิ้น" (lines) → แอป v3.74 เช็คเฉพาะชิ้นที่สั่งรอบนี้
+        + dedup ตัดซ้ำเฉพาะบิลเดิม (สั่งของชุดเดิมซ้ำใน 5 นาที = บิลใหม่ ต้องเขียนจริง)
+        + ScriptProperties เต็ม/พัง → ไม่ทำออเดอร์ล่มอีกต่อไป
+
+⚠️ แอป v3.74 (deploy แล้ว) ใช้ได้กับ .gs v1.22 เดิมด้วย (ไม่พัง) แต่จะ "ยืนยันแม่นและไวที่สุด"
+   เมื่อขึ้น v1.23 นี้ — แนะนำวางให้เร็วที่สุด
+
+──────────────────────────────────────────────────────────────────────
+วิธีทำ (ใน script.google.com — บัญชี manussawee.lea@):
+  1. เปิดโปรเจกต์ Apps Script ของ ROO (rattana-online-order-backend)
+  2. แทนที่ 2 ฟังก์ชันด้านล่างนี้ "ทั้งฟังก์ชัน" (ลบของเดิมทิ้ง วางอันนี้แทน):
+        • getOrderStatus
+        • handleOrder
+     ⚠️ ห้ามแตะฟังก์ชันอื่น / ห้ามแตะบรรทัด LINE_TOKEN, SUPABASE_KEY (token จริงอยู่ตรงนั้น)
+  3. (ถ้าอยากให้ /exec โชว์เวอร์ชันใหม่) ใน doGet แก้ ver:'v1.22-supa' → 'v1.23-supa'
+  4. 💾 Save (Ctrl+S)
+  5. ⭐ สำคัญมาก: Deploy → จัดการการทำให้ใช้งานได้ → ✏️(แก้ไข) → เวอร์ชัน = "ใหม่" → Deploy
+     (แค่ Save ไม่พอ! ต้อง "เวอร์ชันใหม่" · URL /exec เดิมคงอยู่)
+  6. เช็ค: เปิด /exec ในเบราว์เซอร์ → เห็น ver:"v1.23-supa" = ขึ้นแล้ว
+──────────────────────────────────────────────────────────────────────
+
+
+╔══════════════════════════════════════════════════════════════════════╗
+║  [1/2]  แทนที่ทั้งฟังก์ชัน  getOrderStatus                              ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+/* ───────── เช็คสถานะออเดอร์ (ใช้ยืนยันว่าส่งถึงหลังบ้านจริง กันออเดอร์หาย/ส่งซ้ำ) ─────────
+   ⭐ v1.23: คืนสถานะ "รายชิ้น" (lines) ด้วย — บิลที่ยืนยันบางส่วนมีทั้ง "อนุมัติ"+"รออนุมัติ" ปนกัน
+   ธง approved ระดับบิลเลยแยกไม่ออกว่า "ชิ้นที่กำลังสั่งรอบนี้" เข้าหรือยัง (ต้นเหตุแอปเข้าใจผิดว่าส่งแล้ว
+   → ไม่ส่งจริง → แถวค้าง "รออนุมัติ" ตลอด) — แอป v3.74 ใช้ lines เทียบเฉพาะชิ้นที่สั่ง */
+function getOrderStatus(orderId, special){
+  var out = { ok:true, orderId:String(orderId||''), approved:false, pending:false, lines:[] };
+  if(special) out.checkedSpecial = true;   // มาร์คให้ frontend รู้ว่า .gs รองรับ verify ร้านส่งแล้ว (backward-safe: .gs เก่าไม่มีคีย์นี้ → frontend กลับโหมดเดิม)
+  orderId = String(orderId||'').trim(); if(!orderId) return out;
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = special ? ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME)                        // ร้านส่ง → ชีท "Order ร้านส่ง"
+                   : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
+  if(!sh) return out;
+  var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
+  var oidC=col('orderId'), stC=col('สถานะอนุมัติ'), bcC=col('Barcode'), tpC=col('รูปแบบ'), unC=col('หน่วย');
+  if(oidC<0) return out;
+  var last=sh.getLastRow(); if(last<2) return out;
+  // หาแถวของ orderId ด้วย TextFinder (เร็วคงที่ ไม่โตตามขนาดชีท — ถูก poll หลายรอบต่อออเดอร์)
+  var rws = [];
+  var finds = sh.createTextFinder(orderId).matchEntireCell(true).findAll();
+  for (var fi=0; fi<finds.length; fi++){ var fc=finds[fi]; if (fc.getColumn()-1===oidC && fc.getRow()>=2) rws.push(fc.getRow()); }
+  if (!rws.length) return out;
+  var minR=rws[0], maxR=rws[0];
+  for (var q=1;q<rws.length;q++){ if(rws[q]<minR)minR=rws[q]; if(rws[q]>maxR)maxR=rws[q]; }
+  var block = sh.getRange(minR, 1, maxR-minR+1, headers.length).getValues();
+  for (var r=0;r<block.length;r++){
+    var rv=block[r];
+    if(String(rv[oidC]).trim()!==orderId) continue;
+    var st = stC>=0 ? String(rv[stC]||'').trim() : '';
+    if(st==='อนุมัติ') out.approved=true;
+    else if(st==='รออนุมัติ') out.pending=true;
+    out.lines.push({ k: lineKey(bcC>=0?rv[bcC]:'', tpC>=0?rv[tpC]:'', unC>=0?rv[unC]:''), st: st });
+  }
+  return out;
+}
+
+
+╔══════════════════════════════════════════════════════════════════════╗
+║  [2/2]  แทนที่ทั้งฟังก์ชัน  handleOrder                                 ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+/* ───────── ยืนยันออเดอร์ (สถานะ "อนุมัติ") → เขียนชีท+Supabase + ส่ง LINE + ล้างตะกร้า ───────── */
+function handleOrder(d) {
+  var special = !!d.special;
+  if (special) { resolveSpecialSalesman_(d); try{ captureSpecialUid_(d.uid, d.phone); }catch(e){} }  // ร้านส่ง: เซลล์จริง + เก็บ User ID
+  else { applySalesmanFormat(d); fillRouteShip_(d); } // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO + เติมชื่อรูท/วันส่งจาก Customer
+  if (!d.status) d.status = 'อนุมัติ';              // กดยืนยัน = อนุมัติ (ถ้าแอปไม่ได้ส่ง status รายชิ้นมา)
+  // ── กันออเดอร์เบิ้ลจากหลายเครื่อง/กดซ้ำ: ร้านเดียวกัน + บิลเดิม + รายการเหมือนเดิม ภายใน 5 นาที = ซ้ำ ──
+  var phone = String(d.phone||'').replace(/\D/g,'');
+  var dedupKey = phone || String(d.uid||'').trim() || String(d.shopCode||'').trim();   // ไม่มีเบอร์ก็กันซ้ำได้ (uid/รหัสร้าน)
+  var sig = orderSignature(d);
+  var props = null, prev = null, pkey = 'lastorder_' + dedupKey;
+  try { props = PropertiesService.getScriptProperties(); if (dedupKey && sig) prev = props.getProperty(pkey); } catch(e){ props = null; }   // ⭐ v1.23: properties เต็ม/พัง → ข้าม dedup ไปเขียนออเดอร์ต่อ (ห้ามให้ออเดอร์ล่มเพราะ dedup)
+  if (dedupKey && sig) {
+    if (prev) {
+      var pt = String(prev).split('~~');
+      var pSig = pt[0], pTime = Number(pt[1]||0), pOid = pt[2]||'';
+      /* ⭐ v1.23: ซ้ำต่อเมื่อเป็น "บิลเดิม" (orderId เดิม) เท่านั้น — บิลใหม่รายการเหมือนเดิมภายใน 5 นาที
+         = ลูกค้าตั้งใจสั่งซ้ำ (เช่น สั่งของชุดเดิมอีกรอบ) ต้องเขียนจริง ไม่ใช่ duplicate */
+      var sameBill = !pOid || pOid === String(d.orderId||'');
+      if (sameBill && pSig === sig && (new Date().getTime() - pTime) < 300000) {   // 5 นาที (เดิม 2) — กัน retry ที่ช้าขึ้น
+        /* ⭐ v1.22: ถือว่า "ซ้ำ" ต่อเมื่อบิลก่อนหน้าเขียนสำเร็จ (ขึ้น "อนุมัติ" ในชีท) แล้วเท่านั้น
+           เดิมตัดทิ้งทันทีที่ลายเซ็นซ้ำ → ถ้ารอบก่อนล้มกลางทาง (หมดเวลา/เน็ตหลุด/ชีทช้า) ลูกค้ากดซ้ำก็ไม่มีอะไรถูกเขียน
+           = หมุนค้าง กดยังไงก็ไม่ผ่านจนครบ 5 นาที ← สาเหตุ "กดไม่ได้สักที" */
+        var done = false;
+        try { done = !!getOrderStatus(pOid || d.orderId, special).approved; } catch(e){}
+        if (done) return { ok:true, message:'duplicate ignored', dedup:true };
+      }
+    }
+    try { if (props) props.setProperty(pkey, sig + '~~' + new Date().getTime() + '~~' + String(d.orderId||'')); } catch(e){}   // จองสิทธิ์ก่อนเขียน (กันสองเครื่องชนกัน) · เขียนไม่ได้ก็ไม่เป็นไร (update-in-place กันเบิ้ลอยู่แล้ว)
+  }
+  var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true}) : writeOrderToSheet(d, {stampDate:true});
+  if (!r.ok) return r;
+  try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
+  try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
+  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ) / SUPA_ALL=false = เดิม
+  // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
+  return { ok:true, message:'order saved', count:r.count };
+}
+
+
+═══════════════════════════════════════════════════════════════════════
+  จบ patch · หลัง Deploy เวอร์ชันใหม่แล้ว → ทดสอบ:
+  1. สั่งของ 2 ชิ้น ติ๊กแค่ 1 ชิ้น → กดยืนยัน → ชิ้นที่ติ๊กขึ้น "อนุมัติ"
+  2. กลับไปตะกร้า ติ๊กชิ้นที่เหลือ → กดยืนยันอีกรอบ → ชิ้นนั้นต้องขึ้น "อนุมัติ" ด้วย
+     (ก่อนแก้: รอบ 2 จะโชว์ "สำเร็จ" หลอกๆ แต่ชีทค้าง "รออนุมัติ" ตลอด ← บั๊กที่ลูกค้าเจอ)
+═══════════════════════════════════════════════════════════════════════
