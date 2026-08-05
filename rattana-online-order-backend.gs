@@ -1,8 +1,14 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.28
- *   v1.26: 🔔 แจ้งเตือน — กันส่งบิลเข้าไลน์ผิดร้าน (รหัสร้านว่าง / ชื่อร้านซ้ำ) + เตือน 18:00 ไม่ล่มทั้งชุดเมื่อ ScriptProperties เต็ม (+ ล้าง flag เก่าอัตโนมัติ)
- *   v1.25: 🪞 Supabase mirror ทนทาน — เช็ค HTTP ทุกครั้ง + retry + กู้คืนถ้า insert ล้ม + แจ้ง Discord (เดิมหายเงียบ)
- *          · อ่านเฉพาะแถวของบิลด้วย TextFinder (เดิมอ่านทั้งชีททุกครั้งที่ตะกร้าขยับ) · มิเรอร์ทุกแถวรวมสถานะว่าง · resync รันต่อจากที่ค้างได้
+ * Rattana Online Order — Apps Script Backend  v1.29
+ *   v1.29: 🚚 fix "วันส่ง/ชื่อรูท ไม่ลงชีท order" — custRouteShip_ เดิมอ่านทั้งชีท Customer ทุกคอลัมน์
+ *          (รวมคอลัมน์ 'รูป' base64) → พังเป็นครั้งคราวแล้วแคชค่าว่างไว้ 10 นาที = ออเดอร์ช่วงนั้นว่างหมด
+ *          ตอนนี้ TextFinder + อ่านเฉพาะคอลัมน์ที่ใช้ + แคชเฉพาะตอนหาเจอ · เติมค่าให้แถวเดิมตอน confirm ด้วย
+ *          + fixRouteShipColumn() ซ่อมแถวเก่า (รันมือ)
+ *   v1.28: 🧷 คืนสถานะ "จัดแล้ว/นำเข้าแล้ว" ของ Pre-order Picker แยกตาม billId (เดิมยึดทั้ง orderId
+ *          → บิลรอบใหม่ได้สแตมป์ของรอบก่อนติดมา ทั้งที่แอดมินไม่เคยกด)
+ *   v1.27: 🧾 billId = เลขบิล "ต่อการกดยืนยัน 1 ครั้ง" (ORD...-1, -2, -3) — เดิม billId = orderId เป๊ะ
+ *          ทำให้ลูกค้าที่ยืนยันทีละส่วนหลายรอบ ได้เลขบิลเดียวกันหมด → Pre-order Picker รวมเป็นบิลเดียว
+ *          ทั้งที่รอบก่อนอาจนำเข้า B-Plus ไปแล้ว · orderId คงเดิม · แถวเก่า (billId = orderId) ปล่อยไว้ตามเดิม
  *   v1.26: 🔔 แจ้งเตือน — กันส่งบิลเข้าไลน์ผิดร้าน (รหัสร้านว่าง / ชื่อร้านซ้ำ) + เตือน 18:00 ไม่ล่มทั้งชุดเมื่อ ScriptProperties เต็ม (+ ล้าง flag เก่าอัตโนมัติ)
  *   v1.25: 🪞 Supabase mirror ทนทาน — เช็ค HTTP ทุกครั้ง + retry + กู้คืนถ้า insert ล้ม + แจ้ง Discord (เดิมหายเงียบ)
  *          · อ่านเฉพาะแถวของบิลด้วย TextFinder (เดิมอ่านทั้งชีททุกครั้งที่ตะกร้าขยับ) · มิเรอร์ทุกแถวรวมสถานะว่าง · resync รันต่อจากที่ค้างได้
@@ -200,7 +206,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.28-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.29-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -586,6 +592,7 @@ function custRouteShip_(code, name){
   try{ cache = CacheService.getScriptCache(); var hit = cache.get(ckey);
     if(hit){ var p = JSON.parse(hit); return { route:p[0]||'', shipDay:p[1]||'', sales:p[2]||'', wh:p[3]||'' }; }
   }catch(_){}
+  var found = false;
   try{
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID); if(!cust) return out;
@@ -594,18 +601,31 @@ function custRouteShip_(code, name){
     var codeC=H.indexOf('รหัส บีพลัส'), nameC=H.indexOf('ชื่อร้านค้า'),
         salC=H.indexOf('เซลล์ผู้ดูแล'), whC=H.indexOf('WH'),
         routeC=H.indexOf('ชื่อรูท'), shipC=H.indexOf('วันส่ง');   // "ชื่อรูท" ตรงตัว (ไม่ใช่ "ชื่อรูท-ตำบล")
-    var rows = cust.getRange(2,1,last-1,cust.getLastColumn()).getValues();
-    var row = null, i;
-    if(code && codeC>=0){ for(i=0;i<rows.length;i++){ if(String(rows[i][codeC]||'').trim()===code){ row=rows[i]; break; } } }
-    if(!row && name && nameC>=0){ for(i=0;i<rows.length;i++){ if(String(rows[i][nameC]||'').trim()===name){ row=rows[i]; break; } } }
-    if(row){
-      out.route   = routeC>=0 ? String(row[routeC]||'').trim() : '';
-      out.shipDay = shipC>=0  ? String(row[shipC]||'').trim()  : '';
-      out.sales   = salC>=0   ? String(row[salC]||'').trim()   : '';
-      out.wh      = whC>=0    ? String(row[whC]||'').trim()    : '';
+    /* ⭐ v1.29: หาแถวด้วย TextFinder แล้วอ่าน "เฉพาะคอลัมน์ที่ใช้"
+       เดิม getValues() ทั้งชีท (2,600 แถว × ทุกคอลัมน์ รวมคอลัมน์ "รูป" ที่เก็บภาพ base64 ก้อนใหญ่)
+       → หนักมาก พังเป็นครั้งคราว → ตกลง catch เงียบ คืนค่าว่าง → แล้วแคชค่าว่างไว้ 10 นาที
+       = ออเดอร์ทุกใบของร้านนั้นในช่วงนั้นได้ ชื่อรูท/วันส่ง ว่างหมด (เคสจริง: บิล 19.10 ว่าง / 19.55 ได้) */
+    var rowNo = -1, fi, f;
+    if (code && codeC >= 0) {
+      f = cust.createTextFinder(code).matchEntireCell(true).findAll();
+      for (fi=0; fi<f.length; fi++){ if (f[fi].getColumn()-1===codeC && f[fi].getRow()>=2){ rowNo=f[fi].getRow(); break; } }
     }
-  }catch(e){}
-  try{ if(cache) cache.put(ckey, JSON.stringify([out.route,out.shipDay,out.sales,out.wh]), 600); }catch(_){}  // 10 นาที
+    if (rowNo < 0 && name && nameC >= 0) {
+      f = cust.createTextFinder(name).matchEntireCell(true).findAll();
+      for (fi=0; fi<f.length; fi++){ if (f[fi].getColumn()-1===nameC && f[fi].getRow()>=2){ rowNo=f[fi].getRow(); break; } }
+    }
+    if (rowNo >= 2) {
+      var need = Math.max(salC, whC, routeC, shipC) + 1;      // อ่านแค่ถึงคอลัมน์ที่ต้องใช้ (คอลัมน์รูปอยู่หลังจากนี้ ไม่โดนอ่าน)
+      if (need > 0) {
+        var rv = cust.getRange(rowNo, 1, 1, need).getValues()[0];
+        function _c(c){ return (c>=0 && c<rv.length) ? String(rv[c]||'').trim() : ''; }
+        out.route = _c(routeC); out.shipDay = _c(shipC); out.sales = _c(salC); out.wh = _c(whC);
+        found = true;
+      }
+    }
+  }catch(e){ try{ Logger.log('[custRouteShip_] อ่าน Customer ไม่สำเร็จ: ' + e); }catch(_){} }
+  // ⭐ v1.29: แคชเฉพาะตอน "หาเจอจริง" — ล้มเหลว/ไม่เจอ ไม่แคช (เดิมแคชค่าว่างไว้ 10 นาที = พังยาวทั้งช่วง)
+  try{ if(cache && found) cache.put(ckey, JSON.stringify([out.route,out.shipDay,out.sales,out.wh]), 600); }catch(_){}
   return out;
 }
 
@@ -740,6 +760,7 @@ function writeOrderToSheet(d, opts) {
     var dateCol=col('วัน'), timeCol=col('เวลา');   // กดยืนยัน → เปลี่ยนเป็นวัน/เวลาที่กดส่ง (draft อาจคนละวัน)
     var deliverCol=col('รูปแบบการจัดส่ง');   // อัปเดตทุกแถวตามค่าปัจจุบัน (กันบิลเดียวปนกันถ้าเปลี่ยนวิธีรับกลางคัน)
     var noteCol=col('หมายเหตุ');   // sync หมายเหตุให้แถวเดิม (draft append ตอน note ยังว่าง → confirm ค่อยมี — เหมือน deliver)
+    var routeCol=col('ชื่อรูท'), shipCol=col('วันส่ง');   // v1.29: เดิมเขียนเฉพาะ "แถวใหม่" → แถวที่อัปเดตในที่เดิมไม่เคยได้ค่า
     var _now = new Date(), nowDate = Utilities.formatDate(_now,'Asia/Bangkok','dd/MM/yyyy'), nowTime = Utilities.formatDate(_now,'Asia/Bangkok','HH.mm');
     var items = d.items || [];
 
@@ -810,6 +831,8 @@ function writeOrderToSheet(d, opts) {
         if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, d._billId);   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
+        if (d.route)   put(ex.i, routeCol, d.route);       // v1.29: เติมชื่อรูท/วันส่งให้แถวเดิม (เฉพาะเมื่อมีค่า — ไม่ลบของที่แอดมินกรอกเอง)
+        if (d.shipDay) put(ex.i, shipCol,  d.shipDay);
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
           put(ex.i, shopCol, it.shopName || d.customerName || '');
           put(ex.i, codeCol, it.shopCode || d.shopCode || '');
@@ -2309,4 +2332,73 @@ function fixTimeColumn(){
   });
   SpreadsheetApp.flush();
   return 'เสร็จแล้ว — ดูรายละเอียดใน Logger';
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ⭐ v1.29 — ซ่อม "ชื่อรูท / วันส่ง" ที่ว่างในชีท order (รันมือ)
+   เติมให้แถวที่มี "รหัสร้าน" และหาเจอในชีท Customer · ไม่แตะแถวที่มีค่าอยู่แล้ว
+   วิธีใช้: เลือกฟังก์ชัน fixRouteShipColumn → Run → ดู Logger
+   (ถ้าแถวเยอะจนเกินเวลา จะหยุดเองแล้วบอกให้ Run ซ้ำ — วิ่งต่อจากที่ค้าง)
+   ═══════════════════════════════════════════════════════════════════ */
+function fixRouteShipColumn(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  // ── map จากชีท Customer: รหัส/ชื่อ → {route, shipDay} (อ่านครั้งเดียว เฉพาะคอลัมน์ที่ใช้) ──
+  var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID);
+  if(!cust){ Logger.log('❌ ไม่เจอชีท Customer'); return; }
+  var CH = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+  var cC=CH.indexOf('รหัส บีพลัส'), nC=CH.indexOf('ชื่อร้านค้า'), rC=CH.indexOf('ชื่อรูท'), sC=CH.indexOf('วันส่ง');
+  if(rC<0 || sC<0){ Logger.log('❌ ชีท Customer ไม่มีคอลัมน์ ชื่อรูท/วันส่ง'); return; }
+  var cLast = cust.getLastRow();
+  var cNeed = Math.max(cC,nC,rC,sC)+1;
+  var cData = cust.getRange(2,1,cLast-1,cNeed).getValues();
+  var byCode={}, byName={};
+  for (var i=0;i<cData.length;i++){
+    var rr = cData[i];
+    var rt = String(rr[rC]||'').trim(), sd = String(rr[sC]||'').trim();
+    if(!rt && !sd) continue;
+    var cd = cC>=0 ? String(rr[cC]||'').trim() : '';
+    var nm = nC>=0 ? String(rr[nC]||'').trim() : '';
+    if(cd && !byCode[cd]) byCode[cd] = {r:rt, s:sd};
+    if(nm && !byName[nm]) byName[nm] = {r:rt, s:sd};
+  }
+  Logger.log('Customer: มีข้อมูลรูท/วันส่ง ' + Object.keys(byCode).length + ' รหัสร้าน');
+
+  var props = PropertiesService.getScriptProperties();
+  [[ORDER_SHEET_NAME,'order'],[SPECIAL_ORDER_SHEET_NAME,'special']].forEach(function(pair){
+    var sh = ss.getSheetByName(pair[0]); if(!sh) { Logger.log('ข้าม '+pair[0]); return; }
+    var last = sh.getLastRow(); if(last<2) return;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    function col(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+    var codeC=col('รหัสร้าน'), shopC=col('ชื่อร้าน'), routeC=col('ชื่อรูท'), shipC=col('วันส่ง');
+    if(routeC<0 || shipC<0){ Logger.log('ข้าม '+pair[0]+' (ไม่มีคอลัมน์ ชื่อรูท/วันส่ง)'); return; }
+    var pk = 'fixrs_' + pair[1];
+    var start = Number(props.getProperty(pk)||0) || 0;
+    if (start >= last-1) start = 0;
+    var lo = 2 + start, n = last - lo + 1; if (n <= 0) { props.deleteProperty(pk); return; }
+    var vals = sh.getRange(lo, 1, n, H.length).getValues();
+    var rt = [], sd = [], fixed = 0, t0 = new Date().getTime(), done = n;
+    for (var k=0;k<n;k++){
+      if (new Date().getTime()-t0 > 240000){ done = k; break; }   // ~4 นาที แล้วหยุด
+      var row = vals[k];
+      var curR = String(row[routeC]||'').trim(), curS = String(row[shipC]||'').trim();
+      var hit = null;
+      if (!curR || !curS) {
+        var cd = codeC>=0 ? String(row[codeC]||'').trim() : '';
+        var nm = shopC>=0 ? String(row[shopC]||'').trim() : '';
+        hit = (cd && byCode[cd]) || (nm && byName[nm]) || null;
+      }
+      var nr = curR, ns = curS;
+      if (hit) { if(!curR && hit.r) nr = hit.r; if(!curS && hit.s) ns = hit.s; }
+      if (nr!==curR || ns!==curS) fixed++;
+      rt.push([nr]); sd.push([ns]);
+    }
+    if (rt.length){
+      sh.getRange(lo, routeC+1, rt.length, 1).setValues(rt);
+      sh.getRange(lo, shipC+1,  sd.length, 1).setValues(sd);
+    }
+    if (done >= n) { props.deleteProperty(pk); Logger.log('✅ '+pair[0]+' → เติมได้ '+fixed+' แถว (สแกน '+rt.length+' แถว) เสร็จครบ'); }
+    else { props.setProperty(pk, String(start + done)); Logger.log('⏸️ '+pair[0]+' → เติมได้ '+fixed+' แถว · ทำถึงแถว '+(lo+done-1)+' — กด Run ซ้ำเพื่อทำต่อ'); }
+  });
+  SpreadsheetApp.flush();
+  return 'เสร็จ — ดู Logger';
 }
