@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.26
+ * Rattana Online Order — Apps Script Backend  v1.28
+ *   v1.26: 🔔 แจ้งเตือน — กันส่งบิลเข้าไลน์ผิดร้าน (รหัสร้านว่าง / ชื่อร้านซ้ำ) + เตือน 18:00 ไม่ล่มทั้งชุดเมื่อ ScriptProperties เต็ม (+ ล้าง flag เก่าอัตโนมัติ)
+ *   v1.25: 🪞 Supabase mirror ทนทาน — เช็ค HTTP ทุกครั้ง + retry + กู้คืนถ้า insert ล้ม + แจ้ง Discord (เดิมหายเงียบ)
+ *          · อ่านเฉพาะแถวของบิลด้วย TextFinder (เดิมอ่านทั้งชีททุกครั้งที่ตะกร้าขยับ) · มิเรอร์ทุกแถวรวมสถานะว่าง · resync รันต่อจากที่ค้างได้
  *   v1.26: 🔔 แจ้งเตือน — กันส่งบิลเข้าไลน์ผิดร้าน (รหัสร้านว่าง / ชื่อร้านซ้ำ) + เตือน 18:00 ไม่ล่มทั้งชุดเมื่อ ScriptProperties เต็ม (+ ล้าง flag เก่าอัตโนมัติ)
  *   v1.25: 🪞 Supabase mirror ทนทาน — เช็ค HTTP ทุกครั้ง + retry + กู้คืนถ้า insert ล้ม + แจ้ง Discord (เดิมหายเงียบ)
  *          · อ่านเฉพาะแถวของบิลด้วย TextFinder (เดิมอ่านทั้งชีททุกครั้งที่ตะกร้าขยับ) · มิเรอร์ทุกแถวรวมสถานะว่าง · resync รันต่อจากที่ค้างได้
@@ -197,7 +200,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.26-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.28-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -767,6 +770,23 @@ function writeOrderToSheet(d, opts) {
       }
     }
 
+    /* ⭐ v1.27: เลขบิลต่อ "การกดยืนยัน 1 ครั้ง" = orderId + "-ครั้งที่"  (ORD...-1, -2, -3)
+       เดิม billId = orderId เป๊ะ → ยืนยันทีละส่วนหลายรอบได้เลขเดียวกันหมด → Pre-order Picker รวมเป็นบิลเดียว
+       ทั้งที่รอบก่อนอาจนำเข้า B-Plus ไปแล้ว · orderId คงเดิม (ยังรู้ว่ามาจากตะกร้าใบเดียวกัน)
+       นับต่อจากเลขสูงสุดที่มีอยู่ในบิลนี้ → กดยืนยันซ้ำ/แถวที่ "อนุมัติ" ไปแล้วถูก freeze จึงไม่โดนเปลี่ยนเลข */
+    var billCol = col('billId');
+    if (opts.assignBill && billCol >= 0 && d.orderId) {
+      var _bo = String(d.orderId).trim(), _bmax = 0;
+      for (var _bi2=0; _bi2<block.length; _bi2++){
+        if (String(block[_bi2][oidCol]).trim() !== _bo) continue;
+        var _bv = String(block[_bi2][billCol]||'').trim();
+        if (_bv.indexOf(_bo + '-') !== 0) continue;                     // แถวเก่าที่ billId = orderId เฉยๆ ไม่นับ
+        var _bm = _bv.slice(_bo.length + 1).match(/^(\d+)$/);
+        if (_bm) { var _bn = Number(_bm[1]); if (_bn > _bmax) _bmax = _bn; }
+      }
+      d._billId = _bo + '-' + (_bmax + 1);
+    }
+
     /* ── ⚡ v1.22: บัฟเฟอร์การเขียน แล้วยิงเป็น "ช่วง" ทีเดียวตอนจบ (เดิม setValue ทีละช่อง) ──
        เดิม: 1 รายการ = 4-10 setValue → บิล 30-50 รายการ = 150-400 คำสั่ง ใช้เวลา 30-90 วินาที
        ผลคือแอปรอยืนยันไม่ทัน (poll ~25 วิ) → ขึ้น "เน็ตไม่เสถียร" ทั้งที่หลังบ้านยังเขียนอยู่ → ลูกค้ากดซ้ำ = หมุนค้างวนไม่จบ
@@ -787,6 +807,7 @@ function writeOrderToSheet(d, opts) {
         put(ex.i, qtyCol,   it.qty || 0);
         put(ex.i, priceCol, it.price || 0);
         put(ex.i, totalCol, it.total || 0);
+        if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, d._billId);   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
@@ -854,7 +875,7 @@ function buildOrderRow_(headers, d, it) {
     'ยอดเงินรวม': (it.total || 0), 'orderId': d.orderId || '',
     'สถานะอนุมัติ': it.status || d.status || '',   // รออนุมัติ / อนุมัติ / ไม่อนุมัติ
     'lineId': d.uid || '',                         // LINE userId
-    'billId': d.orderId || '',                     // เลขที่ออเดอร์ (ORD...) ลงช่อง billId ให้แอดมิน/Roo จับกลุ่มบิล
+    'billId': (((it.status||d.status)==='อนุมัติ' && d._billId) ? d._billId : (d.orderId || '')),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม
     'โปรที่ใช้': it.promo || '',
     'หมายเหตุ': d.note || '',
     'รูปแบบการจัดส่ง': d.deliver || '',    // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
@@ -917,7 +938,7 @@ function handleOrder(d) {
     }
     try { if (props) props.setProperty(pkey, sig + '~~' + new Date().getTime() + '~~' + String(d.orderId||'')); } catch(e){}   // จองสิทธิ์ก่อนเขียน (กันสองเครื่องชนกัน) · เขียนไม่ได้ก็ไม่เป็นไร (update-in-place กันเบิ้ลอยู่แล้ว)
   }
-  var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true}) : writeOrderToSheet(d, {stampDate:true});
+  var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true, assignBill:true}) : writeOrderToSheet(d, {stampDate:true, assignBill:true});   // v1.27: ออกเลขบิลเฉพาะตอน "กดยืนยัน" (draft ไม่ออก)
   if (!r.ok) return r;
   try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
   try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
@@ -1042,9 +1063,22 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   } catch(_eP){}
   // ⭐ v1.21: กัน re-mirror ทับ "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" ที่ picker เขียนลง Supabase (แต่ไม่ได้เขียนลงชีท)
   var _PICK = ['สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด'];
-  var _keepPick = null;
-  for (var _pi=0; _pi<prev.length; _pi++){ if (String(prev[_pi]['สถานะจัด']||'').indexOf('จัดแล้ว')>=0){ _keepPick=prev[_pi]; break; } }
-  if (_keepPick) rows.forEach(function(o){ _PICK.forEach(function(pk){ if (o[pk]==null || o[pk]==='') o[pk]=_keepPick[pk]; }); });
+  /* ⭐ v1.28: คืนค่าที่ Pre-order Picker มาร์คไว้ "แยกตาม billId" (เดิมยึดทั้ง orderId)
+     เดิม: บิลรอบใหม่ (ORD...-2) ได้สแตมป์ "นำเข้าแล้ว" ของรอบก่อน (-1) ติดมาด้วย ทั้งที่แอดมินไม่เคยกด
+     → ตรงกับอาการที่ Picker ต้องเขียน stripStalePick มาล้างปลายทาง · ตอนนี้แก้ที่ต้นทางแล้ว */
+  var _pickByBill = {};
+  for (var _pi=0; _pi<prev.length; _pi++){
+    var _pv = prev[_pi];
+    if (String(_pv['สถานะจัด']||'').indexOf('จัดแล้ว') < 0) continue;
+    var _pb = String(_pv['billId']||'').trim() || '(ว่าง)';
+    if (!_pickByBill[_pb]) _pickByBill[_pb] = _pv;
+  }
+  rows.forEach(function(o){
+    var _k = String(o['billId']||'').trim() || '(ว่าง)';
+    var _s = _pickByBill[_k];
+    if (!_s) return;
+    _PICK.forEach(function(pk){ if (o[pk]==null || o[pk]==='') o[pk]=_s[pk]; });
+  });
 
   /* 🪞 มิเรอร์ชีท 1:1 — ลบทุกแถวของ orderId นี้ แล้ว insert ชุดล่าสุดจากชีท (ชีท = แหล่งจริง)
      ⭐ v1.25 #17: เช็ค HTTP ทุกครั้ง — เดิม muteHttpExceptions แล้วไม่ดูผลเลย
