@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.29
+ * Rattana Online Order — Apps Script Backend  v1.30
+ *   v1.30: 🔄 เมนู Back-fill เติม "คลังส่ง / ชื่อรูท / วันส่ง" เพิ่ม (เดิมเติมแค่ รหัสร้าน+เซลล์+คลัง+ชื่อร้าน)
+ *          จับร้านเหมือนเดิม: email(uid) → ไม่เจอใช้ชื่อร้าน → ได้รหัสร้าน → หาต่อในชีท Customer
  *   v1.29: 🚚 fix "วันส่ง/ชื่อรูท ไม่ลงชีท order" — custRouteShip_ เดิมอ่านทั้งชีท Customer ทุกคอลัมน์
  *          (รวมคอลัมน์ 'รูป' base64) → พังเป็นครั้งคราวแล้วแคชค่าว่างไว้ 10 นาที = ออเดอร์ช่วงนั้นว่างหมด
  *          ตอนนี้ TextFinder + อ่านเฉพาะคอลัมน์ที่ใช้ + แคชเฉพาะตอนหาเจอ · เติมค่าให้แถวเดิมตอน confirm ด้วย
@@ -206,7 +208,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.29-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.30-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1215,6 +1217,29 @@ function regCodeMaps_(ss){
 
 // รหัสร้าน → ตัวตนร้านแบบเดียวกับ order ปกติ: เซลล์(ROO) + รหัสเซลล์(ROO) + คลัง — reuse resolveSpecialSalesman_
 //   (ไม่มี Direct flag = ร้านปกติ → เข้าทาง ROO: Customer.เซลล์ผู้ดูแล → Data Center → รหัส ROW/ROH + "(ROO)" + WH)
+/* ⭐ v1.30: map จากชีท Customer อ่านครั้งเดียวทั้งชีท → รหัส/ชื่อร้าน → {ชื่อรูท, วันส่ง}
+   อ่านเฉพาะคอลัมน์ที่ใช้ (ไม่แตะคอลัมน์ "รูป" ที่เก็บ base64) → เบา ใช้ใน back-fill ที่วนหลายพันแถว */
+function custRouteShipMap_(ss){
+  var out = { byCode:{}, byName:{} };
+  try{
+    var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID); if(!cust) return out;
+    var last = cust.getLastRow(); if(last<2) return out;
+    var H = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+    var cC=H.indexOf('รหัส บีพลัส'), nC=H.indexOf('ชื่อร้านค้า'), rC=H.indexOf('ชื่อรูท'), sC=H.indexOf('วันส่ง');
+    if(rC<0 && sC<0) return out;
+    var need = Math.max(cC,nC,rC,sC)+1; if(need<1) return out;
+    var V = cust.getRange(2,1,last-1,need).getValues();
+    for(var i=0;i<V.length;i++){
+      var o = { route: rC>=0?String(V[i][rC]||'').trim():'', shipDay: sC>=0?String(V[i][sC]||'').trim():'' };
+      if(!o.route && !o.shipDay) continue;
+      var cd = cC>=0 ? String(V[i][cC]||'').trim() : '';
+      if(cd && !out.byCode[cd]) out.byCode[cd] = o;
+      var nm = nC>=0 ? String(V[i][nC]||'').trim() : '';
+      if(nm){ var k=normNameKey_(nm); if(!out.byName[k]) out.byName[k] = o; }
+    }
+  }catch(e){ try{ Logger.log('[custRouteShipMap_] ' + e); }catch(_){} }
+  return out;
+}
 function shopIdentityForBackfill_(code, name){
   var t={ shopCode:String(code||''), customerName:String(name||''), phone:'', salemanName:'', salemanCode:'', warehouse:'' };
   try{ resolveSpecialSalesman_(t); }catch(e){}
@@ -1248,11 +1273,15 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
   var custName=custNameByCode_(ss);                                                // รหัส บีพลัส → ชื่อร้านค้า (Customer) — สแกนครั้งเดียว
   var cCode=ci('รหัสร้าน'), cUid=ci('email'), cShop=ci('ชื่อร้าน'), cOid=ci('orderId'),
       cSalN=ci('ชื่อ-สกุล'), cSalC=ci('รหัสเซลล์'), cWh=ci('คลัง');
+  var cWhS=ci('คลังส่ง'), cRoute=ci('ชื่อรูท'), cShip=ci('วันส่ง');   // ⭐ v1.30: เติม 3 คอลัมน์นี้เพิ่ม
+  var rsMap = custRouteShipMap_(ss);                                   // ชีท Customer → ชื่อรูท/วันส่ง (อ่านครั้งเดียว)
   if(cCode<0 || cOid<0) return 0;
   var V=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
   function colInit(c){ if(c<0) return null; var a=new Array(V.length); for(var i=0;i<V.length;i++) a[i]=[V[i][c]]; return a; }
   var colCode=colInit(cCode), colSalN=colInit(cSalN), colSalC=colInit(cSalC), colWh=colInit(cWh), colShop=colInit(cShop);
+  var colWhS=colInit(cWhS), colRoute=colInit(cRoute), colShip=colInit(cShip);   // v1.30
   var chCode=false,chSalN=false,chSalC=false,chWh=false,chShop=false, affected={}, memo={};
+  var chWhS=false, chRoute=false, chShip=false;   // v1.30
   for(var i=0;i<V.length;i++){
     var codeCur=String(V[i][cCode]||'').trim();
     var uid=(cUid>=0)?String(V[i][cUid]||'').trim():'';
@@ -1263,6 +1292,9 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
     var needSalN=cSalN>=0 && !String(V[i][cSalN]||'').trim();
     var needSalC=cSalC>=0 && !String(V[i][cSalC]||'').trim();
     var needWh  =cWh>=0   && !String(V[i][cWh]||'').trim();
+    var needWhS =cWhS>=0  && !String(V[i][cWhS]||'').trim();      // v1.30 คลังส่ง (ค่าเดียวกับ "คลัง")
+    var needRt  =cRoute>=0&& !String(V[i][cRoute]||'').trim();    // v1.30 ชื่อรูท
+    var needSp  =cShip>=0 && !String(V[i][cShip]||'').trim();     // v1.30 วันส่ง
     // ชื่อร้าน: ใช้ชื่อทางการจาก Customer (ทับถ้าต่าง) / ไม่มีใน Customer + G ว่าง → ชื่อลงทะเบียน
     var gCur=(cShop>=0)?String(V[i][cShop]||'').trim():'', official=custName[code]||'', newG='';
     if(cShop>=0){
@@ -1270,26 +1302,35 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
       else if(!gCur){ var g2=uid&&nameByUid[uid]; if(g2) newG=g2; }
     }
     var needShop=!!newG;
-    if(!(needCode||needSalN||needSalC||needWh||needShop)) continue;                // ครบทุกช่อง (รวมชื่อตรง Customer แล้ว) → ข้าม
+    if(!(needCode||needSalN||needSalC||needWh||needWhS||needShop||needRt||needSp)) continue;   // ครบทุกช่องแล้ว → ข้าม
     var id=null;
-    if(needSalN||needSalC||needWh){ id=memo[code]; if(id===undefined){ id=shopIdentityForBackfill_(code, official||gCur); memo[code]=id; } }
+    if(needSalN||needSalC||needWh||needWhS){ id=memo[code]; if(id===undefined){ id=shopIdentityForBackfill_(code, official||gCur); memo[code]=id; } }
+    // v1.30: ชื่อรูท/วันส่ง — จับด้วยรหัสร้านก่อน ไม่เจอใช้ชื่อร้าน (เหมือนตอนลงออเดอร์จริง)
+    var rs=null;
+    if(needRt||needSp){ rs = rsMap.byCode[code] || rsMap.byName[normNameKey_(official||gCur)] || null; }
     var rowCh=false;
     if(needCode){ colCode[i]=[code]; chCode=true; rowCh=true; }
     if(id && needSalN && id.salemanName){ colSalN[i]=[id.salemanName]; chSalN=true; rowCh=true; }
     if(id && needSalC && id.salemanCode){ colSalC[i]=[id.salemanCode]; chSalC=true; rowCh=true; }
     if(id && needWh   && id.warehouse ){ colWh[i]  =[id.warehouse];  chWh=true;  rowCh=true; }
+    if(id && needWhS  && id.warehouse ){ colWhS[i] =[id.warehouse];  chWhS=true; rowCh=true; }   // v1.30 คลังส่ง = คลังเดียวกับที่ลงออเดอร์
+    if(rs && needRt   && rs.route     ){ colRoute[i]=[rs.route];     chRoute=true; rowCh=true; }
+    if(rs && needSp   && rs.shipDay   ){ colShip[i] =[rs.shipDay];   chShip=true;  rowCh=true; }
     if(needShop){ colShop[i]=[newG]; chShop=true; rowCh=true; }
     if(rowCh){ var oid=String(V[i][cOid]||'').trim(); if(oid) affected[oid]=1; }
   }
-  if(!(chCode||chSalN||chSalC||chWh||chShop)) return 0;
+  if(!(chCode||chSalN||chSalC||chWh||chShop||chWhS||chRoute||chShip)) return 0;
   if(chCode) sh.getRange(2,cCode+1,V.length,1).setValues(colCode);                 // เขียนเฉพาะคอลัมน์ที่มีการแก้ (ทีละคอลัมน์)
   if(chSalN) sh.getRange(2,cSalN+1,V.length,1).setValues(colSalN);
   if(chSalC) sh.getRange(2,cSalC+1,V.length,1).setValues(colSalC);
   if(chWh)   sh.getRange(2,cWh+1,V.length,1).setValues(colWh);
   if(chShop) sh.getRange(2,cShop+1,V.length,1).setValues(colShop);
+  if(chWhS)   sh.getRange(2,cWhS+1,V.length,1).setValues(colWhS);       // v1.30
+  if(chRoute) sh.getRange(2,cRoute+1,V.length,1).setValues(colRoute);
+  if(chShip)  sh.getRange(2,cShip+1,V.length,1).setValues(colShip);
   SpreadsheetApp.flush();
   var n=0; Object.keys(affected).forEach(function(oid){ try{ syncOrderIdToSupabase(sh, H, oid, 'roo_sales'); n++; }catch(e){} });
-  Logger.log('back-fill: อัปเดต '+n+' ออเดอร์ (รหัสร้าน+เซลล์+คลัง+ชื่อร้าน)');
+  Logger.log('back-fill: อัปเดต '+n+' ออเดอร์ (รหัสร้าน+เซลล์+คลัง+คลังส่ง+ชื่อร้าน+ชื่อรูท+วันส่ง)');
   return n;
 }
 
@@ -1348,7 +1389,7 @@ function onRegCodeEdit(e){
 function onOpenMenu(){
   try{
     SpreadsheetApp.getUi().createMenu('🔄 Back-fill')
-      .addItem('เติมรหัส/เซลล์/คลัง/ชื่อ + sync ชื่อลงทะเบียน', 'menuRunBackfill')
+      .addItem('เติมรหัส/เซลล์/คลัง/คลังส่ง/ชื่อร้าน/ชื่อรูท/วันส่ง + sync ชื่อลงทะเบียน', 'menuRunBackfill')
       .addToUi();
   }catch(e){}
 }
