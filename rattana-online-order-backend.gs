@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.32
+ * Rattana Online Order — Apps Script Backend  v1.33
+ *   v1.33: 📢 แจ้งเตือน Discord แยกห้องตามคลัง (W1→#order-roo-w1 ... W4→#order-roo-w4)
+ *          คลังที่ยังไม่ตั้ง webhook → ตกห้องกลางเหมือนเดิม + ติดป้ายบอกคลัง (ไม่มีทางหาย) · testDiscordRooms() ไว้ทดสอบ
  *   v1.32: 🔐 แถวที่ "จัดแล้ว" = ล็อกถาวร — mirror ไม่ลบ ไม่เขียนทับอีกเลย (id คงที่ picker มาร์คติด)
  *          + คืนสถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด กลับไปเขียนลง Google Sheet ให้เห็นในชีทด้วย
  *          + purgeOrdersBeforeAug() ล้างออเดอร์เก่าออกจากชีท+Supabase (รีเซ็ตระบบ)
@@ -95,7 +97,16 @@ var LINE_TOKEN = 'PASTE_LINE_MESSAGING_API_CHANNEL_ACCESS_TOKEN';
 
 // ───── Discord (แจ้งเตือน "เปิดร้านค้าใหม่") ─────  ⚠️ ใส่ URL จริงกลับ
 var DISCORD_WEBHOOK = 'PASTE_DISCORD_WEBHOOK_URL';
-var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้อง order-roo-w1
+var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้องกลาง (order-roo-w1) = ที่ตกของคลังที่ยังไม่ตั้งห้อง + แจ้งเตือนระบบ
+
+/* ⭐ v1.33 — แยกห้องแจ้งเตือนออเดอร์ "ตามคลัง"
+   วิธีเอา URL: Discord → คลิกขวาที่ห้อง → แก้ไขช่อง → การผสานรวม (Integrations) → เว็บฮุค → เว็บฮุคใหม่ → คัดลอก URL เว็บฮุค
+   ช่องไหนยังเป็น PASTE_... = ยังไม่ตั้ง → ออเดอร์คลังนั้นตกไป "ห้องกลาง" ข้างบน (ไม่หาย) พร้อมป้ายบอกคลัง
+   ตั้งทีละห้องได้เลย ไม่ต้องรอครบทั้ง 4 */
+var DISCORD_WEBHOOK_ORDER_W1 = 'PASTE_DISCORD_WEBHOOK_ORDER_W1';   // #order-roo-w1
+var DISCORD_WEBHOOK_ORDER_W2 = 'PASTE_DISCORD_WEBHOOK_ORDER_W2';   // #order-roo-w2  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
+var DISCORD_WEBHOOK_ORDER_W3 = 'PASTE_DISCORD_WEBHOOK_ORDER_W3';   // #order-roo-w3  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
+var DISCORD_WEBHOOK_ORDER_W4 = 'PASTE_DISCORD_WEBHOOK_ORDER_W4';   // #order-roo-w4  (มีห้องแล้ว เหลือสร้าง webhook)
 
 // ───── Supabase (เก็บออเดอร์ลงฐานข้อมูลด้วย — dual-write) ─────
 // SUPABASE_URL = Project URL (เช่น https://abcd.supabase.co)
@@ -214,7 +225,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.32-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.33-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -510,9 +521,21 @@ function pushDiscordNewShop(d){
   });
 }
 
+/* ⭐ v1.33 — เลือกห้อง Discord ตามคลังของออเดอร์
+   คืน {url, wh, fallback} · fallback=true แปลว่าคลังนี้ยังไม่มีห้องของตัวเอง → ใช้ห้องกลาง (ต้องติดป้ายบอกคลัง) */
+function discordOrderHook_(wh){
+  wh = String(wh||'').trim().toUpperCase().replace(/\s+/g,'');
+  var byWh = { 'W1':DISCORD_WEBHOOK_ORDER_W1, 'W2':DISCORD_WEBHOOK_ORDER_W2,
+               'W3':DISCORD_WEBHOOK_ORDER_W3, 'W4':DISCORD_WEBHOOK_ORDER_W4 };
+  var u = byWh[wh] || '';
+  if (u && u.indexOf('PASTE') < 0) return { url:u, wh:wh, fallback:false };   // มีห้องของคลังนี้แล้ว
+  return { url:DISCORD_WEBHOOK_ORDER, wh:wh, fallback:true };                 // ยังไม่ตั้ง/ไม่มีคลัง → ห้องกลาง
+}
+
 /* ───────── แจ้งเตือน "ออเดอร์เข้า" (ORDER ROO) เข้า Discord (ตอนลูกค้ายืนยันสั่งซื้อ) ───────── */
 function pushDiscordOrder(d){
-  if(!DISCORD_WEBHOOK_ORDER || DISCORD_WEBHOOK_ORDER.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
+  var hook = discordOrderHook_(d.warehouse);                                   // v1.33: แยกห้องตามคลัง
+  if(!hook.url || hook.url.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
   var cnt = 0;
   if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')==='อนุมัติ') cnt++; });   // นับเฉพาะรายการขายที่ "สั่งรอบนี้จริง" (อนุมัติ) — ไม่รวมของแถม/รออนุมัติ(ไม่ติ๊ก)/ยกเลิก
   var deliver = String(d.deliver||'').trim();
@@ -527,14 +550,30 @@ function pushDiscordOrder(d){
   if (shipDay) lines.push('**วันส่ง :** ' + shipDay);
   if (d.note)  lines.push('**หมายเหตุ :** ' + d.note);
   lines.push('**การรับสินค้า :** ' + deliverTxt);
-  var payload = { embeds:[ {
-    title: '🛒 ORDER ROO🛒',
+  var embed = {
+    title: '🛒 ORDER ROO' + (hook.wh ? (' · ' + hook.wh) : '') + '🛒',   // v1.33: เห็นคลังตั้งแต่หัวข้อ
     description: lines.join('\n'),
     color: 0x0d1b3e
-  } ] };
-  UrlFetchApp.fetch(DISCORD_WEBHOOK_ORDER, {
+  };
+  /* ตกห้องกลางเพราะคลังนี้ยังไม่มีห้อง (หรือออเดอร์ไม่มีคลัง) → บอกให้เห็นชัด จะได้รู้ว่าต้องไปตั้งห้องเพิ่ม */
+  if (hook.fallback) embed.footer = { text: hook.wh ? ('คลัง ' + hook.wh + ' · ยังไม่ได้ตั้งห้องแยก') : 'ออเดอร์นี้ไม่มีคลัง (ร้านยังไม่ถูกผูกกับคลัง)' };
+  UrlFetchApp.fetch(hook.url, {
     method:'post', contentType:'application/json',
-    payload: JSON.stringify(payload), muteHttpExceptions:true
+    payload: JSON.stringify({ embeds:[ embed ] }), muteHttpExceptions:true
+  });
+}
+
+/* ▶ ทดสอบห้อง Discord — เลือกฟังก์ชันนี้แล้วกด Run
+   จะยิงข้อความทดสอบเข้าห้องของแต่ละคลังที่ตั้งไว้ (คลังที่ยังไม่ตั้ง = บอกใน log เฉย ๆ ไม่ยิงซ้ำห้องกลาง) */
+function testDiscordRooms(){
+  ['W1','W2','W3','W4'].forEach(function(wh){
+    var h = discordOrderHook_(wh);
+    if (h.fallback) { Logger.log(wh + ' : ยังไม่ตั้ง webhook → ตกห้องกลาง'); return; }
+    var res = UrlFetchApp.fetch(h.url, { method:'post', contentType:'application/json',
+      payload: JSON.stringify({ embeds:[{ title:'🧪 ทดสอบห้อง ' + wh,
+        description:'ถ้าเห็นข้อความนี้ในห้อง **#order-roo-' + wh.toLowerCase() + '** แปลว่าต่อถูกแล้ว ✅',
+        color:0x2b6fd0 }] }), muteHttpExceptions:true });
+    Logger.log(wh + ' : HTTP ' + res.getResponseCode() + ' (204 = สำเร็จ)');
   });
 }
 
