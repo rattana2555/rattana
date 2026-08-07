@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.31
+ * Rattana Online Order — Apps Script Backend  v1.32
+ *   v1.32: 🔐 แถวที่ "จัดแล้ว" = ล็อกถาวร — mirror ไม่ลบ ไม่เขียนทับอีกเลย (id คงที่ picker มาร์คติด)
+ *          + คืนสถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด กลับไปเขียนลง Google Sheet ให้เห็นในชีทด้วย
+ *          + purgeOrdersBeforeAug() ล้างออเดอร์เก่าออกจากชีท+Supabase (รีเซ็ตระบบ)
  *   v1.31: 🛡️ ปิด 2 ช่องโหว่จากการตรวจรอบ 2
  *          ① DELETE/INSERT ของ Supabase mirror ไม่มี try ครอบ — network throw หลัง DELETE ผ่าน = ทั้งบิลหายเงียบ
  *          ② สแตมป์ "จัดแล้ว" คืนทั้งบิล → บรรทัดที่แอดมินตัดออกถูกมาร์คว่าจัดแล้วด้วย · เปลี่ยนเป็นจับคู่รายบรรทัด
@@ -211,7 +214,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.31-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.32-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1064,19 +1067,19 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   }
   /* ⚡ v1.25 #21: อ่านเฉพาะแถวของ orderId นี้ด้วย TextFinder (เดิม getValues ทั้งชีททุกครั้งที่ตะกร้าขยับ
      = หมื่นแถว × 36 คอลัมน์ ต่อ 1 การกด → execution ยืด ชนลิมิต 30 ตัวพร้อมกันช่วงเช้า) */
-  var rows = [], rws = [];
+  var rows = [], rowNo = [], rws = [];   // v1.32: rowNo[i] = เลขแถวในชีทของ rows[i] (ไว้เขียนสถานะจัดกลับลงชีท)
   var finds = sh.createTextFinder(_oid).matchEntireCell(true).findAll();
   for (var fi=0; fi<finds.length; fi++){ var fc=finds[fi]; if (fc.getColumn()-1===oidC && fc.getRow()>=2) rws.push(fc.getRow()); }
   if (rws.length){
     var minR=rws[0], maxR=rws[0];
     for (var q=1;q<rws.length;q++){ if(rws[q]<minR)minR=rws[q]; if(rws[q]>maxR)maxR=rws[q]; }
     var block = sh.getRange(minR, 1, maxR-minR+1, headers.length).getValues();
-    for (var bi=0; bi<block.length; bi++){ if (String(block[bi][oidC]||'').trim()===_oid) rows.push(rowObj(block[bi])); }
+    for (var bi=0; bi<block.length; bi++){ if (String(block[bi][oidC]||'').trim()===_oid){ rows.push(rowObj(block[bi])); rowNo.push(minR+bi); } }
   } else {
     // TextFinder ไม่เจอสักแถว (เช่นเซลล์มีช่องว่างปน) → สแกนทั้งชีทยืนยันก่อน
     // ⚠️ สำคัญ: ถ้าไม่ยืนยันแล้วเดินหน้า DELETE เลย = ลบออเดอร์ทิ้งจาก Supabase ทั้งที่ชีทยังมี
     var all = sh.getRange(2, 1, last-1, headers.length).getValues();
-    for (var ai=0; ai<all.length; ai++){ if (String(all[ai][oidC]||'').trim()===_oid) rows.push(rowObj(all[ai])); }
+    for (var ai=0; ai<all.length; ai++){ if (String(all[ai][oidC]||'').trim()===_oid){ rows.push(rowObj(all[ai])); rowNo.push(2+ai); } }
   }
 
   var base = SUPABASE_URL + '/rest/v1/' + table;
@@ -1104,18 +1107,41 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
            (String(o['รูปแบบ']||'').trim()==='แถม' ? 'แถม' : 'ขาย') + '|' +
            String(o['หน่วย']||'').trim();
   }
-  var _pickByLine = {};
+  /* 🔐 v1.32: แถวที่ "จัดแล้ว" = ล็อกถาวร
+     - ไม่ลบออกจาก Supabase และไม่ insert ทับ (ปล่อยแถวเดิมไว้เฉย ๆ id ไม่เปลี่ยน → picker มาร์คทับได้ติด)
+     - คืนค่า "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" กลับไป **เขียนลงชีท** ให้แถวที่ตรงกัน
+       (เดิมค่าพวกนี้อยู่แต่ใน Supabase คนเปิดชีทไม่เห็นว่าจัดไปแล้ว)
+     ผู้ใช้สั่ง: "ถ้าเคยลงไปแล้วว่าจัดแล้ว แล้วไม่มีการคืนค่า ก็ไม่ต้องไปยุ่งกับออเดอร์" */
+  var _lockedLine = {}, _lockedIds = {};
   for (var _pi=0; _pi<prev.length; _pi++){
     var _pv = prev[_pi];
     if (String(_pv['สถานะจัด']||'').indexOf('จัดแล้ว') < 0) continue;
     var _pk2 = _pkLine(_pv);
-    if (!_pickByLine[_pk2]) _pickByLine[_pk2] = _pv;
+    if (!_lockedLine[_pk2]) _lockedLine[_pk2] = _pv;
+    if (_pv['id'] != null) _lockedIds[String(_pv['id'])] = 1;
   }
-  rows.forEach(function(o){
-    var _s = _pickByLine[_pkLine(o)];
-    if (!_s) return;                                   // ไม่มีคู่ตรงเป๊ะ = ปล่อยว่าง ห้ามเดาเติม
-    _PICK.forEach(function(pk){ if (o[pk]==null || o[pk]==='') o[pk]=_s[pk]; });
+  // เขียนสถานะจัดกลับลงชีท (เฉพาะช่องที่ยังว่าง — ไม่ทับของที่แอดมินพิมพ์เอง)
+  var _wb = {};   // _wb[คอลัมน์] = { เลขแถว : ค่า }
+  rows.forEach(function(o, i){
+    var _s = _lockedLine[_pkLine(o)];
+    if (!_s) return;
+    _PICK.forEach(function(pk){
+      if (o[pk] != null && o[pk] !== '') return;      // ชีทมีค่าอยู่แล้ว → ไม่แตะ
+      var v = _s[pk]; if (v == null || v === '') return;
+      o[pk] = v;
+      var ci2 = idx[pk]; if (ci2 == null || ci2 < 0) return;
+      (_wb[ci2] || (_wb[ci2] = {}))[rowNo[i]] = v;
+    });
   });
+  for (var _wc in _wb) {
+    try {
+      var _m = _wb[_wc], _lo=null, _hi=null;
+      for (var _r in _m){ var _ri=Number(_r); if(_lo===null||_ri<_lo)_lo=_ri; if(_hi===null||_ri>_hi)_hi=_ri; }
+      var _cur = sh.getRange(_lo, Number(_wc)+1, _hi-_lo+1, 1).getValues();
+      for (var _x=_lo; _x<=_hi; _x++) if (_m.hasOwnProperty(_x)) _cur[_x-_lo][0] = _m[_x];
+      sh.getRange(_lo, Number(_wc)+1, _cur.length, 1).setValues(_cur);
+    } catch(_eW){ try{ Logger.log('[supaSync] เขียนสถานะจัดลงชีทไม่สำเร็จ: '+_eW); }catch(_){} }
+  }
 
   /* 🪞 มิเรอร์ชีท 1:1 — ลบทุกแถวของ orderId นี้ แล้ว insert ชุดล่าสุดจากชีท (ชีท = แหล่งจริง)
      ⭐ v1.25 #17: เช็ค HTTP ทุกครั้ง — เดิม muteHttpExceptions แล้วไม่ดูผลเลย
@@ -1123,19 +1149,32 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   /* ⭐ v1.31: ต้องครอบ try — muteHttpExceptions กันได้แค่ "ตอบกลับมาเป็น error code"
      แต่ระดับ network (DNS/timeout/SSL) UrlFetchApp จะ "โยน exception" ออกมาเลย
      ถ้าโยนตอน INSERT หลัง DELETE ผ่านไปแล้ว = ทั้งบิลหายจาก Supabase เงียบ ๆ (ข้าม retry/กู้คืน/แจ้งเตือน) */
-  var dc = 0, delBody = '';
-  try {
-    var del = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'delete', headers:HW, muteHttpExceptions:true });
-    dc = del.getResponseCode(); delBody = del.getContentText();
-  } catch (eDel) {
-    _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid, String(eDel));
-    return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · sync รอบหน้าจะซ่อมให้เอง
+  /* 🔐 v1.32: ลบเฉพาะแถวที่ "ยังไม่จัด" — แถวที่จัดแล้วปล่อยไว้ ไม่แตะเลย
+     ลบด้วย id ตรง ๆ (แม่นกว่าใส่ filter สถานะจัดใน URL และไม่ต้องกังวลเรื่อง encode ภาษาไทย) */
+  var _delIds = [];
+  for (var _di=0; _di<prev.length; _di++){
+    var _pid = prev[_di]['id'];
+    if (_pid == null) continue;
+    if (_lockedIds[String(_pid)]) continue;            // จัดแล้ว = ข้าม ไม่ลบ
+    _delIds.push(String(_pid));
   }
-  if (dc < 200 || dc >= 300) {   // ลบไม่สำเร็จ → ห้าม insert ต่อ ไม่งั้นกลายเป็นแถวเบิ้ล
-    _supaAlert_('DELETE ล้ม HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid, delBody);
-    return;
+  if (_delIds.length) {
+    var dc = 0, delBody = '';
+    try {
+      var del = UrlFetchApp.fetch(base + '?id=in.(' + _delIds.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+      dc = del.getResponseCode(); delBody = del.getContentText();
+    } catch (eDel) {
+      _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid, String(eDel));
+      return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · sync รอบหน้าจะซ่อมให้เอง
+    }
+    if (dc < 200 || dc >= 300) {
+      _supaAlert_('DELETE ล้ม HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid, delBody);
+      return;
+    }
   }
-  if (!rows.length) return;   // ชีทไม่มีแถวของบิลนี้แล้ว = ตั้งใจลบ → Supabase ว่างตามถูกแล้ว
+  // insert เฉพาะแถวที่ยังไม่ถูกล็อก (แถวที่จัดแล้วยังอยู่ใน Supabase ครบ ไม่ต้องใส่ซ้ำ)
+  rows = rows.filter(function(o){ return !_lockedLine[_pkLine(o)]; });
+  if (!rows.length) return;   // ไม่มีอะไรต้องเขียนเพิ่ม (ทั้งบิลจัดแล้ว หรือชีทไม่มีแถวของบิลนี้)
 
   var okIns = false, code = 0, body = '';
   for (var a=0; a<3 && !okIns; a++) {
@@ -2467,4 +2506,78 @@ function fixRouteShipColumn(){
   });
   SpreadsheetApp.flush();
   return 'เสร็จ — ดู Logger';
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   🧹 v1.32 — ล้างออเดอร์เก่าออกจาก "ชีท + Supabase" (รันมือ)
+   ใช้รีเซ็ตระบบ: เก็บเฉพาะตั้งแต่วันที่กำหนดเป็นต้นไป
+   วิธีใช้:
+     1) เลือกฟังก์ชัน  previewPurgeBeforeAug   → Run → ดู Logger ว่าจะลบกี่แถว (ยังไม่ลบจริง)
+     2) เลือกฟังก์ชัน  purgeOrdersBeforeAug    → Run → ลบจริง (ชีท order + Order ร้านส่ง + Supabase ทั้ง 2 ตาราง)
+   ⚠️ ลบแล้วย้อนไม่ได้ — สำรองไว้ก่อนเสมอ
+   ═══════════════════════════════════════════════════════════════════ */
+var PURGE_CUTOFF = '2026-08-01';   // เก็บตั้งแต่วันนี้เป็นต้นไป · ก่อนหน้านี้ลบทิ้ง
+
+function previewPurgeBeforeAug(){ return purgeOrdersBefore_(PURGE_CUTOFF, true); }
+function purgeOrdersBeforeAug(){ return purgeOrdersBefore_(PURGE_CUTOFF, false); }
+
+function purgeOrdersBefore_(cutISO, dryRun){
+  var cut = String(cutISO||'').split('-');
+  if (cut.length !== 3) { Logger.log('❌ รูปแบบวันต้องเป็น yyyy-MM-dd'); return; }
+  var cutKey = Number(cut[0])*10000 + Number(cut[1])*100 + Number(cut[2]);
+  function keyOf(v){
+    if (v instanceof Date) return v.getFullYear()*10000 + (v.getMonth()+1)*100 + v.getDate();
+    var m = String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return Number(m[3])*10000 + Number(m[2])*100 + Number(m[1]);
+    var m2 = String(v||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m2) return Number(m2[1])*10000 + Number(m2[2])*100 + Number(m2[3]);
+    return null;   // อ่านวันไม่ออก → ไม่ลบ (ปลอดภัยไว้ก่อน)
+  }
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), report = [];
+  // ── ชีท ──
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(nm){
+    var sh = ss.getSheetByName(nm); if (!sh) { report.push(nm + ': ไม่เจอแท็บ'); return; }
+    var last = sh.getLastRow(); if (last < 2) { report.push(nm + ': ว่าง'); return; }
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var dC = -1; for (var i=0;i<H.length;i++){ if (normHead(H[i])===normHead('วัน')) { dC=i; break; } }
+    if (dC < 0) { report.push(nm + ': ไม่เจอคอลัมน์ "วัน"'); return; }
+    var col = sh.getRange(2, dC+1, last-1, 1).getValues();
+    var del = [];
+    for (var r=0;r<col.length;r++){ var k = keyOf(col[r][0]); if (k !== null && k < cutKey) del.push(r+2); }
+    if (!dryRun && del.length){
+      // ลบจากล่างขึ้นบน + รวมแถวที่ติดกันเป็นบล็อกเดียว (เร็วกว่าลบทีละแถวมาก)
+      del.sort(function(a,b){ return b-a; });
+      var i2 = 0;
+      while (i2 < del.length){
+        var end = del[i2], start = end;
+        while (i2+1 < del.length && del[i2+1] === start-1){ i2++; start = del[i2]; }
+        sh.deleteRows(start, end-start+1);
+        i2++;
+      }
+      SpreadsheetApp.flush();
+    }
+    report.push(nm + ': ' + (dryRun ? 'จะลบ ' : 'ลบแล้ว ') + del.length + ' แถว (เหลือ ' + (last-1-del.length) + ')');
+  });
+  // ── Supabase ──
+  if (SUPABASE_URL && SUPABASE_URL.indexOf('PASTE')<0 && SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE')<0){
+    ['roo_sales','roo_special_sales'].forEach(function(tb){
+      var base = SUPABASE_URL + '/rest/v1/' + tb;
+      // ⚠️ ชื่อคอลัมน์ภาษาไทยใน PostgREST ต้องครอบด้วย " แล้วค่อย encode ไม่งั้นได้ HTTP 400
+      var q = '?%22' + encodeURIComponent('วัน') + '%22=lt.' + cutISO;
+      try{
+        if (dryRun){
+          var g = UrlFetchApp.fetch(base + q + '&select=id', { method:'get',
+            headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Range:'0-0', Prefer:'count=exact' }, muteHttpExceptions:true });
+          report.push(tb + ': จะลบ ' + String(g.getHeaders()['content-range'] || g.getHeaders()['Content-Range'] || '?'));
+        } else {
+          var d = UrlFetchApp.fetch(base + q, { method:'delete',
+            headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' }, muteHttpExceptions:true });
+          report.push(tb + ': ลบแล้ว HTTP ' + d.getResponseCode());
+        }
+      }catch(e){ report.push(tb + ': ❌ ' + e); }
+    });
+  } else report.push('Supabase: ยังไม่ตั้งค่า key');
+  var txt = (dryRun ? '🔎 ลองดูก่อน (ยังไม่ลบ)' : '🧹 ลบจริงแล้ว') + ' · เก็บตั้งแต่ ' + cutISO + '\n  ' + report.join('\n  ');
+  Logger.log(txt);
+  return txt;
 }
