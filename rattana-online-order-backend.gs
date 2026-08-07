@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.33
+ * Rattana Online Order — Apps Script Backend  v1.34
+ *   v1.34: ✅ เปิดใช้ห้อง #order-roo-w4 จริง · ที่ตก (คลังยังไม่มีห้อง / ร้านไม่มีคลัง) = ห้อง W1 ทั้งหมด
  *   v1.33: 📢 แจ้งเตือน Discord แยกห้องตามคลัง (W1→#order-roo-w1 ... W4→#order-roo-w4)
  *          คลังที่ยังไม่ตั้ง webhook → ตกห้องกลางเหมือนเดิม + ติดป้ายบอกคลัง (ไม่มีทางหาย) · testDiscordRooms() ไว้ทดสอบ
  *   v1.32: 🔐 แถวที่ "จัดแล้ว" = ล็อกถาวร — mirror ไม่ลบ ไม่เขียนทับอีกเลย (id คงที่ picker มาร์คติด)
@@ -97,16 +98,16 @@ var LINE_TOKEN = 'PASTE_LINE_MESSAGING_API_CHANNEL_ACCESS_TOKEN';
 
 // ───── Discord (แจ้งเตือน "เปิดร้านค้าใหม่") ─────  ⚠️ ใส่ URL จริงกลับ
 var DISCORD_WEBHOOK = 'PASTE_DISCORD_WEBHOOK_URL';
-var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้องกลาง (order-roo-w1) = ที่ตกของคลังที่ยังไม่ตั้งห้อง + แจ้งเตือนระบบ
+var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้องกลาง (order-roo-w1) — ใช้แจ้งเตือนระบบ (Supabase ล้ม ฯลฯ) + ด่านสุดท้ายถ้า W1 ไม่ได้ตั้ง
 
 /* ⭐ v1.33 — แยกห้องแจ้งเตือนออเดอร์ "ตามคลัง"
    วิธีเอา URL: Discord → คลิกขวาที่ห้อง → แก้ไขช่อง → การผสานรวม (Integrations) → เว็บฮุค → เว็บฮุคใหม่ → คัดลอก URL เว็บฮุค
-   ช่องไหนยังเป็น PASTE_... = ยังไม่ตั้ง → ออเดอร์คลังนั้นตกไป "ห้องกลาง" ข้างบน (ไม่หาย) พร้อมป้ายบอกคลัง
-   ตั้งทีละห้องได้เลย ไม่ต้องรอครบทั้ง 4 */
+   ช่องไหนยังเป็น PASTE_... = ยังไม่ตั้ง → ออเดอร์คลังนั้น "ลงห้อง W1" (ไม่หาย) พร้อมป้ายบอกคลัง
+   ออเดอร์ที่ร้านยังไม่มีคลัง ก็ลงห้อง W1 เหมือนกัน · ตั้งทีละห้องได้เลย ไม่ต้องรอครบทั้ง 4 */
 var DISCORD_WEBHOOK_ORDER_W1 = 'PASTE_DISCORD_WEBHOOK_ORDER_W1';   // #order-roo-w1
 var DISCORD_WEBHOOK_ORDER_W2 = 'PASTE_DISCORD_WEBHOOK_ORDER_W2';   // #order-roo-w2  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
 var DISCORD_WEBHOOK_ORDER_W3 = 'PASTE_DISCORD_WEBHOOK_ORDER_W3';   // #order-roo-w3  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
-var DISCORD_WEBHOOK_ORDER_W4 = 'PASTE_DISCORD_WEBHOOK_ORDER_W4';   // #order-roo-w4  (มีห้องแล้ว เหลือสร้าง webhook)
+var DISCORD_WEBHOOK_ORDER_W4 = 'PASTE_DISCORD_WEBHOOK_ORDER_W4';   // #order-roo-w4 ✅ ใช้งานแล้ว
 
 // ───── Supabase (เก็บออเดอร์ลงฐานข้อมูลด้วย — dual-write) ─────
 // SUPABASE_URL = Project URL (เช่น https://abcd.supabase.co)
@@ -225,7 +226,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.33-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.34-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -529,7 +530,11 @@ function discordOrderHook_(wh){
                'W3':DISCORD_WEBHOOK_ORDER_W3, 'W4':DISCORD_WEBHOOK_ORDER_W4 };
   var u = byWh[wh] || '';
   if (u && u.indexOf('PASTE') < 0) return { url:u, wh:wh, fallback:false };   // มีห้องของคลังนี้แล้ว
-  return { url:DISCORD_WEBHOOK_ORDER, wh:wh, fallback:true };                 // ยังไม่ตั้ง/ไม่มีคลัง → ห้องกลาง
+  /* ⭐ v1.34: คลังที่ยังไม่ตั้งห้อง + ออเดอร์ที่ "ไม่มีคลัง" → เข้าห้อง W1 ทั้งหมด (ผู้ใช้สั่ง 07/08)
+     เผื่อ W1 ไม่ได้ตั้งไว้ ค่อยตกไปห้องกลางเป็นด่านสุดท้าย — ยังไงก็ต้องมีที่ลง ห้ามหาย */
+  var w1 = DISCORD_WEBHOOK_ORDER_W1;
+  if (w1 && w1.indexOf('PASTE') < 0) return { url:w1, wh:wh, fallback:true };
+  return { url:DISCORD_WEBHOOK_ORDER, wh:wh, fallback:true };
 }
 
 /* ───────── แจ้งเตือน "ออเดอร์เข้า" (ORDER ROO) เข้า Discord (ตอนลูกค้ายืนยันสั่งซื้อ) ───────── */
@@ -556,7 +561,8 @@ function pushDiscordOrder(d){
     color: 0x0d1b3e
   };
   /* ตกห้องกลางเพราะคลังนี้ยังไม่มีห้อง (หรือออเดอร์ไม่มีคลัง) → บอกให้เห็นชัด จะได้รู้ว่าต้องไปตั้งห้องเพิ่ม */
-  if (hook.fallback) embed.footer = { text: hook.wh ? ('คลัง ' + hook.wh + ' · ยังไม่ได้ตั้งห้องแยก') : 'ออเดอร์นี้ไม่มีคลัง (ร้านยังไม่ถูกผูกกับคลัง)' };
+  if (hook.fallback) embed.footer = { text: hook.wh ? ('คลัง ' + hook.wh + ' · ยังไม่ได้ตั้งห้องแยก → ลงห้อง W1 ไว้ก่อน')
+                                                     : '⚠️ ร้านนี้ยังไม่ถูกผูกกับคลัง → ลงห้อง W1 ไว้ก่อน' };
   UrlFetchApp.fetch(hook.url, {
     method:'post', contentType:'application/json',
     payload: JSON.stringify({ embeds:[ embed ] }), muteHttpExceptions:true
