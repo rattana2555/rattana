@@ -1,0 +1,41 @@
+﻿รายงานบั๊กที่ยังเหลือ — ตรวจ 2026-08-05 (หลังแก้ v3.79 + v1.31)
+
+[CRITICAL] หลังยืนยันบางส่วน สั่งสินค้าตัวเดิมซ้ำในบิลเดิม = หายเงียบ + แอปขึ้น "ส่งสำเร็จ" (frozen ทับ + pre-check ผ่านด้วยแถวเก่า)
+   ไฟล์ rattana-online-order-backend.gs:846
+   อาการ: 1) ตะกร้ามี คาราบาวแดง 2 ลัง (ติ๊ก) + โค้ก 1 ลัง (ไม่ติ๊ก) → กดยืนยัน · ชีท: คาราบาว=อนุมัติ, โค้ก=รออนุมัติ 2) submitOrder: remain=1 → `if(!remain) resetDraft()` ไม่ทำงาน (html:2802) → orderId เดิม ORD1 ยังอยู่ 3) ลูกค้ากด ➕ คาราบาวแดงเพิ่มอีก 3 ลัง (quickAdd html:2009 / confirmAddToCart html:1993) 4) draft sync ยิง syncOrder → writeOrderToSheet: แถวคาราบาวเป็น "อนุมัติ" → เข้า frozen (gs:789) → `else if (frozen[key
+   แก้: ① gs `writeOrderToSheet`: แทนที่จะ `return` เมื่อ `frozen[key]` ให้ append แถวใหม่ (เป็นคำขอรอบใหม่ของสินค้าตัวเดิม) แล้วให้ billId ของรอบนั้น — คงเจตนาเดิม (กัน draft ค้าง resurrect) ได้ด้วยการ freeze เฉพาะเมื่อ payload ส่งจำนวน "เท่าเดิม" มา ② gs `getOrderStatus` เพิ่ม `q:Number(rv[qtyC])` ลงใน li
+
+[HIGH] ลูป re-mirror ของ back-fill v1.30 ไม่มี time budget/resume marker — ชน 6 นาที ตายกลางลูป และรันซ้ำไม่แก้ให้ เพราะรอบสอง return 0 ก่อนถึงลูป
+   ไฟล์ rattana-online-order-backend.gs:1332
+   อาการ: สภาพเริ่มต้น: เพิ่ง deploy v1.30 · ชีท order มีออเดอร์เก่าหลายร้อย-หลักพันใบที่คอลัมน์ ชื่อรูท/วันส่ง/คลังส่ง ยังว่าง (v1.29 เพิ่งเริ่มเขียน 3 คอลัมน์นี้) · ผู้ใช้ทำ: trigger nightly 02:00 ยิง backfillShopCodesAll หรือแอดมินพิมพ์ "รหัสร้าน" 1 ช่องในชีทลงทะเบียน (onRegCodeEdit line 1383) หรือกดเมนู 🔄 Back-fill · ผลผิด: v1.30 ทำให้แทบทุกแถวเก่าเข้าเงื่อนไข needRt/needSp/needWhS → `affected` โตเป็นหลายร้อย-พัน orderId →
+   แก้: (1) แยกธงว่าแถวนั้นเปลี่ยน "คอลัมน์ที่ขึ้น Supabase จริง" หรือไม่ — เติม affected เฉพาะเมื่อ needCode/needSalN/needSalC/needWh/needWhS/needShop เปลี่ยน ไม่ใช่ตอนเปลี่ยนแค่ ชื่อรูท/วันส่ง (แก้ line 1320 ให้ใช้ตัวแปรแยก เช่น `supaCh` แทน `rowCh`) (2) ใส่ time budget + resume marker ในลูป line 1332 แบบ
+
+[HIGH] RANK A: ขั้น S01 หายทั้งขั้น (CS PALLET ว่าง/=10) และราคากลับด้าน (CS PALLET < 10) → เก็บเงินลูกค้าเกิน
+   ไฟล์ rattana-online-order.html:2111
+   อาการ: เคส A (พบบ่อยสุด — CS PALLET ว่าง): สินค้า RANK A ที่คอลัมน์ CS PALLET ไม่มีค่า → raw = [[1,s03],[10,s02],[10,s01]] เพราะ fallback `pallet>0?pallet:10` ให้เลข 10 ซ้ำกับขั้น s02 → บรรทัด 2114 dedup ด้วย `!tiers.some(t=>t.min===min)` ทิ้งขั้น [10,s01] ทิ้ง (เพราะ s02 ถูกใส่ก่อน) → tiers เหลือ [{1,s03},{10,s02}] · ลูกค้าคลังที่สินค้าเป็น RANK A สั่ง 10 ลัง / 50 ลัง / เท่าไหร่ก็ตาม จะโดนคิด PRICE S02 CS ตลอดไป ไม่มีทางได
+   แก้: สร้าง tiers ให้ 'ถูกกว่าชนะ' และบังคับราคาลดหลั่นตาม min: (1) เวลาเจอ min ซ้ำ ให้เก็บราคาที่ต่ำกว่า แทนการ skip ตัวหลัง — `const i=tiers.findIndex(t=>t.min===min); if(i>=0){ if(price<tiers[i].price) tiers[i].price=price; } else tiers.push({min,price});` (2) หลัง sort ตาม min แล้ว กรองขั้นที่ราคาไม่ถ
+
+[HIGH] ยืนยันบางส่วน (ติ๊กบางชิ้น) → ของแถมที่ส่งเข้าชีทเป็นจำนวนของ 'ทั้งตะกร้า' ไม่ใช่ของที่ติ๊ก → แถมเกิน (บางเคสแถมหาย)
+   ไฟล์ rattana-online-order.html:963
+   อาการ: แถมเกิน: โปรกลุ่มเดียวกัน (เช่น 'หนองโพ 225' ทุกรส วิธีวัด=CAT GROUP) ขั้น 5 ลัง แถม 1 · ลูกค้าใส่ตะกร้า รสจืด 5 ลัง (ติ๊ก) + รสหวาน 5 ลัง (ไม่ติ๊ก ค้างไว้รอบหน้า) → กดยืนยัน - หน้าตะกร้า (บรรทัด 2438) โชว์ของแถมสีเขียว **1 ชิ้น** ถูกต้อง (computeGifts(selectedItems()) → g.qty รวม 5 ลัง → mult=1) - แต่ buildOrderItems บรรทัด 963 push แถวของแถมจาก `computeGifts()` = ทั้งตะกร้า (5+5=10 ลัง → mult=floor(10/5)=2 → **g.qt
+   แก้: แยกสองชุดให้ชัด แล้ว push จากชุดที่ติ๊กเป็นหลัก: `const actG = useSelection ? computeGifts(selectedItems()) : computeGifts(); const allG = computeGifts(); const actKey = new Set(actG.map(g=>g.barcode));` → push `actG` ทุกตัวด้วย status=activeStatus (qty ของที่ติ๊ก) แล้วค่อย push เฉพาะตัวใน `allG` ที
+
+[HIGH] ยืนยันบางส่วน → ของแถมถูกแจกเกินในบิลแรก (ใช้จำนวนจากทั้งตะกร้า) และบิลถัดไปไม่ได้ของแถมเลย
+   ไฟล์ rattana-online-order.html:963
+   อาการ: โปร "นมหนองโพ 225" = ซื้อครบ 5 ลัง แถม 1 ชิ้น (คละรสรวมกลุ่มเดียวกัน) 1) ตะกร้า: หนองโพรสจืด 5 ลัง (ติ๊ก) + หนองโพรสหวาน 5 ลัง (ไม่ติ๊ก) 2) กดยืนยัน → `_actBC` = computeGifts(selectedItems()) = {บาร์โค้ดของแถม G} (qty ที่คำนวณได้ = 1) 3) แต่บรรทัดถัดมาวนจาก `computeGifts()` **ทั้งตะกร้า** → qty รวม 10 → mult=2 → ของแถม G qty=**2** และเพราะ `_actBC.has(G)` เป็นจริง จึงถูกสแตมป์ "อนุมัติ" → บิลนี้ซื้อจริง 5 ลัง แต่ชีท/
+   แก้: คำนวณของแถม 2 ชุดจากแหล่งเดียวกัน: `const gSel=computeGifts(selectedItems())` ใช้สถานะ activeStatus พร้อม **qty ของ gSel** และ `const gAll=computeGifts()` เอาไว้ทำส่วนที่เหลือ = `qtyAll - qtySel` (ต่อบาร์โค้ด) ใส่สถานะ 'รออนุมัติ' และตัดทิ้งถ้า ≤0 — แทนการ push จาก gAll ตรงๆ
+
+[HIGH] เครื่องที่ตะกร้าเก่ากว่า sync ทับ → สินค้าที่เครื่องอื่นเพิ่งใส่ถูกมาร์ค "ไม่อนุมัติ" หายจากตะกร้าทุกเครื่อง
+   ไฟล์ rattana-online-order-backend.gs:859
+   อาการ: ร้านเดียวกันเปิดแอป 2 เครื่อง (ฟีเจอร์ตะกร้าร่วมตามดีไซน์) 1) เครื่อง A ใส่ "โค้ก 1 ลัง" → ชีทมี X(ของเดิม) + โค้ก สถานะรออนุมัติ orderId เดียวกัน 2) เครื่อง B ยัง poll ไม่ถึงรอบ (รอบละ 20 วิ · html:1083) ตะกร้าในเครื่องยังมีแค่ X 3) ผู้ใช้ที่เครื่อง B กด ➕ ที่ X → `saveCart()` ตั้ง `_cartDirtyUntil=now+5000` (html:1025) → ถ้า callback ของ pullCart กลับมาช่วงนี้จะถูก **ทิ้ง** (html:1051 `Date.now()>=_cartDirtyUntil` 
+   แก้: ใช้ข้อมูลการลบแบบชัดเจนแทนการอนุมาน: ที่ gs:823 เก็บคีย์ของ item ที่ส่งมาพร้อม status 'ไม่อนุมัติ' ลง `explicitDel` แล้วเปลี่ยนลูป gs:857-861 เป็น `for (kk in live) if (explicitDel[kk]) put(...,'ไม่อนุมัติ')` (บวกของแถมที่ fromKey ผูกกับคีย์ที่ถูกลบ) — แถวที่ sync รอบนั้นไม่รู้จักจะถูกปล่อยไว้ ไม่ถู
+
+[HIGH] DELETE+INSERT ทุกครั้งที่ตะกร้าขยับ ทำให้ id (PK) ของทุกแถวเปลี่ยน → picker มาร์ค "นำเข้าแล้ว" รายบรรทัดไม่ติด แต่ได้ HTTP 2xx → นำเข้า B-Plus ซ้ำใบเดิม
+   ไฟล์ rattana-online-order-backend.gs:1111
+   อาการ: 1) 09:00 แอดมินเปิด Pre-order Picker → อ่าน roo_sales เก็บ id (PK bigint) ของแต่ละบรรทัดไว้ใน `_rid` · 2) 09:30 ลูกค้าร้านนั้นแตะตะกร้า (orderId เดิม เพราะยืนยันบางส่วนไว้ ของที่ไม่ติ๊กยังค้างอยู่) → handleSyncOrder → syncOrderIdToSupabase → DELETE ทุกแถวของ orderId แล้ว INSERT ชุดใหม่ → id ทุกแถวเป็นเลขใหม่ (คอลัมน์ id = `generated always as identity`) · 3) 10:00 แอดมินกด Export → picker PATCH `roo_sales?id=in.(<id 
+   แก้: เลิก delete+insert ทั้งบิล → เขียน rowkey = orderId + '#' + lineKey(Barcode|รูปแบบ|หน่วย) ทุกแถว แล้ว POST พร้อม header `Prefer: resolution=merge-duplicates` + `on_conflict=rowkey` (unique index มีอยู่แล้ว) · ลบเฉพาะ rowkey ที่หายไปจากชีทจริง → id คงที่ สแตมป์รายบรรทัดของ picker ไม่หาย
+
+[HIGH] getPendingFor จับตะกร้าร่วมด้วย "ชื่อร้าน" อย่างเดียว → ร้านชื่อซ้ำใช้ orderId/บิลเดียวกัน = 1 billId มี 2 ร้านปนกัน
+   ไฟล์ rattana-online-order-backend.gs:421
+   อาการ: 1) ร้าน A (รหัส 7412000001) กับ ร้าน B (รหัส 7412000009) มีชื่อร้านสะกดตรงกันเป๊ะ — เกิดจริงในข้อมูลชุดนี้ (v1.26 ต้องใส่ตัวกันไว้ตอนส่ง LINE ที่บรรทัด 1600) และ v1.30 ยิ่งทำให้ตรงกันมากขึ้น เพราะ syncRegNamesFromCustomer_ + backfillOrderCodes_ เขียน "ชื่อทางการ" จากชีท Customer ทับทั้งชีทลงทะเบียนและชีท order · 2) ร้าน A ใส่ของลงตะกร้า → draft ลงชีท order สถานะ รออนุมัติ orderId=ORD_A · 3) ร้าน B เปิดแอป → pullCart 
+   แก้: ให้แอปส่ง `code` (รหัสร้าน) + `uid` ไปกับ action=getPending และให้ getPendingFor จับด้วย รหัสร้าน → ไม่มีค่อย fallback เป็น uid(email) · ใช้ชื่อร้านได้เฉพาะเมื่อสแกนแล้วพบว่าชื่อนั้นผูกกับรหัสร้านเดียวเท่านั้น (ชื่อซ้ำหลายรหัส = คืนตะกร้าว่าง เหมือนที่ uidsByShopCodeName_ ทำ)
