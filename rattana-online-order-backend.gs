@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.30
+ * Rattana Online Order — Apps Script Backend  v1.31
+ *   v1.31: 🛡️ ปิด 2 ช่องโหว่จากการตรวจรอบ 2
+ *          ① DELETE/INSERT ของ Supabase mirror ไม่มี try ครอบ — network throw หลัง DELETE ผ่าน = ทั้งบิลหายเงียบ
+ *          ② สแตมป์ "จัดแล้ว" คืนทั้งบิล → บรรทัดที่แอดมินตัดออกถูกมาร์คว่าจัดแล้วด้วย · เปลี่ยนเป็นจับคู่รายบรรทัด
  *   v1.30: 🔄 เมนู Back-fill เติม "คลังส่ง / ชื่อรูท / วันส่ง" เพิ่ม (เดิมเติมแค่ รหัสร้าน+เซลล์+คลัง+ชื่อร้าน)
  *          จับร้านเหมือนเดิม: email(uid) → ไม่เจอใช้ชื่อร้าน → ได้รหัสร้าน → หาต่อในชีท Customer
  *   v1.29: 🚚 fix "วันส่ง/ชื่อรูท ไม่ลงชีท order" — custRouteShip_ เดิมอ่านทั้งชีท Customer ทุกคอลัมน์
@@ -208,7 +211,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.30-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.31-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1091,27 +1094,45 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   /* ⭐ v1.28: คืนค่าที่ Pre-order Picker มาร์คไว้ "แยกตาม billId" (เดิมยึดทั้ง orderId)
      เดิม: บิลรอบใหม่ (ORD...-2) ได้สแตมป์ "นำเข้าแล้ว" ของรอบก่อน (-1) ติดมาด้วย ทั้งที่แอดมินไม่เคยกด
      → ตรงกับอาการที่ Picker ต้องเขียน stripStalePick มาล้างปลายทาง · ตอนนี้แก้ที่ต้นทางแล้ว */
-  var _pickByBill = {};
+  /* ⭐ v1.31: จับคู่ "รายบรรทัด" ไม่ใช่ทั้งบิล
+     เดิม: เจอแถวไหนของบิลนี้ที่ "จัดแล้ว" → เอาสแตมป์ไปแปะทุกบรรทัดของบิล
+     → บรรทัดที่แอดมินตัดออกตอนจัดของ (ของไม่พอ/ไม่ได้จัด) ก็ถูกมาร์คว่าจัดแล้วไปด้วย = ของหาย ไม่มีใครตามต่อ
+     ตอนนี้คืนเฉพาะบรรทัดที่ billId + บาร์โค้ด + รูปแบบ + หน่วย ตรงกันเป๊ะ */
+  function _pkLine(o){
+    return String(o['billId']||'').trim() + '#' +
+           String(o['Barcode']||'').trim() + '|' +
+           (String(o['รูปแบบ']||'').trim()==='แถม' ? 'แถม' : 'ขาย') + '|' +
+           String(o['หน่วย']||'').trim();
+  }
+  var _pickByLine = {};
   for (var _pi=0; _pi<prev.length; _pi++){
     var _pv = prev[_pi];
     if (String(_pv['สถานะจัด']||'').indexOf('จัดแล้ว') < 0) continue;
-    var _pb = String(_pv['billId']||'').trim() || '(ว่าง)';
-    if (!_pickByBill[_pb]) _pickByBill[_pb] = _pv;
+    var _pk2 = _pkLine(_pv);
+    if (!_pickByLine[_pk2]) _pickByLine[_pk2] = _pv;
   }
   rows.forEach(function(o){
-    var _k = String(o['billId']||'').trim() || '(ว่าง)';
-    var _s = _pickByBill[_k];
-    if (!_s) return;
+    var _s = _pickByLine[_pkLine(o)];
+    if (!_s) return;                                   // ไม่มีคู่ตรงเป๊ะ = ปล่อยว่าง ห้ามเดาเติม
     _PICK.forEach(function(pk){ if (o[pk]==null || o[pk]==='') o[pk]=_s[pk]; });
   });
 
   /* 🪞 มิเรอร์ชีท 1:1 — ลบทุกแถวของ orderId นี้ แล้ว insert ชุดล่าสุดจากชีท (ชีท = แหล่งจริง)
      ⭐ v1.25 #17: เช็ค HTTP ทุกครั้ง — เดิม muteHttpExceptions แล้วไม่ดูผลเลย
         DELETE ผ่าน + INSERT ล้ม = ทั้งบิลหายจาก Supabase แบบเงียบสนิท (แดชบอร์ด/ใบจัดของมองไม่เห็น) */
-  var del = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'delete', headers:HW, muteHttpExceptions:true });
-  var dc = del.getResponseCode();
+  /* ⭐ v1.31: ต้องครอบ try — muteHttpExceptions กันได้แค่ "ตอบกลับมาเป็น error code"
+     แต่ระดับ network (DNS/timeout/SSL) UrlFetchApp จะ "โยน exception" ออกมาเลย
+     ถ้าโยนตอน INSERT หลัง DELETE ผ่านไปแล้ว = ทั้งบิลหายจาก Supabase เงียบ ๆ (ข้าม retry/กู้คืน/แจ้งเตือน) */
+  var dc = 0, delBody = '';
+  try {
+    var del = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'delete', headers:HW, muteHttpExceptions:true });
+    dc = del.getResponseCode(); delBody = del.getContentText();
+  } catch (eDel) {
+    _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid, String(eDel));
+    return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · sync รอบหน้าจะซ่อมให้เอง
+  }
   if (dc < 200 || dc >= 300) {   // ลบไม่สำเร็จ → ห้าม insert ต่อ ไม่งั้นกลายเป็นแถวเบิ้ล
-    _supaAlert_('DELETE ล้ม HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid, del.getContentText());
+    _supaAlert_('DELETE ล้ม HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid, delBody);
     return;
   }
   if (!rows.length) return;   // ชีทไม่มีแถวของบิลนี้แล้ว = ตั้งใจลบ → Supabase ว่างตามถูกแล้ว
@@ -1119,8 +1140,12 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   var okIns = false, code = 0, body = '';
   for (var a=0; a<3 && !okIns; a++) {
     if (a > 0) Utilities.sleep(700 * a);   // Supabase/เน็ตสะดุดชั่วคราว → ลองใหม่
-    var ins = UrlFetchApp.fetch(base, { method:'post', contentType:'application/json', headers:HW, payload: JSON.stringify(rows), muteHttpExceptions:true });
-    code = ins.getResponseCode(); body = ins.getContentText();
+    try {
+      var ins = UrlFetchApp.fetch(base, { method:'post', contentType:'application/json', headers:HW, payload: JSON.stringify(rows), muteHttpExceptions:true });
+      code = ins.getResponseCode(); body = ins.getContentText();
+    } catch (eIns) {   // ⭐ v1.31: network throw = ถือว่ารอบนี้ล้ม แล้ววนไป retry ต่อ (เดิมหลุดออกจากฟังก์ชันทันที = บิลหาย)
+      code = 0; body = String(eIns);
+    }
     okIns = (code >= 200 && code < 300);
   }
   if (!okIns) {
