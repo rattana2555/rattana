@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.34
+ * Rattana Online Order — Apps Script Backend  v1.35
+ *   v1.35: 🏷️ ล็อกชื่อผู้ส่ง Discord = "Roo" ทุกห้อง (webhook ใหม่ Discord ตั้งชื่อสุ่มให้ เช่น "Spidey Bot")
  *   v1.34: ✅ เปิดใช้ห้อง #order-roo-w4 จริง · ที่ตก (คลังยังไม่มีห้อง / ร้านไม่มีคลัง) = ห้อง W1 ทั้งหมด
  *   v1.33: 📢 แจ้งเตือน Discord แยกห้องตามคลัง (W1→#order-roo-w1 ... W4→#order-roo-w4)
  *          คลังที่ยังไม่ตั้ง webhook → ตกห้องกลางเหมือนเดิม + ติดป้ายบอกคลัง (ไม่มีทางหาย) · testDiscordRooms() ไว้ทดสอบ
@@ -226,7 +227,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.34-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.35-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -565,7 +566,9 @@ function pushDiscordOrder(d){
                                                      : '⚠️ ร้านนี้ยังไม่ถูกผูกกับคลัง → ลงห้อง W1 ไว้ก่อน' };
   UrlFetchApp.fetch(hook.url, {
     method:'post', contentType:'application/json',
-    payload: JSON.stringify({ embeds:[ embed ] }), muteHttpExceptions:true
+    /* ⭐ v1.35: ล็อกชื่อผู้ส่ง — webhook ใหม่ Discord ตั้งชื่อสุ่มให้ (เช่น "Spidey Bot")
+       ไม่กำหนดไว้ = แต่ละห้องขึ้นชื่อคนละอย่าง ดูเหมือนคนละระบบ */
+    payload: JSON.stringify({ username:'Roo', embeds:[ embed ] }), muteHttpExceptions:true
   });
 }
 
@@ -576,7 +579,7 @@ function testDiscordRooms(){
     var h = discordOrderHook_(wh);
     if (h.fallback) { Logger.log(wh + ' : ยังไม่ตั้ง webhook → ตกห้องกลาง'); return; }
     var res = UrlFetchApp.fetch(h.url, { method:'post', contentType:'application/json',
-      payload: JSON.stringify({ embeds:[{ title:'🧪 ทดสอบห้อง ' + wh,
+      payload: JSON.stringify({ username:'Roo', embeds:[{ title:'🧪 ทดสอบห้อง ' + wh,
         description:'ถ้าเห็นข้อความนี้ในห้อง **#order-roo-' + wh.toLowerCase() + '** แปลว่าต่อถูกแล้ว ✅',
         color:0x2b6fd0 }] }), muteHttpExceptions:true });
     Logger.log(wh + ' : HTTP ' + res.getResponseCode() + ' (204 = สำเร็จ)');
