@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.35
+ * Rattana Online Order — Apps Script Backend  v1.36
+ *   v1.36: 🧾 คอลัมน์ "วันกำหนดส่ง" = "กลุ่มบิล 1-4" ของร้านส่งที่ใช้เงื่อนไขเครดิต (เครดิต×VAT)
+ *          1,2 = ชื่อ (เครดิต) · 3,4 = ชื่อปกติ → แอดมินแยกได้ 4 ใบ ทั้งที่มี 2 รหัสร้าน · ตั้ง format '@' กันกลายเป็นวันที่
  *   v1.35: 🏷️ ล็อกชื่อผู้ส่ง Discord = "Roo" ทุกห้อง (webhook ใหม่ Discord ตั้งชื่อสุ่มให้ เช่น "Spidey Bot")
  *   v1.34: ✅ เปิดใช้ห้อง #order-roo-w4 จริง · ที่ตก (คลังยังไม่มีห้อง / ร้านไม่มีคลัง) = ห้อง W1 ทั้งหมด
  *   v1.33: 📢 แจ้งเตือน Discord แยกห้องตามคลัง (W1→#order-roo-w1 ... W4→#order-roo-w4)
@@ -227,7 +229,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.35-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.36-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -816,6 +818,7 @@ function writeOrderToSheet(d, opts) {
     var dateCol=col('วัน'), timeCol=col('เวลา');   // กดยืนยัน → เปลี่ยนเป็นวัน/เวลาที่กดส่ง (draft อาจคนละวัน)
     var deliverCol=col('รูปแบบการจัดส่ง');   // อัปเดตทุกแถวตามค่าปัจจุบัน (กันบิลเดียวปนกันถ้าเปลี่ยนวิธีรับกลางคัน)
     var noteCol=col('หมายเหตุ');   // sync หมายเหตุให้แถวเดิม (draft append ตอน note ยังว่าง → confirm ค่อยมี — เหมือน deliver)
+    var grpCol=col('วันกำหนดส่ง');   // ⭐ v1.36: คอลัมน์นี้เอามาเก็บ "กลุ่มบิล 1-4" ของร้านส่ง (เดิมว่างไม่เคยใช้)
     var routeCol=col('ชื่อรูท'), shipCol=col('วันส่ง');   // v1.29: เดิมเขียนเฉพาะ "แถวใหม่" → แถวที่อัปเดตในที่เดิมไม่เคยได้ค่า
     var _now = new Date(), nowDate = Utilities.formatDate(_now,'Asia/Bangkok','dd/MM/yyyy'), nowTime = Utilities.formatDate(_now,'Asia/Bangkok','HH.mm');
     var items = d.items || [];
@@ -892,6 +895,7 @@ function writeOrderToSheet(d, opts) {
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
           put(ex.i, shopCol, it.shopName || d.customerName || '');
           put(ex.i, codeCol, it.shopCode || d.shopCode || '');
+          if (it.billGroup) put(ex.i, grpCol, String(it.billGroup));   // v1.36: กลุ่มบิล 1-4 (เครดิต×VAT)
         }
         if (opts.stampDate) {   // กดยืนยัน → เปลี่ยน วัน/เวลา ของแถว draft เป็นตอนกดส่ง (ทั้งออเดอร์วันเดียวกัน)
           put(ex.i, dateCol, nowDate);
@@ -922,6 +926,7 @@ function writeOrderToSheet(d, opts) {
       for (var i=lo; i<=hi; i++) vals.push([ m.hasOwnProperty(i) ? m[i] : block[i][ci] ]);
 var _rng = sh.getRange(blockTop + lo, ci+1, vals.length, 1);
       if (ci === timeCol) _rng.setNumberFormat('@');   // v1.24: เวลาเป็นข้อความ (ไม่งั้น 09.07→9.07, 14.30→14.3)
+      if (ci === grpCol && grpCol >= 0) _rng.setNumberFormat('@');   // v1.36: กลุ่มบิลเป็นข้อความ (ไม่งั้น 1 → 31/12/1899)
       _rng.setValues(vals);
     }
     // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
@@ -931,6 +936,7 @@ var _rng = sh.getRange(blockTop + lo, ci+1, vals.length, 1);
       if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
       if (bcCol >= 0) sh.getRange(start, bcCol+1, newRows.length, 1).setNumberFormat('@');   // ตั้งรูปแบบ "ข้อความ" ก่อนเขียน → บาร์โค้ดยาวไม่กลายเป็น 8.85E+12
       if (timeCol >= 0) sh.getRange(start, timeCol+1, newRows.length, 1).setNumberFormat('@');   // v1.24: เวลาครบทุกหลัก
+      if (grpCol  >= 0) sh.getRange(start, grpCol+1,  newRows.length, 1).setNumberFormat('@');   // v1.36: กลุ่มบิล 1-4 เป็นข้อความ
       sh.getRange(start, 1, newRows.length, headers.length).setValues(newRows);
     }
     SpreadsheetApp.flush();   // ดันลงชีทให้จบก่อนคืนค่า → getOrderStatus (คนละ execution) เห็น "อนุมัติ" ทันที ไม่ต้องรอ LINE/Supabase
@@ -952,6 +958,7 @@ function buildOrderRow_(headers, d, it) {
     'รูปแบบ': typeKey(it.type), 'Barcode': String(it.barcode || ''), 'ชื่อสินค้า': it.name || '',   // บาร์โค้ดเป็นข้อความเสมอ (คอลัมน์ถูกตั้ง format '@' ก่อนเขียน)
     'ยกเลิก': '', 'จำนวน': it.qty || 0, 'หน่วย': it.unit || '', 'ราคา': it.price || 0,
     'ยอดเงินรวม': (it.total || 0), 'orderId': d.orderId || '',
+    'วันกำหนดส่ง': (it.billGroup ? String(it.billGroup) : ''),   // ⭐ v1.36: กลุ่มบิล 1-4 ของร้านส่ง (ร้านปกติ = ว่าง)
     'สถานะอนุมัติ': it.status || d.status || '',   // รออนุมัติ / อนุมัติ / ไม่อนุมัติ
     'lineId': d.uid || '',                         // LINE userId
     'billId': (((it.status||d.status)==='อนุมัติ' && d._billId) ? d._billId : (d.orderId || '')),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม
@@ -1092,7 +1099,7 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   // คอลัมน์ที่ส่งขึ้น Supabase = ชื่อหัวชีท (ตรงกับชื่อคอลัมน์ในตาราง roo_sales หัวไทย)
   var COLS = ['วัน','เวลา','email','ชื่อ-สกุล','รหัสเซลล์','คลัง','ชื่อร้าน','รหัสร้าน','รูปแบบ','Barcode','ชื่อสินค้า','ยกเลิก','จำนวน','หน่วย','ราคา','ยอดเงินรวม','orderId','หมายเหตุ','คลังส่ง','วันกำหนดส่ง','สถานะอนุมัติ','ผู้อนุมัติ','เวลาอนุมัติ','เหตุผลที่ขอ','ส่วนต่างราคา','ราคาแนะนำ','ราคาขอขาย','โปรที่ใช้','lineId','ข้อมูลไม่ครบ','billId','สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด','รูปแบบการจัดส่ง'];
   var NUM = {'จำนวน':1,'ราคา':1,'ยอดเงินรวม':1,'ส่วนต่างราคา':1,'ราคาแนะนำ':1,'ราคาขอขาย':1};
-  var DATEC = {'วัน':1,'วันกำหนดส่ง':1,'วันสั่งจัด':1};
+  var DATEC = {'วัน':1,'วันสั่งจัด':1};   // v1.36: ถอด 'วันกำหนดส่ง' ออก — ตอนนี้เก็บ "กลุ่มบิล 1-4" ไม่ใช่วันที่
   var TIMEC = {'เวลา':1,'เวลาอนุมัติ':1,'เวลาสั่งจัด':1};
   function ci(name){ for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead(name)) return i; } return -1; }
   var idx = {}; COLS.forEach(function(n){ idx[n]=ci(n); });
