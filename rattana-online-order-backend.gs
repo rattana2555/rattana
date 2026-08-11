@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.38
+ * Rattana Online Order — Apps Script Backend  v1.39
+ *   v1.39: 🏭 ยึด Data Center ทั้ง 2 คอลัมน์ — 'คลัง' = คลังเซลล์ · 'คลังส่ง' = คลังส่ง (ผู้ใช้สั่ง 11/08)
+ *          เดิม 'คลัง' ได้ค่ามาจากชีท Users (คอลัมน์คลังส่งของเซลล์) → ผิด 1,429 แถว (ROW301/ROW304 ควร W3 แต่ลง W1)
+ *          fixShipWarehouse() ซ่อมทั้ง 2 คอลัมน์แล้ว
  *   v1.38: 🚚 "คลังส่ง" มาจาก Data Center (รหัสเซลล์ → คลังส่ง) ไม่ใช่ก็อปคลังของร้าน/เซลล์อีกต่อไป
  *          เจอจริง 7 รหัสที่คลังเซลล์ ≠ คลังส่ง (เช่น ROW301 W3→W1) ทำให้ 90 แถว/10 บิล ลงคลังส่งผิด
  *          + fixShipWarehouse() ซ่อมแถวเก่า (previewFixShipWarehouse() = ดูก่อนไม่เขียน)
@@ -162,7 +165,7 @@ function pushOrderToSupabase(d, table){
     return {
       'วัน': dateISO, 'เวลา': timeStr, 'email': d.uid||'',
       'ชื่อ-สกุล': d.salemanName||'', 'รหัสเซลล์': d.salemanCode||'',
-      'คลัง': d.warehouse||'', 'ชื่อร้าน': d.customerName||'', 'รหัสร้าน': d.shopCode||'',
+      'คลัง': (sellWhFor_(d.salemanCode) || d.warehouse || ''), 'ชื่อร้าน': d.customerName||'', 'รหัสร้าน': d.shopCode||'',   // v1.39
       'รูปแบบ': it.type||'', 'Barcode': String(it.barcode||''), 'ชื่อสินค้า': it.name||'',
       'ยกเลิก': '',                                      // ว่าง = ไม่ยกเลิก
       'จำนวน': Number(it.qty)||0, 'หน่วย': it.unit||'',
@@ -235,7 +238,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.38-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.39-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -729,12 +732,12 @@ function custRouteShip_(code, name){
    เจอจริง 7 รหัส เช่น ROW301 คลังเซลล์ W3 → คลังส่ง W1 · ROW303 คลังเซลล์ W3 → คลังส่ง W4
    เดิมโค้ดก็อปคลังของร้าน/เซลล์มาใส่ 'คลังส่ง' ตรง ๆ → ลง W3 ผิด ทำให้หาร้านไม่เจอตอนเปิดบิล
    *แคช 10 นาที* — ตารางเล็กและแทบไม่เปลี่ยน แต่ถูกเรียกทุกแถวที่เขียนออเดอร์ */
-var _SHIPWH_MEMO = null;   // แคชระดับ execution (บิลเดียวมีหลายสิบแถว — อ่านชีทครั้งเดียวพอ)
-function shipWhMap_(){
-  if (_SHIPWH_MEMO) return _SHIPWH_MEMO;
-  var cache = null, CK = 'shipwh_v1';
-  try { cache = CacheService.getScriptCache(); var hit = cache.get(CK); if (hit) { _SHIPWH_MEMO = JSON.parse(hit); return _SHIPWH_MEMO; } } catch(e){}
-  var m = {};
+var _WH_MEMO = null;   // แคชระดับ execution (บิลเดียวมีหลายสิบแถว — อ่านชีทครั้งเดียวพอ)
+function whMap_(){
+  if (_WH_MEMO) return _WH_MEMO;
+  var cache = null, CK = 'dcwh_v2';
+  try { cache = CacheService.getScriptCache(); var hit = cache.get(CK); if (hit) { _WH_MEMO = JSON.parse(hit); return _WH_MEMO; } } catch(e){}
+  var m = { sell:{}, ship:{} };
   try {
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     var dc = getSheetByGid(ss, DATA_CENTER_GID);
@@ -742,27 +745,30 @@ function shipWhMap_(){
       var last = dc.getLastRow();
       if (last >= 2) {
         var H = dc.getRange(1,1,1,dc.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
-        var cC = H.indexOf('รหัส'), wC = H.indexOf('คลังส่ง');
-        if (cC >= 0 && wC >= 0) {
-          var V = dc.getRange(2, 1, last-1, Math.max(cC,wC)+1).getValues();
+        var cC = H.indexOf('รหัส'), sC = H.indexOf('คลังเซลล์'), wC = H.indexOf('คลังส่ง');
+        if (cC >= 0 && (sC >= 0 || wC >= 0)) {
+          var V = dc.getRange(2, 1, last-1, Math.max(cC,sC,wC)+1).getValues();
           for (var i=0;i<V.length;i++){
-            var code = String(V[i][cC]||'').trim(), wh = String(V[i][wC]||'').trim();
-            if (code && wh && !m[code]) m[code] = wh;
+            var code = String(V[i][cC]||'').trim(); if(!code) continue;
+            var sw = sC>=0 ? String(V[i][sC]||'').trim() : '';
+            var hw = wC>=0 ? String(V[i][wC]||'').trim() : '';
+            if (sw && !m.sell[code]) m.sell[code] = sw;
+            if (hw && !m.ship[code]) m.ship[code] = hw;
           }
         }
       }
     }
-  } catch(e){ try{ Logger.log('[shipWhMap_] ' + e); }catch(_){} }
-  /* แคชเฉพาะตอนอ่านได้จริง — ชีทสะดุดแล้วแคชค่าว่างไว้ 10 นาที = ออเดอร์ช่วงนั้นคลังส่งผิดยกชุด
+  } catch(e){ try{ Logger.log('[whMap_] ' + e); }catch(_){} }
+  /* แคชเฉพาะตอนอ่านได้จริง — ชีทสะดุดแล้วแคชค่าว่างไว้ 10 นาที = ออเดอร์ช่วงนั้นคลังผิดยกชุด
      (กับดักแบบเดียวกับที่เคยเจอใน custRouteShip_ v1.29) */
-  if (Object.keys(m).length) { _SHIPWH_MEMO = m; try { if (cache) cache.put(CK, JSON.stringify(m), 600); } catch(e){} }
+  if (Object.keys(m.ship).length || Object.keys(m.sell).length) {
+    _WH_MEMO = m; try { if (cache) cache.put(CK, JSON.stringify(m), 600); } catch(e){}
+  }
   return m;
 }
-// คืนคลังส่งของรหัสเซลล์ · ไม่เจอ = '' (ให้ผู้เรียก fallback เอง ห้ามคืนค่ามั่ว)
-function shipWhFor_(salesCode){
-  var c = String(salesCode||'').trim(); if(!c) return '';
-  return shipWhMap_()[c] || '';
-}
+// คลังส่ง / คลังเซลล์ ของรหัสเซลล์ · ไม่เจอ = '' (ให้ผู้เรียก fallback เอง ห้ามคืนค่ามั่ว)
+function shipWhFor_(salesCode){ var c=String(salesCode||'').trim(); return c ? (whMap_().ship[c]||'') : ''; }
+function sellWhFor_(salesCode){ var c=String(salesCode||'').trim(); return c ? (whMap_().sell[c]||'') : ''; }
 function dcSalesmanFor_(name){
   var norm = normName_(name); if(!norm) return null;
   var out = null;
@@ -970,8 +976,9 @@ function writeOrderToSheet(d, opts) {
         if (d.shipDay) put(ex.i, shipCol,  d.shipDay);
         /* ⭐ v1.38: แถว draft ถูกเขียนไว้ตั้งแต่ตอนใส่ตะกร้า — ตอนยืนยันต้องแก้ "คลังส่ง" ให้ถูกด้วย
            (ร้านส่งจะถูกทับอีกทีในบล็อก updateShop ข้างล่าง ตามเซลล์ของบรรทัดนั้น) */
-        var _swh0 = shipWhFor_(d.salemanCode);
+        var _swh0 = shipWhFor_(d.salemanCode), _sel0 = sellWhFor_(d.salemanCode);
         if (_swh0 && whsCol >= 0) put(ex.i, whsCol, _swh0);
+        if (_sel0 && whCol  >= 0) put(ex.i, whCol,  _sel0);   // ⭐ v1.39: คลังเซลล์ ก็ยึด Data Center
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
           put(ex.i, shopCol, it.shopName || d.customerName || '');
           put(ex.i, codeCol, it.shopCode || d.shopCode || '');
@@ -983,8 +990,9 @@ function writeOrderToSheet(d, opts) {
           if (_li.route)       put(ex.i, routeCol, _li.route);
           if (_li.shipDay)     put(ex.i, shipCol,  _li.shipDay);
           if (_li.wh) { put(ex.i, whCol, _li.wh); put(ex.i, whsCol, _li.wh); }
-          var _swh1 = shipWhFor_(_li.salemanCode);   // ⭐ v1.38: คลังส่งตาม Data Center ของเซลล์บรรทัดนี้ (ทับ _li.wh)
+          var _swh1 = shipWhFor_(_li.salemanCode), _sel1 = sellWhFor_(_li.salemanCode);   // ⭐ v1.38/39: คลังตาม Data Center ของเซลล์บรรทัดนี้ (ทับ _li.wh)
           if (_swh1 && whsCol >= 0) put(ex.i, whsCol, _swh1);
+          if (_sel1 && whCol  >= 0) put(ex.i, whCol,  _sel1);
         }
         if (opts.stampDate) {   // กดยืนยัน → เปลี่ยน วัน/เวลา ของแถว draft เป็นตอนกดส่ง (ทั้งออเดอร์วันเดียวกัน)
           put(ex.i, dateCol, nowDate);
@@ -1048,7 +1056,8 @@ function buildOrderRow_(headers, d, it) {
     'วัน': Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
     'เวลา': Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),
     'email': d.uid || '',
-    'ชื่อ-สกุล': _sN, 'รหัสเซลล์': _sC, 'คลัง': _wh,   // v1.37: ตามตัวตนของบรรทัด (ร้านส่งที่แตกหลายรหัส)
+    'ชื่อ-สกุล': _sN, 'รหัสเซลล์': _sC,   // v1.37: ตามตัวตนของบรรทัด (ร้านส่งที่แตกหลายรหัส)
+    'คลัง': (sellWhFor_(_sC) || _wh),   // ⭐ v1.39: คลังเซลล์ จาก Data Center
     'คลังส่ง': (shipWhFor_(_sC) || _wh),   // ⭐ v1.38: คลังส่งของเซลล์คนนั้นจาก Data Center (ไม่ใช่คลังเดียวกับ 'คลัง')
     'ชื่อร้าน': it.shopName || d.customerName || '', 'รหัสร้าน': it.shopCode || d.shopCode || '',   // ร้านส่ง: ชื่อ/รหัสต่อชิ้นตามเงื่อนไข
     'รูปแบบ': typeKey(it.type), 'Barcode': String(it.barcode || ''), 'ชื่อสินค้า': it.name || '',   // บาร์โค้ดเป็นข้อความเสมอ (คอลัมน์ถูกตั้ง format '@' ก่อนเขียน)
@@ -1370,41 +1379,48 @@ function _supaAlert_(msg, detail) {
   } catch(e){}
 }
 
-/* ▶ ⭐ v1.38 — ซ่อม "คลังส่ง" ของแถวเก่าให้ตรง Data Center
+/* ▶ ⭐ v1.38/39 — ซ่อม "คลัง" (คลังเซลล์) + "คลังส่ง" ของแถวเก่าให้ตรง Data Center
    เลือก previewFixShipWarehouse() กด Run = ดูก่อนว่าจะแก้อะไรบ้าง (ไม่เขียน)
    เลือก fixShipWarehouse()        กด Run = แก้จริง + ดันขึ้น Supabase ให้ตรงกัน */
 function fixShipWarehouse(){ return _fixShipWh_(false); }
 function previewFixShipWarehouse(){ return _fixShipWh_(true); }
 function _fixShipWh_(dryRun){
-  var map = shipWhMap_();
-  if (!Object.keys(map).length) { Logger.log('❌ อ่านตาราง คลังส่ง จาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'); return; }
-  Logger.log('Data Center: เซลล์ ' + Object.keys(map).length + ' รหัส' + (dryRun ? '  [dry-run]' : ''));
+  var map = whMap_();
+  if (!Object.keys(map.ship).length && !Object.keys(map.sell).length) { Logger.log('❌ อ่านตารางคลังจาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'); return; }
+  Logger.log('Data Center: คลังเซลล์ ' + Object.keys(map.sell).length + ' รหัส · คลังส่ง ' + Object.keys(map.ship).length + ' รหัส' + (dryRun ? '  [dry-run]' : ''));
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), grand = 0;
   [[ORDER_SHEET_NAME,'roo_sales'],[SPECIAL_ORDER_SHEET_NAME,'roo_special_sales']].forEach(function(pair){
     var sh = ss.getSheetByName(pair[0]); if(!sh) return;
     var last = sh.getLastRow(); if(last<2) return;
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
     function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
-    var cCode=ci('รหัสเซลล์'), cWhs=ci('คลังส่ง'), cOid=ci('orderId');
-    if(cCode<0 || cWhs<0){ Logger.log(pair[0]+': ไม่เจอคอลัมน์ รหัสเซลล์/คลังส่ง'); return; }
+    var cCode=ci('รหัสเซลล์'), cWhs=ci('คลังส่ง'), cWh=ci('คลัง'), cOid=ci('orderId');
+    if(cCode<0 || (cWhs<0 && cWh<0)){ Logger.log(pair[0]+': ไม่เจอคอลัมน์ รหัสเซลล์/คลัง/คลังส่ง'); return; }
     var codes = sh.getRange(2,cCode+1,last-1,1).getValues();
-    var whs   = sh.getRange(2,cWhs+1,last-1,1).getValues();
+    var whs   = cWhs>=0 ? sh.getRange(2,cWhs+1,last-1,1).getValues() : null;   // คลังส่ง
+    var wh    = cWh >=0 ? sh.getRange(2,cWh +1,last-1,1).getValues() : null;   // คลังเซลล์
     var oids  = cOid>=0 ? sh.getRange(2,cOid+1,last-1,1).getValues() : null;
-    var n=0, touched={}, detail={};
+    var n=0, nS=0, nH=0, touched={}, detail={};
     for(var i=0;i<codes.length;i++){
       var c = String(codes[i][0]||'').trim(); if(!c) continue;
-      var want = map[c]; if(!want) continue;
-      var got = String(whs[i][0]||'').trim();
-      if(got === want) continue;
-      var k = c + ' : ' + (got||'(ว่าง)') + ' → ' + want;
-      detail[k] = (detail[k]||0) + 1;
-      whs[i][0] = want; n++;
-      if(oids){ var o=String(oids[i][0]||'').trim(); if(o) touched[o]=1; }
+      var hit = false;
+      if(wh){   // คลังเซลล์
+        var wS = map.sell[c];
+        if(wS){ var gS = String(wh[i][0]||'').trim();
+          if(gS !== wS){ var kS='คลัง    '+c+' : '+(gS||'(ว่าง)')+' → '+wS; detail[kS]=(detail[kS]||0)+1; wh[i][0]=wS; nS++; hit=true; } }
+      }
+      if(whs){  // คลังส่ง
+        var wH = map.ship[c];
+        if(wH){ var gH = String(whs[i][0]||'').trim();
+          if(gH !== wH){ var kH='คลังส่ง '+c+' : '+(gH||'(ว่าง)')+' → '+wH; detail[kH]=(detail[kH]||0)+1; whs[i][0]=wH; nH++; hit=true; } }
+      }
+      if(hit){ n++; if(oids){ var o=String(oids[i][0]||'').trim(); if(o) touched[o]=1; } }
     }
-    Logger.log(pair[0] + ' : ต้องแก้ ' + n + ' แถว');
+    Logger.log(pair[0] + ' : ต้องแก้ ' + n + ' แถว  (คลัง ' + nS + ' · คลังส่ง ' + nH + ')');
     for(var k2 in detail) Logger.log('    ' + k2 + '   → ' + detail[k2] + ' แถว');
     if(!n || dryRun) return;
-    sh.getRange(2,cWhs+1,whs.length,1).setValues(whs);
+    if(wh)  sh.getRange(2,cWh +1,wh.length,1).setValues(wh);
+    if(whs) sh.getRange(2,cWhs+1,whs.length,1).setValues(whs);
     SpreadsheetApp.flush();
     grand += n;
     var done=0, t0=new Date().getTime();   // ดันขึ้น Supabase เฉพาะบิลที่แตะ
@@ -1574,7 +1590,11 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
     if(needCode){ colCode[i]=[code]; chCode=true; rowCh=true; }
     if(id && needSalN && id.salemanName){ colSalN[i]=[id.salemanName]; chSalN=true; rowCh=true; }
     if(id && needSalC && id.salemanCode){ colSalC[i]=[id.salemanCode]; chSalC=true; rowCh=true; }
-    if(id && needWh   && id.warehouse ){ colWh[i]  =[id.warehouse];  chWh=true;  rowCh=true; }
+    if(needWh){   // ⭐ v1.39: คลังเซลล์ตาม Data Center ของเซลล์ในแถวนั้น · ไม่มีค่อยใช้ของร้าน
+      var _bw = cSalC>=0 ? sellWhFor_(String(V[i][cSalC]||'').trim()) : '';
+      if(!_bw && id) _bw = id.warehouse || '';
+      if(_bw){ colWh[i]=[_bw]; chWh=true; rowCh=true; }
+    }
     if(needWhS){   // ⭐ v1.38: คลังส่งตาม Data Center ของเซลล์ในแถวนั้น · ไม่มีรหัสเซลล์ค่อยใช้คลังของร้าน
       var _bs = cSalC>=0 ? shipWhFor_(String(V[i][cSalC]||'').trim()) : '';
       if(!_bs && id) _bs = id.warehouse || '';
