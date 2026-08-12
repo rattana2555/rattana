@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.43
+ * Rattana Online Order — Apps Script Backend  v1.44
+ *   v1.44: 🧭 แก้ gid สำรองของแท็บ "order" ที่ผิดมาตลอด (1594322176 → 1594522176 · ของเดิมไม่มีอยู่จริง)
+ *          + ใส่ gid สำรองให้แท็บ "Order ร้านส่ง" (288498548) ทุกจุดที่เคยหาด้วยชื่ออย่างเดียว
+ *          + checkSheetGids() ไว้ตรวจว่าชื่อแท็บกับ gid ยังชี้ที่เดียวกัน
  *   v1.43: 🧹 fixDupBills() ล้างแถวเบิ้ลใน Supabase (เขียนทับจากชีททีละบิล · แถวจัดแล้วไม่โดนแตะ)
  *          + fixOrphanBills() ลบบิลที่ไม่มีในชีทแล้ว (⚠️ ลบอย่างเดียว)
  *   v1.42: 🛒 ร้านส่ง — ตะกร้า (draft) ลงชีทอย่างเดียว · กดยืนยันแล้วค่อยขึ้น Supabase
@@ -109,8 +112,9 @@
 var REG_SPREADSHEET_ID = '18RSfuDdCadccWS_3v_Ggi70_X8FGEIVGrGUedkQLYUw';
 var REG_SHEET_GID      = 1357794184;   // แท็บหน้าลงทะเบียน
 var ORDER_SHEET_NAME   = 'order';      // แท็บเก็บออเดอร์ (ชื่อแท็บจริง)
-var ORDER_SHEET_GID    = 1594322176;   // สำรอง: เผื่อเปลี่ยนชื่อแท็บ
+var ORDER_SHEET_GID    = 1594522176;   // สำรอง: เผื่อเปลี่ยนชื่อแท็บ (⭐ v1.44 แก้จาก 1594322176 ที่ไม่มีอยู่จริง — เช็คแล้ว HTTP 400)
 var SPECIAL_ORDER_SHEET_NAME = 'Order ร้านส่ง';   // แท็บออเดอร์ร้านพิเศษ (หัวคอลัมน์เหมือน order ทุกอย่าง)
+var SPECIAL_ORDER_SHEET_GID  = 288498548;        // ⭐ v1.44 สำรองเผื่อเปลี่ยนชื่อแท็บ (เดิมไม่มีเลย → เปลี่ยนชื่อเมื่อไหร่ ร้านส่งพังทันที)
 var CUSTOMER_SHEET_GID = 1169768881;   // ชีท Customer (รหัส บีพลัส, เซลล์ผู้ดูแล, WH)
 var USERS_SHEET_ID     = '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ';   // ชีท Users (ชื่อ-สกุล → รหัสเซลล์ HSW/PMW)
 var SPECIAL_SHEET_GID  = 1471115272;   // ชีท "ร้านทำราคาพิเศษ" (เบอร์, รหัสร้าน, ชื่อร้าน, User ID, ใบกำกับ, Step, ... , Direct)
@@ -249,7 +253,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.43-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.44-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -414,7 +418,7 @@ function getOrderStatus(orderId, special){
   if(special) out.checkedSpecial = true;   // มาร์คให้ frontend รู้ว่า .gs รองรับ verify ร้านส่งแล้ว (backward-safe: .gs เก่าไม่มีคีย์นี้ → frontend กลับโหมดเดิม)
   orderId = String(orderId||'').trim(); if(!orderId) return out;
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh = special ? ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME)                        // ร้านส่ง → ชีท "Order ร้านส่ง"
+  var sh = special ? specialOrderSheet_(ss)                                             // ร้านส่ง → ชีท "Order ร้านส่ง"
                    : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
   if(!sh) return out;
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
@@ -448,7 +452,7 @@ function getPendingFor(shop, special){
   var out = { ok:true, items:[], orderId:'' };
   shop = String(shop||'').trim(); if(!shop) return out;
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh = special ? ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME)     // ร้านส่ง → ชีท Order ร้านส่ง
+  var sh = special ? specialOrderSheet_(ss)     // ร้านส่ง → ชีท Order ร้านส่ง
                    : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
   if(!sh) return out;
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
@@ -903,6 +907,11 @@ function _lineSeqOf_(v, oid){
   var m = s.slice(pfx.length).match(/^(\d+)$/);
   return m ? Number(m[1]) : 0;
 }
+/* ⭐ v1.44 — หาแท็บ "Order ร้านส่ง": ชื่อก่อน ไม่เจอค่อยใช้ gid สำรอง
+   (เดิมหาด้วยชื่ออย่างเดียว — เปลี่ยนชื่อแท็บเมื่อไหร่ ออเดอร์ร้านส่งพังทั้งระบบทันที) */
+function specialOrderSheet_(ss){
+  return ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME) || getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID);
+}
 function typeKey(t){ return String(t||'').trim()==='แถม' ? 'แถม' : 'ขาย'; }
 function lineKey(barcode, type, unit){
   return String(barcode||'').trim() + '|' + typeKey(type) + '|' + String(unit||'').trim();
@@ -911,7 +920,9 @@ function writeOrderToSheet(d, opts) {
   opts = opts || {};
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sheetName = opts.sheetName || ORDER_SHEET_NAME;
-  var sh = ss.getSheetByName(sheetName) || (opts.sheetName ? null : getSheetByGid(ss, ORDER_SHEET_GID));
+  var sh = ss.getSheetByName(sheetName)
+        || (sheetName === SPECIAL_ORDER_SHEET_NAME ? getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID)   // ⭐ v1.44: ร้านส่งก็มีตัวสำรองแล้ว
+                                                   : getSheetByGid(ss, ORDER_SHEET_GID));
   if (!sh) return { ok:false, error:'order sheet "' + sheetName + '" not found', sh:null };
   // ── ล็อกสคริปต์: กัน syncOrder กับ confirm (หรือ sync ถี่ๆ) วิ่งชนกันแล้ว append แถวซ้ำ ──
   var lock = LockService.getScriptLock();
@@ -1594,6 +1605,17 @@ function fixOrphanBills(){
   Logger.log('✅ ลบบิลที่ไม่มีในชีทแล้ว ' + n + ' บิล');
 }
 
+/* ▶ ⭐ v1.44 — เช็คว่า "ชื่อแท็บ" กับ "gid สำรอง" ยังชี้แท็บเดียวกันอยู่ไหม (เลือกแล้วกด Run) */
+function checkSheetGids(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  [[ORDER_SHEET_NAME, ORDER_SHEET_GID], [SPECIAL_ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_GID]].forEach(function(p){
+    var byName = ss.getSheetByName(p[0]), byGid = getSheetByGid(ss, p[1]);
+    Logger.log('แท็บ "' + p[0] + '"  ชื่อ→' + (byName ? 'เจอ' : '❌ ไม่เจอ') +
+               '   gid ' + p[1] + '→' + (byGid ? ('เจอ ("' + byGid.getName() + '")') : '❌ ไม่เจอ') +
+               '   ' + (byName && byGid && byName.getSheetId() === byGid.getSheetId() ? '✅ ตรงกัน' : '⚠️ ไม่ตรง'));
+  });
+}
+
 // ▶ Backfill: re-sync ทุก orderId จากชีท → Supabase (แก้แถวที่ค้างสถานะเก่า เช่นค้าง "รออนุมัติ" ทั้งที่ลบไปแล้ว)
 //   Run 1 ครั้งหลัง deploy · ถ้า order เยอะจนเกิน 6 นาที ให้ Run ซ้ำได้ (idempotent)
 function resyncAllOrdersToSupabase(){
@@ -1840,7 +1862,7 @@ function previewFixSpecialSalesman(){ return fixSpecialSalesman_(true); }
 function fixSpecialSalesman(){ return fixSpecialSalesman_(false); }
 function fixSpecialSalesman_(dryRun){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh = ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME);
+  var sh = specialOrderSheet_(ss);
   if(!sh){ Logger.log('ไม่เจอแท็บ ' + SPECIAL_ORDER_SHEET_NAME); return 'ไม่เจอแท็บ'; }
   var last = sh.getLastRow(); if(last < 2){ Logger.log('ไม่มีข้อมูล'); return 'ไม่มีข้อมูล'; }
   var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
@@ -2398,7 +2420,7 @@ function pendingByShop_(){
 function specialPendingToday_(today){
   var res=[];
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh = ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME); if(!sh) return res;
+  var sh = specialOrderSheet_(ss); if(!sh) return res;
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
   var uidC=col('email'), routeC=col('ชื่อรูท'), oidC=col('orderId'), stC=col('สถานะอนุมัติ'), typeC=col('รูปแบบ'), shopC=col('ชื่อร้าน');
@@ -2849,7 +2871,7 @@ function testSpecialSalesman(){
 // ดูร้านส่งที่มีตะกร้าค้าง "ทุกวัน" (ไม่กรองวัน) — เช็คว่าสแกนเจอ + ชื่อรูท/uid ครบไหม
 function debugSpecialPending(){
   var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  var sh=ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME);
+  var sh=specialOrderSheet_(ss);
   if(!sh){ Logger.log('❌ ไม่เจอชีท '+SPECIAL_ORDER_SHEET_NAME); return; }
   var headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
