@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.44
+ * Rattana Online Order — Apps Script Backend  v1.45
+ *   v1.45: 🧨 ต้นตอจริงของ "DELETE พัง (network)" = URL ยาวเกินลิมิต UrlFetchApp (~2KB)
+ *          บิล 373 แถว ยัด id ทั้งหมดใน URL เดียว = ~2.7KB → พังทุกครั้ง ซ่อมไม่ได้เลย
+ *          → ลบทีละก้อน 120 id + ดึง prev ใส่ limit=5000 (เดิม PostgREST ตัดที่ 1000 เงียบ ๆ)
  *   v1.44: 🧭 แก้ gid สำรองของแท็บ "order" ที่ผิดมาตลอด (1594322176 → 1594522176 · ของเดิมไม่มีอยู่จริง)
  *          + ใส่ gid สำรองให้แท็บ "Order ร้านส่ง" (288498548) ทุกจุดที่เคยหาด้วยชื่ออย่างเดียว
  *          + checkSheetGids() ไว้ตรวจว่าชื่อแท็บกับ gid ยังชี้ที่เดียวกัน
@@ -253,7 +256,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.44-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.45-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1309,7 +1312,9 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
   // อ่านของเดิมไว้ใช้ 2 อย่าง: (1) คงค่าที่ Pre-order-picker มาร์ค (2) กู้คืนถ้า insert ล้ม
   var prev = [];
   try {
-    var pg = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'get', headers:H, muteHttpExceptions:true });
+    /* ⭐ v1.45: ใส่ limit ชัดเจน — ไม่ระบุ PostgREST คืนสูงสุด 1000 แถวเงียบ ๆ
+       บิลที่โตเกิน 1000 แถวจะมองไม่เห็นของเดิมครบ → ลบไม่หมด/เบิ้ลซ้ำ */
+    var pg = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid) + '&limit=5000', { method:'get', headers:H, muteHttpExceptions:true });
     if (pg.getResponseCode()===200) prev = JSON.parse(pg.getContentText()||'[]');
   } catch(_eP){}
   // ⭐ v1.21: กัน re-mirror ทับ "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" ที่ picker เขียนลง Supabase (แต่ไม่ได้เขียนลงชีท)
@@ -1378,13 +1383,17 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
     if (_lockedIds[String(_pid)]) continue;            // จัดแล้ว = ข้าม ไม่ลบ
     _delIds.push(String(_pid));
   }
-  if (_delIds.length) {
+  /* ⭐ v1.45: ลบ "ทีละก้อน" — UrlFetchApp ยิง URL ได้ยาวจำกัด (~2KB)
+     เดิมยัด id ทั้งบิลใน URL เดียว · บิลใหญ่ 373 แถว = URL ~2.7KB → โยน exception ทุกครั้ง
+     ผลคือบิลนั้น "ซ่อมไม่ได้เลย" แถวเบิ้ลค้างถาวร + เตือนรัว (เคสจริง ORD1786182088151) */
+  for (var _c0 = 0; _c0 < _delIds.length; _c0 += 120) {
+    var _part = _delIds.slice(_c0, _c0 + 120);
     var dc = 0, delBody = '';
     try {
-      var del = UrlFetchApp.fetch(base + '?id=in.(' + _delIds.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+      var del = UrlFetchApp.fetch(base + '?id=in.(' + _part.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
       dc = del.getResponseCode(); delBody = del.getContentText();
     } catch (eDel) {
-      _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid, String(eDel));
+      _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid + ' (ก้อนที่ ' + (Math.floor(_c0/120)+1) + ')', String(eDel));
       return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · sync รอบหน้าจะซ่อมให้เอง
     }
     if (dc < 200 || dc >= 300) {
