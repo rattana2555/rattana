@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.50
+ * Rattana Online Order — Apps Script Backend  v1.51
+ *   v1.51: 📢 "สินค้าแนะนำ" เด้งเข้าห้อง Discord ของตัวเอง (แยกจากห้องออเดอร์)
  *   v1.50: 🐛 "แนะนำแล้วไม่ลงชีท ไม่ส่ง Discord" — v1.47 กันซ้ำด้วยบาร์โค้ดอย่างเดียว
  *          ใครแนะนำสินค้าที่เคยมีคนแนะนำแล้ว = เงียบ ไม่เขียนอะไร แต่แอปขึ้นหน้าขอบคุณ (no-cors อ่านคำตอบไม่ได้)
  *          → กันซ้ำเป็น "บาร์โค้ด + ร้าน" · + doGet suggestCheck ให้แอปเช็คได้จริง
@@ -151,6 +152,7 @@ var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้อง�
 var DISCORD_WEBHOOK_ORDER_W1 = 'PASTE_DISCORD_WEBHOOK_ORDER_W1';   // #order-roo-w1
 var DISCORD_WEBHOOK_ORDER_W2 = 'PASTE_DISCORD_WEBHOOK_ORDER_W2';   // #order-roo-w2  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
 var DISCORD_WEBHOOK_ORDER_W3 = 'PASTE_DISCORD_WEBHOOK_ORDER_W3';   // #order-roo-w3  (ยังไม่มีห้องนี้ใน Discord — สร้างห้องก่อน)
+var DISCORD_WEBHOOK_SUGGEST  = 'PASTE_DISCORD_WEBHOOK_SUGGEST';   // ⭐ v1.51: ห้อง "สินค้าแนะนำ" โดยเฉพาะ (แยกจากห้องออเดอร์ จะได้ไม่จมหาย)
 var DISCORD_WEBHOOK_ORDER_W4 = 'PASTE_DISCORD_WEBHOOK_ORDER_W4';   // #order-roo-w4 ✅ ใช้งานแล้ว
 
 // ───── Supabase (เก็บออเดอร์ลงฐานข้อมูลด้วย — dual-write) ─────
@@ -279,7 +281,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.50-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.51-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -660,8 +662,11 @@ function handleSuggest(d){
 
 /* เด้งเข้า Discord ห้องเดียวกับออเดอร์ของคลังนั้น — แอดมินจะได้เห็นทันทีไม่ต้องเฝ้าชีท */
 function pushDiscordSuggest_(row){
-  var hook = discordOrderHook_(row[11]);
-  if (!hook.url || hook.url.indexOf('PASTE') >= 0) return;
+  /* ⭐ v1.51: เข้าห้อง "สินค้าแนะนำ" โดยเฉพาะ · ยังไม่ตั้ง = ตกไปห้องออเดอร์ตามคลังเหมือนเดิม (ไม่หาย) */
+  var url = DISCORD_WEBHOOK_SUGGEST;
+  if (!url || url.indexOf('PASTE') >= 0) url = discordOrderHook_(row[11]).url;
+  if (!url || url.indexOf('PASTE') >= 0) return;
+  var hook = { url: url };
   var lines = [
     '**ร้าน :** ' + (row[2]||'-') + (row[4] ? (' (' + row[4] + ')') : ''),
     '**บาร์โค้ด :** ' + (row[5]||'-'),
