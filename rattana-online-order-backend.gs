@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.46
+ * Rattana Online Order — Apps Script Backend  v1.47
+ *   v1.47: 💡 "สินค้าแนะนำ" — ลูกค้าสแกนไม่เจอบาร์ → เสนอสินค้า (ชื่อ+ราคา+รูปหน้า/หลัง)
+ *          ชีท "สินค้าแนะนำ" สร้างเองครั้งแรกที่มีคนส่ง · รูปเก็บ Drive ชีทเก็บลิงก์ · ไม่มีคอลัมน์สถานะ
+ *          บาร์โค้ดที่เคยแนะนำแล้วไม่เขียนซ้ำ + เด้งเข้า Discord ห้องตามคลัง
  *   v1.46: 🛠️ เมนู "ซ่อมข้อมูล" ในชีท — ล้างแถวเบิ้ล / ดันขึ้น Supabase / เติมรหัสบรรทัด / ซ่อมคลัง / ตรวจ gid
  *          กดจากในชีทได้เลย มีป๊อปอัปบอกผล ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน
  *   v1.45: 🧨 ต้นตอจริงของ "DELETE พัง (network)" = URL ยาวเกินลิมิต UrlFetchApp (~2KB)
@@ -226,6 +229,7 @@ function doPost(e) {
     if (data.action === 'linkUid')  return json(handleLinkUid(data));
     if (data.action === 'specialUid') return json(handleSpecialUid(data));   // ร้านส่งเข้าผ่าน LINE → เก็บ User ID
     if (data.action === 'saveCart') return json(handleSaveCart(data));
+    if (data.action === 'suggest')  return json(handleSuggest(data));   // ⭐ v1.47: ลูกค้าแนะนำสินค้าที่ไม่มีในระบบ
     return json({ ok:false, error:'unknown action' });
   } catch (err) {
     return json({ ok:false, error:String(err) });
@@ -258,7 +262,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.46-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.47-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -524,6 +528,112 @@ function handleRegister(d) {
   try { pushDiscordNewShop(d); } catch (e) {}   // เด้งแจ้ง "เปิดร้านค้าใหม่" เข้า Discord
   try { syncFollowerShops(); } catch (e) {}     // จับคู่ชื่อร้านให้ผู้ติดตามที่ uid ตรงกับร้านนี้
   return { ok:true, message:'registered' };
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ⭐ v1.47 — "สินค้าแนะนำ" : ลูกค้าสแกนแล้วไม่เจอบาร์โค้ด → เสนอให้ร้านสั่งเข้ามา
+   ชีท "สินค้าแนะนำ" อยู่ไฟล์เดียวกับ order (18RSfuDd…) · สร้างเองครั้งแรกที่มีคนส่ง
+   รูปเก็บใน Drive โฟลเดอร์ "ROO สินค้าแนะนำ" → ชีทเก็บแค่ลิงก์ (ไม่ยัด base64 ลงเซลล์ ชีทจะอืด)
+   ═══════════════════════════════════════════════════════════════════ */
+var SUGGEST_SHEET_NAME = 'สินค้าแนะนำ';
+var SUGGEST_HEAD = ['วันที่','เวลา','ชื่อร้าน','รหัสร้าน','เบอร์โทร','บาร์โค้ด','ชื่อสินค้า','ราคาขาย',
+                    'รูปหน้า','รูปหลัง','เซลล์','คลัง','ผู้ตรวจ','หมายเหตุ'];
+
+function ensureSuggestSheet_(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(SUGGEST_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SUGGEST_SHEET_NAME);
+    sh.getRange(1,1,1,SUGGEST_HEAD.length).setValues([SUGGEST_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(7, 260);   // ชื่อสินค้า
+    sh.setColumnWidth(9, 200); sh.setColumnWidth(10, 200);   // ลิงก์รูป
+    sh.getRange(2,6,sh.getMaxRows()-1,1).setNumberFormat('@');   // บาร์โค้ดเป็นข้อความ (0 นำหน้าไม่หาย)
+  }
+  return sh;
+}
+/* โฟลเดอร์เก็บรูป — หาโฟลเดอร์เดิมก่อน ไม่มีค่อยสร้าง (กันสร้างซ้ำทุกครั้ง) */
+function suggestFolder_(){
+  var NAME = 'ROO สินค้าแนะนำ';
+  var it = DriveApp.getFoldersByName(NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(NAME);
+}
+/* dataURL (image/jpeg;base64,...) → ไฟล์ใน Drive → ลิงก์เปิดดู · ล้มเหลวคืน '' ไม่ให้ทั้งงานพัง */
+function saveSuggestPhoto_(dataUrl, name){
+  try{
+    var s = String(dataUrl||'');
+    var m = s.match(/^data:([^;]+);base64,(.+)$/);
+    if (!m) return '';
+    var blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], name + '.jpg');
+    var f = suggestFolder_().createFile(blob);
+    try{ f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }catch(e){}
+    return f.getUrl();
+  }catch(e){ try{ Logger.log('[suggest photo] ' + e); }catch(_){} return ''; }
+}
+
+function handleSuggest(d){
+  var bc   = String(d.barcode||'').trim();
+  var name = String(d.name||'').trim();
+  if (!name) return { ok:false, error:'no name' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(15000); } catch(e){}
+  try {
+    var sh = ensureSuggestSheet_();
+    // เคยมีคนแนะนำบาร์โค้ดนี้แล้ว → ไม่เขียนซ้ำ บอกกลับไปว่ารับเรื่องแล้ว
+    if (bc) {
+      var last = sh.getLastRow();
+      if (last > 1) {
+        var col = sh.getRange(2, 6, last-1, 1).getValues();   // คอลัมน์ 6 = บาร์โค้ด
+        for (var i=0;i<col.length;i++){
+          if (String(col[i][0]||'').trim() === bc) return { ok:true, dup:true, message:'already suggested' };
+        }
+      }
+    }
+    var now = new Date();
+    var pf = saveSuggestPhoto_(d.photoFront, 'front_' + bc + '_' + now.getTime());
+    var pb = saveSuggestPhoto_(d.photoBack,  'back_'  + bc + '_' + now.getTime());
+    var row = [
+      Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
+      Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),
+      String(d.customerName||''), String(d.shopCode||''), String(d.phone||''),
+      bc, name, (Number(d.price)||0),
+      pf, pb,
+      String(d.salemanName||''), String(d.warehouse||''),
+      '', ''   // ผู้ตรวจ / หมายเหตุ — แอดมินกรอกเอง
+    ];
+    var r = sh.getLastRow() + 1;
+    sh.getRange(r, 6).setNumberFormat('@');           // บาร์โค้ดเป็นข้อความ
+    sh.getRange(r, 1, 1, row.length).setValues([row]);
+    SpreadsheetApp.flush();
+    try { pushDiscordSuggest_(row); } catch(e){}
+    return { ok:true, message:'suggested' };
+  } catch (err) {
+    return { ok:false, error:String(err) };
+  } finally { try{ lock.releaseLock(); }catch(e){} }
+}
+
+/* เด้งเข้า Discord ห้องเดียวกับออเดอร์ของคลังนั้น — แอดมินจะได้เห็นทันทีไม่ต้องเฝ้าชีท */
+function pushDiscordSuggest_(row){
+  var hook = discordOrderHook_(row[11]);
+  if (!hook.url || hook.url.indexOf('PASTE') >= 0) return;
+  var lines = [
+    '**ร้าน :** ' + (row[2]||'-') + (row[4] ? (' (' + row[4] + ')') : ''),
+    '**บาร์โค้ด :** ' + (row[5]||'-'),
+    '**สินค้า :** ' + (row[6]||'-'),
+    '**ราคาขายหน้าร้าน :** ' + numFmt(row[7]||0) + ' บาท',
+    '**เซลล์ :** (' + (row[11]||'-') + ') ' + (row[10]||'-')
+  ];
+  if (row[8]) lines.push('[รูปด้านหน้า](' + row[8] + ')' + (row[9] ? (' · [รูปด้านหลัง](' + row[9] + ')') : ''));
+  UrlFetchApp.fetch(hook.url, { method:'post', contentType:'application/json',
+    payload: JSON.stringify({ username:'Roo', embeds:[{ title:'💡 ลูกค้าแนะนำสินค้าใหม่',
+      description: lines.join('\n'), color:0xc9a84c }] }), muteHttpExceptions:true });
+}
+// ▶ สร้างชีท "สินค้าแนะนำ" เดี๋ยวนี้ (เลือกแล้วกด Run — หรือรอให้สร้างเองตอนมีคนส่งครั้งแรกก็ได้)
+function setupSuggestSheet(){
+  var sh = ensureSuggestSheet_();
+  Logger.log('✅ ชีท "' + sh.getName() + '" พร้อมแล้ว · คอลัมน์: ' + SUGGEST_HEAD.join(' | '));
+  return sh.getName();
 }
 
 /* ───────── แจ้งเตือน "เปิดร้านค้าใหม่" เข้า Discord (ตอนลงทะเบียน) ───────── */
@@ -1961,6 +2071,7 @@ function onOpenMenu(){
       .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
       .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
       .addSeparator()
+      .addItem('💡 สร้างชีท "สินค้าแนะนำ"', 'menuSetupSuggest')
       .addItem('🧭 ตรวจ gid ของแท็บ', 'menuCheckGids')
       .addToUi();
   }catch(e){}
@@ -1977,6 +2088,7 @@ function _menuRun_(title, fn){
 function menuFixDupBills(){ _menuRun_('ล้างแถวเบิ้ล', function(){ fixDupBills(); return 'เขียนทับบิลที่เคยเบิ้ลจากชีทเรียบร้อย'; }); }
 function menuFixLineIds(){ _menuRun_('เติมรหัสบรรทัด', function(){ fixLineIds(); return 'เติมรหัสบรรทัด <orderId>-001 ให้แถวที่ยังไม่มี'; }); }
 function menuFixShipWh(){  _menuRun_('ซ่อมคลัง/คลังส่ง', function(){ fixShipWarehouse(); return 'อัปเดตคลัง/คลังส่ง ตาม Data Center'; }); }
+function menuSetupSuggest(){ _menuRun_('สร้างชีทสินค้าแนะนำ', function(){ return 'ชีท "' + setupSuggestSheet() + '" พร้อมใช้แล้ว'; }); }
 function menuCheckGids(){  _menuRun_('ตรวจ gid ของแท็บ', function(){ checkSheetGids(); return 'ดูผลใน บันทึกการดำเนินการ'; }); }
 /* ดันชีท → Supabase · ทำได้ทีละส่วนแล้วจำจุดค้างไว้ → เมนูจะบอกเองว่าต้องกดซ้ำไหม */
 function menuResyncSupabase(){
