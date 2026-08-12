@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.39
+ * Rattana Online Order — Apps Script Backend  v1.40
+ *   v1.40: 🔖 คอลัมน์ lineId = "รหัสบรรทัดจริง" <orderId>-001 แบบเดียวกับ Sales App
+ *          เดิมเก็บ LINE userId (ซ้ำกับคอลัมน์ email · ทุกแถวของร้านเดียวกันค่าเหมือนกันหมด) → ไล่บั๊ก/จับคู่แถวยาก
+ *          + fixLineIds() เติมรหัสให้แถวเก่าในชีท (previewFixLineIds() = ดูก่อน)
  *   v1.39: 🏭 ยึด Data Center ทั้ง 2 คอลัมน์ — 'คลัง' = คลังเซลล์ · 'คลังส่ง' = คลังส่ง (ผู้ใช้สั่ง 11/08)
  *          เดิม 'คลัง' ได้ค่ามาจากชีท Users (คอลัมน์คลังส่งของเซลล์) → ผิด 1,429 แถว (ROW301/ROW304 ควร W3 แต่ลง W1)
  *          fixShipWarehouse() ซ่อมทั้ง 2 คอลัมน์แล้ว
@@ -238,7 +241,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.39-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.40-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -875,6 +878,23 @@ function captureSpecialUid_(uid, phone){
    - แถวเดิม (orderId + บาร์โค้ด + รูปแบบ + หน่วย ตรงกัน) → อัปเดตเฉพาะ "สถานะอนุมัติ / จำนวน / ราคา / ยอดเงินรวม"
      *ไม่ลบแถว ไม่แตะคอลัมน์อื่น* (ผู้อนุมัติ/วันกำหนดส่ง/billId/สถานะจัด ฯลฯ ที่แอดมินกรอกไว้ยังอยู่ครบ) */
 // รูปแบบมีแค่ "ขาย"/"แถม" — ค่าหน่วยที่หลุดมา (CS/PA/EA) หรืออื่นๆ ที่ไม่ใช่ "แถม" ถือเป็น "ขาย"
+/* ⭐ v1.40 — รหัสบรรทัดจริง (แบบเดียวกับ Sales App): <orderId>-001, -002, ...
+   ออกเลขต่อจากที่มีอยู่แล้วในบิล (d._lineSeq ตั้งไว้ตอนสแกนแถวของ orderId นี้)
+   → draft ที่ทยอยโตทีละรายการก็ไม่ซ้ำ · เขียนครั้งเดียวตอน append แล้วไม่แก้ย้อนหลังอีกเลย */
+function _nextLineId_(d){
+  if(!d || !d.orderId) return '';
+  var n = (Number(d._lineSeq)||0) + 1;
+  d._lineSeq = n;
+  return String(d.orderId).trim() + '-' + (n < 1000 ? ('00'+n).slice(-3) : String(n));
+}
+// รหัสบรรทัดของบิลนี้หรือเปล่า (ใช้ทั้งตอนออกเลขต่อ และตอนซ่อมแถวเก่า)
+function _lineSeqOf_(v, oid){
+  var pfx = String(oid||'').trim() + '-';
+  var s = String(v||'').trim();
+  if (!pfx || s.indexOf(pfx) !== 0) return 0;
+  var m = s.slice(pfx.length).match(/^(\d+)$/);
+  return m ? Number(m[1]) : 0;
+}
 function typeKey(t){ return String(t||'').trim()==='แถม' ? 'แถม' : 'ขาย'; }
 function lineKey(barcode, type, unit){
   return String(barcode||'').trim() + '|' + typeKey(type) + '|' + String(unit||'').trim();
@@ -953,6 +973,16 @@ function writeOrderToSheet(d, opts) {
        เดิม: 1 รายการ = 4-10 setValue → บิล 30-50 รายการ = 150-400 คำสั่ง ใช้เวลา 30-90 วินาที
        ผลคือแอปรอยืนยันไม่ทัน (poll ~25 วิ) → ขึ้น "เน็ตไม่เสถียร" ทั้งที่หลังบ้านยังเขียนอยู่ → ลูกค้ากดซ้ำ = หมุนค้างวนไม่จบ
        ตอนนี้: เขียน 1 ครั้ง/คอลัมน์ (คงที่ ~10 ครั้ง ไม่ว่าบิลกี่รายการ) + แถวใหม่ยิงทีเดียว → จบใน 2-4 วิ */
+    /* ⭐ v1.40: ไล่ดู lineId ที่มีอยู่แล้วในบิลนี้ → ออกเลขต่อ ไม่ซ้ำของเดิม */
+    var lidCol = col('lineId'), _maxSeq = 0;
+    if (lidCol >= 0 && d.orderId) {
+      for (var _si=0; _si<block.length; _si++){
+        var _sn = _lineSeqOf_(block[_si][lidCol], d.orderId);
+        if (_sn > _maxSeq) _maxSeq = _sn;
+      }
+    }
+    d._lineSeq = _maxSeq;
+
     var edits = {};   // edits[คอลัมน์] = { แถว(index ใน block) : ค่าใหม่ }
     function put(i, c, v){ if (c < 0 || i == null || i < 0) return; (edits[c] || (edits[c] = {}))[i] = v; }
 
@@ -1065,7 +1095,7 @@ function buildOrderRow_(headers, d, it) {
     'ยอดเงินรวม': (it.total || 0), 'orderId': d.orderId || '',
     'วันกำหนดส่ง': (it.billGroup ? String(it.billGroup) : ''),   // ⭐ v1.36: กลุ่มบิล 1-4 ของร้านส่ง (ร้านปกติ = ว่าง)
     'สถานะอนุมัติ': it.status || d.status || '',   // รออนุมัติ / อนุมัติ / ไม่อนุมัติ
-    'lineId': d.uid || '',                         // LINE userId
+    'lineId': _nextLineId_(d),                     // ⭐ v1.40: รหัสบรรทัดจริง <orderId>-001 (LINE userId อยู่คอลัมน์ email อยู่แล้ว)
     'billId': (((it.status||d.status)==='อนุมัติ' && d._billId) ? d._billId : (d.orderId || '')),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม
     'โปรที่ใช้': it.promo || '',
     'หมายเหตุ': d.note || '',
@@ -1431,6 +1461,48 @@ function _fixShipWh_(dryRun){
     Logger.log('  sync ขึ้น Supabase แล้ว ' + done + ' บิล');
   });
   Logger.log(dryRun ? '(dry-run — ไม่ได้เขียนอะไรลงชีท)' : ('✅ เสร็จ — แก้ทั้งหมด ' + grand + ' แถว'));
+}
+
+/* ▶ ⭐ v1.40 — เติม "รหัสบรรทัด" ให้แถวเก่าในชีท (แถวที่ lineId ยังเป็น LINE userId / ว่าง)
+   previewFixLineIds() = ดูก่อนไม่เขียน · fixLineIds() = เขียนจริง
+   *แตะเฉพาะคอลัมน์ lineId* · แถวที่มีรหัสบรรทัดถูกต้องอยู่แล้วไม่ยุ่ง (รันซ้ำได้ ปลอดภัย)
+   ⚠️ ทำเฉพาะ "ชีท" เท่านั้น (เร็ว จบในรันเดียว) — ฝั่ง Supabase ค่อยตามทีหลัง */
+function fixLineIds(){ return _fixLineIds_(false); }
+function previewFixLineIds(){ return _fixLineIds_(true); }
+function _fixLineIds_(dryRun){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), grand = 0;
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(name){
+    var sh = ss.getSheetByName(name); if(!sh) return;
+    var last = sh.getLastRow(); if(last<2) return;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+    var cOid=ci('orderId'), cLid=ci('lineId');
+    if(cOid<0 || cLid<0){ Logger.log(name+': ไม่เจอคอลัมน์ orderId/lineId'); return; }
+    var oids = sh.getRange(2,cOid+1,last-1,1).getValues();
+    var lids = sh.getRange(2,cLid+1,last-1,1).getValues();
+    // รอบแรก: หาเลขสูงสุดที่ "ถูกต้องอยู่แล้ว" ของแต่ละบิล
+    var maxSeq = {};
+    for(var i=0;i<oids.length;i++){
+      var o = String(oids[i][0]||'').trim(); if(!o) continue;
+      var n = _lineSeqOf_(lids[i][0], o);
+      if(n > (maxSeq[o]||0)) maxSeq[o] = n;
+    }
+    // รอบสอง: เติมให้แถวที่ยังไม่มีรหัสบรรทัด (เรียงตามลำดับแถวในชีท)
+    var fixed = 0, bills = {};
+    for(var j=0;j<oids.length;j++){
+      var o2 = String(oids[j][0]||'').trim(); if(!o2) continue;
+      if(_lineSeqOf_(lids[j][0], o2)) continue;             // มีรหัสถูกต้องแล้ว → ข้าม
+      var nx = (maxSeq[o2]||0) + 1; maxSeq[o2] = nx;
+      lids[j][0] = o2 + '-' + (nx < 1000 ? ('00'+nx).slice(-3) : String(nx));
+      fixed++; bills[o2] = 1;
+    }
+    Logger.log(name + ' : เติมรหัสบรรทัด ' + fixed + ' แถว (' + Object.keys(bills).length + ' บิล)');
+    if(!fixed || dryRun) return;
+    sh.getRange(2,cLid+1,lids.length,1).setNumberFormat('@').setValues(lids);
+    SpreadsheetApp.flush();
+    grand += fixed;
+  });
+  Logger.log(dryRun ? '(dry-run — ไม่ได้เขียนอะไร)' : ('✅ เสร็จ — เติมรหัสบรรทัดรวม ' + grand + ' แถว'));
 }
 
 // ▶ Backfill: re-sync ทุก orderId จากชีท → Supabase (แก้แถวที่ค้างสถานะเก่า เช่นค้าง "รออนุมัติ" ทั้งที่ลบไปแล้ว)
