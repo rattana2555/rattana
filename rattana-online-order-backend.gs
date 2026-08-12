@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.49
+ * Rattana Online Order — Apps Script Backend  v1.50
+ *   v1.50: 🐛 "แนะนำแล้วไม่ลงชีท ไม่ส่ง Discord" — v1.47 กันซ้ำด้วยบาร์โค้ดอย่างเดียว
+ *          ใครแนะนำสินค้าที่เคยมีคนแนะนำแล้ว = เงียบ ไม่เขียนอะไร แต่แอปขึ้นหน้าขอบคุณ (no-cors อ่านคำตอบไม่ได้)
+ *          → กันซ้ำเป็น "บาร์โค้ด + ร้าน" · + doGet suggestCheck ให้แอปเช็คได้จริง
  *   v1.49: 🔑 DriveApp ต้องใช้ scope 'drive' เต็ม — 'drive.file' ที่ใส่ไว้ใน v1.48 ใช้ไม่ได้
  *          (log: Specified permissions are not sufficient to call DriveApp.createFolder)
  *   v1.48: 🖼️ ชีทสินค้าแนะนำ — รูปไม่ขึ้นเพราะ manifest ไม่มีสิทธิ์ Drive (DriveApp โยน error โดน catch กลืน)
@@ -248,6 +251,14 @@ function doGet(e) {
     var r = getCartFor(p.phone);
     return p.callback ? jsonp(p.callback, r) : json(r);   // JSONP = อ่านข้าม origin จากเบราว์เซอร์ได้
   }
+  if (p.action === 'suggestCheck') {   // ⭐ v1.50: ร้านนี้เคยแนะนำบาร์โค้ดนี้ไปแล้วหรือยัง (ให้แอปเช็คก่อน/หลังส่ง)
+    var rsg = { ok:true, exists:false };
+    try {
+      var _sh = ensureSuggestSheet_();
+      rsg.exists = suggestExists_(_sh, String(p.barcode||'').trim(), { shopCode:p.code, customerName:p.shop });
+    } catch(e){ rsg = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, rsg) : json(rsg);
+  }
   if (p.action === 'getOrders') {
     var ro = getOrdersFor(p.shop, p.uid, p.code);
     return p.callback ? jsonp(p.callback, ro) : json(ro);
@@ -268,7 +279,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.49-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.50-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -592,6 +603,21 @@ function saveSuggestPhoto_(dataUrl, name){
   }
 }
 
+/* ⭐ v1.50 — ร้านนี้เคยแนะนำบาร์โค้ดนี้แล้วหรือยัง (จับร้านด้วยรหัสร้าน ไม่มีก็ใช้ชื่อร้าน) */
+function suggestKeyOf_(code, name){
+  code = String(code||'').trim();
+  return code ? ('C:'+code) : ('N:'+String(name||'').trim());
+}
+function suggestExists_(sh, bc, d){
+  var last = sh.getLastRow(); if (last < 2) return false;
+  var me = suggestKeyOf_(d.shopCode, d.customerName);
+  var V = sh.getRange(2, 3, last-1, 4).getValues();   // C=ชื่อร้าน D=รหัสร้าน E=เบอร์ F=บาร์โค้ด
+  for (var i=0;i<V.length;i++){
+    if (String(V[i][3]||'').trim() !== bc) continue;
+    if (suggestKeyOf_(V[i][1], V[i][0]) === me) return true;
+  }
+  return false;
+}
 function handleSuggest(d){
   var bc   = String(d.barcode||'').trim();
   var name = String(d.name||'').trim();
@@ -600,16 +626,10 @@ function handleSuggest(d){
   try { lock.waitLock(15000); } catch(e){}
   try {
     var sh = ensureSuggestSheet_();
-    // เคยมีคนแนะนำบาร์โค้ดนี้แล้ว → ไม่เขียนซ้ำ บอกกลับไปว่ารับเรื่องแล้ว
-    if (bc) {
-      var last = sh.getLastRow();
-      if (last > 1) {
-        var col = sh.getRange(2, 6, last-1, 1).getValues();   // คอลัมน์ 6 = บาร์โค้ด
-        for (var i=0;i<col.length;i++){
-          if (String(col[i][0]||'').trim() === bc) return { ok:true, dup:true, message:'already suggested' };
-        }
-      }
-    }
+    /* ⭐ v1.50: กันซ้ำเป็น "บาร์โค้ด + ร้าน" (เดิมกันด้วยบาร์โค้ดอย่างเดียว)
+       ร้านอื่นแนะนำสินค้าตัวเดียวกัน = ต้องเขียนทุกครั้ง → รู้ว่ามีกี่ร้านที่อยากได้ = สัญญาณสั่งของ
+       ร้านเดิมกดซ้ำเท่านั้นที่ข้าม (กันกดรัว) */
+    if (bc && suggestExists_(sh, bc, d)) return { ok:true, dup:true, message:'already suggested' };
     var now = new Date();
     _SUGGEST_ERR = '';
     var pf = saveSuggestPhoto_(d.photoFront, 'front_' + bc + '_' + now.getTime());
