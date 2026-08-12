@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.41
+ * Rattana Online Order — Apps Script Backend  v1.42
+ *   v1.42: 🛒 ร้านส่ง — ตะกร้า (draft) ลงชีทอย่างเดียว · กดยืนยันแล้วค่อยขึ้น Supabase
+ *          ลูกค้าร้านส่งสั่งทีละ 200+ รายการแล้วค้างหลายวัน → เดิมขยับตะกร้าทีนึงเขียน Supabase ใหม่ทั้งบิล
+ *          ตะกร้าร่วมข้ามเครื่องอ่านจากชีทอยู่แล้ว (getPendingFor) → ลูกค้าไม่กระทบ
  *   v1.41: 🩹 แก้ "Supabase mirror ล้ม" เด้งรัว + แถวเบิ้ล
  *          ① ยิง INSERT ซ้ำต้องลบก่อนเสมอ (รอบก่อนอาจเข้าไปแล้วแต่คำตอบหาย → เบิ้ล 221→373 แถว)
  *          ② ตัวกันสแปมแจ้งเตือนย้ายจาก ScriptProperties → CacheService (เดิมหลาย execution หลุดพร้อมกัน)
@@ -244,7 +247,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.41-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.42-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1166,7 +1169,9 @@ function handleOrder(d) {
   if (!r.ok) return r;
   try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
   try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
-  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ) / SUPA_ALL=false = เดิม
+  // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ)
+  // ⭐ v1.42: สำหรับ "ร้านส่ง" นี่คือจุดเดียวที่ข้อมูลขึ้น Supabase (draft ลงแค่ชีท)
+  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   return { ok:true, message:'order saved', count:r.count };
 }
@@ -1182,7 +1187,16 @@ function handleSyncOrder(d) {
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, skipIfConfirmed:true})
                   : writeOrderToSheet(d, {skipIfConfirmed:true});
   if (!r.ok) return r;
-  try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}   // draft/ลบสินค้า → mirror ทั้งบิลจากชีท (รวม "ไม่อนุมัติ" ตอนลูกค้าลบ) กัน Supabase ค้างสถานะเก่า
+  /* ⭐ v1.42 — ร้านส่ง (Order ร้านส่ง): draft ลง "ชีทอย่างเดียว" ไม่แตะ Supabase
+     ลูกค้าร้านส่งบางรายสั่งทีละ 200+ รายการแล้วค้างในตะกร้าหลายวัน → ขยับตะกร้าทีนึงต้องลบ+เขียน
+     Supabase ใหม่ทั้งบิล = หนัก timeout บ่อย เกิดแถวเบิ้ล + แจ้งเตือนรัว (เคสจริง ORD1786182088151)
+     ตะกร้าร่วมข้ามเครื่องอ่านจากชีท (getPendingFor) อยู่แล้ว → ลูกค้าไม่รู้สึกอะไร
+     พอ "กดยืนยัน" handleOrder จะ mirror ทั้งบิลขึ้น Supabase ทีเดียวจบ */
+  try {
+    if (special) { /* ข้าม — รอตอนกดยืนยัน */ }
+    else if (SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, 'roo_sales');
+    else pushOrderToSupabase(d, 'roo_sales');
+  } catch (e) {}
   return { ok:true, message:'order synced', count:r.count };
 }
 
