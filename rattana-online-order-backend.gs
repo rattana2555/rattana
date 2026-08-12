@@ -1,5 +1,9 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.47
+ * Rattana Online Order — Apps Script Backend  v1.48
+ *   v1.48: 🖼️ ชีทสินค้าแนะนำ — รูปไม่ขึ้นเพราะ manifest ไม่มีสิทธิ์ Drive (DriveApp โยน error โดน catch กลืน)
+ *          + scope drive.file · จำ folder id · อัปล้มเขียนสาเหตุลง "หมายเหตุ"
+ *          + เวลา/รหัสร้าน/เบอร์/บาร์โค้ด เป็นข้อความ (เวลา 15.02 เคยกลายเป็น 15.2 · เบอร์ 0 หน้าหาย)
+ *          + authorizeDrive() ขอสิทธิ์ · fixSuggestFormat() ซ่อมแถวเก่า
  *   v1.47: 💡 "สินค้าแนะนำ" — ลูกค้าสแกนไม่เจอบาร์ → เสนอสินค้า (ชื่อ+ราคา+รูปหน้า/หลัง)
  *          ชีท "สินค้าแนะนำ" สร้างเองครั้งแรกที่มีคนส่ง · รูปเก็บ Drive ชีทเก็บลิงก์ · ไม่มีคอลัมน์สถานะ
  *          บาร์โค้ดที่เคยแนะนำแล้วไม่เขียนซ้ำ + เด้งเข้า Discord ห้องตามคลัง
@@ -262,7 +266,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.47-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.48-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -549,27 +553,40 @@ function ensureSuggestSheet_(){
     sh.setFrozenRows(1);
     sh.setColumnWidth(7, 260);   // ชื่อสินค้า
     sh.setColumnWidth(9, 200); sh.setColumnWidth(10, 200);   // ลิงก์รูป
-    sh.getRange(2,6,sh.getMaxRows()-1,1).setNumberFormat('@');   // บาร์โค้ดเป็นข้อความ (0 นำหน้าไม่หาย)
+    var _rows = sh.getMaxRows()-1;   // v1.48: เวลา(B) + รหัสร้าน/เบอร์/บาร์โค้ด(D,E,F) เป็นข้อความทั้งคอลัมน์
+    sh.getRange(2,2,_rows,1).setNumberFormat('@');
+    sh.getRange(2,4,_rows,3).setNumberFormat('@');
   }
   return sh;
 }
 /* โฟลเดอร์เก็บรูป — หาโฟลเดอร์เดิมก่อน ไม่มีค่อยสร้าง (กันสร้างซ้ำทุกครั้ง) */
 function suggestFolder_(){
-  var NAME = 'ROO สินค้าแนะนำ';
-  var it = DriveApp.getFoldersByName(NAME);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(NAME);
+  /* ⭐ v1.48: จำ folder id ไว้ใน ScriptProperties — สิทธิ์ drive.file (แคบสุด) มองเห็นเฉพาะไฟล์
+     ที่สคริปต์สร้างเอง ค้นด้วยชื่อทั้ง Drive ไม่ได้ · และไม่ต้องค้นซ้ำทุกครั้งด้วย */
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('suggest_folder_id');
+  if (id) { try { return DriveApp.getFolderById(id); } catch(e){} }
+  var f = DriveApp.createFolder('ROO สินค้าแนะนำ');
+  try { props.setProperty('suggest_folder_id', f.getId()); } catch(e){}
+  return f;
 }
 /* dataURL (image/jpeg;base64,...) → ไฟล์ใน Drive → ลิงก์เปิดดู · ล้มเหลวคืน '' ไม่ให้ทั้งงานพัง */
+var _SUGGEST_ERR = '';   // ⭐ v1.48: เก็บสาเหตุที่อัปรูปไม่สำเร็จ → เขียนลงคอลัมน์ "หมายเหตุ" (เดิมเงียบสนิท ช่องว่างเปล่า)
 function saveSuggestPhoto_(dataUrl, name){
+  var s = String(dataUrl||'');
+  if (!s) return '';                                  // ไม่ได้ถ่ายมา = ปกติ ไม่ใช่ error
   try{
-    var s = String(dataUrl||'');
     var m = s.match(/^data:([^;]+);base64,(.+)$/);
-    if (!m) return '';
+    if (!m) { _SUGGEST_ERR = 'รูปที่ส่งมาไม่ใช่รูปแบบ dataURL'; return ''; }
     var blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], name + '.jpg');
     var f = suggestFolder_().createFile(blob);
     try{ f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }catch(e){}
     return f.getUrl();
-  }catch(e){ try{ Logger.log('[suggest photo] ' + e); }catch(_){} return ''; }
+  }catch(e){
+    _SUGGEST_ERR = String(e).slice(0,180);
+    try{ Logger.log('[suggest photo] ' + e); }catch(_){}
+    return '';
+  }
 }
 
 function handleSuggest(d){
@@ -591,6 +608,7 @@ function handleSuggest(d){
       }
     }
     var now = new Date();
+    _SUGGEST_ERR = '';
     var pf = saveSuggestPhoto_(d.photoFront, 'front_' + bc + '_' + now.getTime());
     var pb = saveSuggestPhoto_(d.photoBack,  'back_'  + bc + '_' + now.getTime());
     var row = [
@@ -600,10 +618,14 @@ function handleSuggest(d){
       bc, name, (Number(d.price)||0),
       pf, pb,
       String(d.salemanName||''), String(d.warehouse||''),
-      '', ''   // ผู้ตรวจ / หมายเหตุ — แอดมินกรอกเอง
+      '',                                             // ผู้ตรวจ — แอดมินกรอกเอง
+      (_SUGGEST_ERR ? ('⚠️ อัปรูปไม่สำเร็จ: ' + _SUGGEST_ERR) : '')   // v1.48: บอกสาเหตุ ไม่ปล่อยช่องว่างเงียบ ๆ
     ];
     var r = sh.getLastRow() + 1;
-    sh.getRange(r, 6).setNumberFormat('@');           // บาร์โค้ดเป็นข้อความ
+    /* ⭐ v1.48: เวลา/รหัสร้าน/เบอร์โทร/บาร์โค้ด ต้องเป็น "ข้อความ" ก่อนเขียน
+       ไม่งั้น Google Sheet แปลงเป็นตัวเลข → เวลา 15.02 กลายเป็น 15.2 · เบอร์ 08x… เหลือ 8x… (0 หน้าหาย) */
+    sh.getRange(r, 2, 1, 1).setNumberFormat('@');
+    sh.getRange(r, 4, 1, 3).setNumberFormat('@');
     sh.getRange(r, 1, 1, row.length).setValues([row]);
     SpreadsheetApp.flush();
     try { pushDiscordSuggest_(row); } catch(e){}
@@ -629,6 +651,44 @@ function pushDiscordSuggest_(row){
     payload: JSON.stringify({ username:'Roo', embeds:[{ title:'💡 ลูกค้าแนะนำสินค้าใหม่',
       description: lines.join('\n'), color:0xc9a84c }] }), muteHttpExceptions:true });
 }
+/* ▶ ⭐ v1.48 — ขอสิทธิ์ Drive (รันครั้งเดียวหลังอัปเดต) — จะเด้งหน้าขออนุญาต กด "อนุญาต" ได้เลย
+   ถ้าไม่รัน: เว็บแอปเรียก DriveApp ไม่ได้ → รูปไม่ขึ้น ช่องว่างเปล่า (เคสจริง 12/08) */
+function authorizeDrive(){
+  var f = suggestFolder_();
+  Logger.log('✅ สิทธิ์ Drive พร้อมแล้ว · โฟลเดอร์เก็บรูป: ' + f.getName() + '  (' + f.getUrl() + ')');
+  return f.getUrl();
+}
+
+/* ▶ ⭐ v1.48 — ซ่อมแถวเก่าในชีท "สินค้าแนะนำ": เวลา 15.2 → 15.02 · เบอร์ 0 หน้าที่หายไป */
+function fixSuggestFormat(){
+  var sh = ensureSuggestSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) { Logger.log('ยังไม่มีข้อมูล'); return 'ยังไม่มีข้อมูล'; }
+  var n = last - 1;
+  var tm = sh.getRange(2,2,n,1).getValues();       // เวลา
+  var ph = sh.getRange(2,5,n,1).getValues();       // เบอร์โทร
+  var fixT = 0, fixP = 0;
+  for (var i=0;i<n;i++){
+    var v = tm[i][0];
+    if (typeof v === 'number') {                    // 15.02 ถูกเก็บเป็นตัวเลข → คืนเป็นข้อความ
+      var hh = Math.floor(v), mm = Math.round((v - hh) * 100);
+      tm[i][0] = ('0'+hh).slice(-2) + '.' + ('0'+mm).slice(-2); fixT++;
+    }
+    var p = ph[i][0];
+    if (typeof p === 'number') {                    // 828279546 → 0828279546
+      var ps = String(p);
+      ph[i][0] = (ps.length === 9 ? '0' : '') + ps; fixP++;
+    }
+  }
+  sh.getRange(2,2,n,1).setNumberFormat('@').setValues(tm);
+  sh.getRange(2,4,n,3).setNumberFormat('@');
+  sh.getRange(2,5,n,1).setValues(ph);
+  SpreadsheetApp.flush();
+  var msg = 'ซ่อมเวลา ' + fixT + ' แถว · เบอร์โทร ' + fixP + ' แถว';
+  Logger.log('✅ ' + msg);
+  return msg;
+}
+
 // ▶ สร้างชีท "สินค้าแนะนำ" เดี๋ยวนี้ (เลือกแล้วกด Run — หรือรอให้สร้างเองตอนมีคนส่งครั้งแรกก็ได้)
 function setupSuggestSheet(){
   var sh = ensureSuggestSheet_();
@@ -2072,6 +2132,7 @@ function onOpenMenu(){
       .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
       .addSeparator()
       .addItem('💡 สร้างชีท "สินค้าแนะนำ"', 'menuSetupSuggest')
+      .addItem('🖼️ ซ่อมรูปแบบชีทสินค้าแนะนำ (เวลา/เบอร์)', 'menuFixSuggest')
       .addItem('🧭 ตรวจ gid ของแท็บ', 'menuCheckGids')
       .addToUi();
   }catch(e){}
@@ -2089,6 +2150,7 @@ function menuFixDupBills(){ _menuRun_('ล้างแถวเบิ้ล', fu
 function menuFixLineIds(){ _menuRun_('เติมรหัสบรรทัด', function(){ fixLineIds(); return 'เติมรหัสบรรทัด <orderId>-001 ให้แถวที่ยังไม่มี'; }); }
 function menuFixShipWh(){  _menuRun_('ซ่อมคลัง/คลังส่ง', function(){ fixShipWarehouse(); return 'อัปเดตคลัง/คลังส่ง ตาม Data Center'; }); }
 function menuSetupSuggest(){ _menuRun_('สร้างชีทสินค้าแนะนำ', function(){ return 'ชีท "' + setupSuggestSheet() + '" พร้อมใช้แล้ว'; }); }
+function menuFixSuggest(){ _menuRun_('ซ่อมรูปแบบชีทสินค้าแนะนำ', function(){ return fixSuggestFormat(); }); }
 function menuCheckGids(){  _menuRun_('ตรวจ gid ของแท็บ', function(){ checkSheetGids(); return 'ดูผลใน บันทึกการดำเนินการ'; }); }
 /* ดันชีท → Supabase · ทำได้ทีละส่วนแล้วจำจุดค้างไว้ → เมนูจะบอกเองว่าต้องกดซ้ำไหม */
 function menuResyncSupabase(){
