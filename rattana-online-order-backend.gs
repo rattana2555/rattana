@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.45
+ * Rattana Online Order — Apps Script Backend  v1.46
+ *   v1.46: 🛠️ เมนู "ซ่อมข้อมูล" ในชีท — ล้างแถวเบิ้ล / ดันขึ้น Supabase / เติมรหัสบรรทัด / ซ่อมคลัง / ตรวจ gid
+ *          กดจากในชีทได้เลย มีป๊อปอัปบอกผล ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน
  *   v1.45: 🧨 ต้นตอจริงของ "DELETE พัง (network)" = URL ยาวเกินลิมิต UrlFetchApp (~2KB)
  *          บิล 373 แถว ยัด id ทั้งหมดใน URL เดียว = ~2.7KB → พังทุกครั้ง ซ่อมไม่ได้เลย
  *          → ลบทีละก้อน 120 id + ดึง prev ใส่ limit=5000 (เดิม PostgREST ตัดที่ 1000 เงียบ ๆ)
@@ -256,7 +258,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.45-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.46-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1951,7 +1953,42 @@ function onOpenMenu(){
       .addItem('👀 ดูก่อน: ร้านส่ง — เซลล์/รูท/วันส่ง ที่ยังไม่ตรงรหัสร้าน', 'menuPreviewFixSpecial')
       .addItem('🔧 ซ่อมเลย: ร้านส่ง — เซลล์/รูท/วันส่ง ตามรหัสร้านรายบรรทัด', 'menuFixSpecial')
       .addToUi();
+    /* ⭐ v1.46 — เมนูซ่อมข้อมูล: กดจากในชีทได้เลย ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน */
+    SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
+      .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase', 'menuFixDupBills')
+      .addItem('2️⃣ ดันข้อมูลชีท → Supabase ทั้งหมด (กดซ้ำได้)', 'menuResyncSupabase')
+      .addSeparator()
+      .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
+      .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
+      .addSeparator()
+      .addItem('🧭 ตรวจ gid ของแท็บ', 'menuCheckGids')
+      .addToUi();
   }catch(e){}
+}
+/* ⭐ v1.46 — ตัวเชื่อมเมนู: รันแล้วเด้งป๊อปอัปบอกผล (ไม่ต้องไปเปิด Log เอง) */
+function _menuRun_(title, fn){
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var t0 = new Date().getTime();
+    var msg = fn() || '';
+    ui.alert(title, (msg ? String(msg) + '\n\n' : '') + 'เสร็จแล้ว (' + Math.round((new Date().getTime()-t0)/1000) + ' วินาที)\n\nดูรายละเอียดได้ที่ ส่วนขยาย → Apps Script → บันทึกการดำเนินการ', ui.ButtonSet.OK);
+  } catch(e){ ui.alert(title + ' — ผิดพลาด', String(e), ui.ButtonSet.OK); }
+}
+function menuFixDupBills(){ _menuRun_('ล้างแถวเบิ้ล', function(){ fixDupBills(); return 'เขียนทับบิลที่เคยเบิ้ลจากชีทเรียบร้อย'; }); }
+function menuFixLineIds(){ _menuRun_('เติมรหัสบรรทัด', function(){ fixLineIds(); return 'เติมรหัสบรรทัด <orderId>-001 ให้แถวที่ยังไม่มี'; }); }
+function menuFixShipWh(){  _menuRun_('ซ่อมคลัง/คลังส่ง', function(){ fixShipWarehouse(); return 'อัปเดตคลัง/คลังส่ง ตาม Data Center'; }); }
+function menuCheckGids(){  _menuRun_('ตรวจ gid ของแท็บ', function(){ checkSheetGids(); return 'ดูผลใน บันทึกการดำเนินการ'; }); }
+/* ดันชีท → Supabase · ทำได้ทีละส่วนแล้วจำจุดค้างไว้ → เมนูจะบอกเองว่าต้องกดซ้ำไหม */
+function menuResyncSupabase(){
+  var ui = SpreadsheetApp.getUi();
+  try {
+    resyncAllOrdersToSupabase();
+    var p = PropertiesService.getScriptProperties();
+    var left = ['resync_at_roo_sales','resync_at_roo_special_sales'].filter(function(k){ return p.getProperty(k); });
+    ui.alert('ดันข้อมูลขึ้น Supabase',
+      left.length ? '⏸️ ยังไม่ครบ — ทำไปได้ส่วนหนึ่งแล้ว\n\n👉 กดเมนูนี้ซ้ำอีกครั้ง มันจะทำต่อจากจุดเดิมเอง\n(กดซ้ำจนกว่าจะขึ้นว่าเสร็จครบ)'
+                  : '✅ เสร็จครบทุกบิลแล้ว', ui.ButtonSet.OK);
+  } catch(e){ ui.alert('ดันข้อมูลขึ้น Supabase — ผิดพลาด', String(e), ui.ButtonSet.OK); }
 }
 function menuPreviewFixSpecial(){
   var ui=SpreadsheetApp.getUi();
