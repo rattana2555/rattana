@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.48
+ * Rattana Online Order — Apps Script Backend  v1.49
+ *   v1.49: 🔑 DriveApp ต้องใช้ scope 'drive' เต็ม — 'drive.file' ที่ใส่ไว้ใน v1.48 ใช้ไม่ได้
+ *          (log: Specified permissions are not sufficient to call DriveApp.createFolder)
  *   v1.48: 🖼️ ชีทสินค้าแนะนำ — รูปไม่ขึ้นเพราะ manifest ไม่มีสิทธิ์ Drive (DriveApp โยน error โดน catch กลืน)
  *          + scope drive.file · จำ folder id · อัปล้มเขียนสาเหตุลง "หมายเหตุ"
  *          + เวลา/รหัสร้าน/เบอร์/บาร์โค้ด เป็นข้อความ (เวลา 15.02 เคยกลายเป็น 15.2 · เบอร์ 0 หน้าหาย)
@@ -266,7 +268,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.48-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.49-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -561,8 +563,9 @@ function ensureSuggestSheet_(){
 }
 /* โฟลเดอร์เก็บรูป — หาโฟลเดอร์เดิมก่อน ไม่มีค่อยสร้าง (กันสร้างซ้ำทุกครั้ง) */
 function suggestFolder_(){
-  /* ⭐ v1.48: จำ folder id ไว้ใน ScriptProperties — สิทธิ์ drive.file (แคบสุด) มองเห็นเฉพาะไฟล์
-     ที่สคริปต์สร้างเอง ค้นด้วยชื่อทั้ง Drive ไม่ได้ · และไม่ต้องค้นซ้ำทุกครั้งด้วย */
+  /* ⭐ v1.48/49: จำ folder id ไว้ใน ScriptProperties — ไม่ต้องค้นชื่อทั้ง Drive ทุกครั้ง
+     ⚠️ v1.49: DriveApp ต้องใช้ scope 'drive' เต็มเท่านั้น — 'drive.file' ใช้ไม่ได้
+        (log จริง: "Specified permissions are not sufficient to call DriveApp.createFolder") */
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('suggest_folder_id');
   if (id) { try { return DriveApp.getFolderById(id); } catch(e){} }
