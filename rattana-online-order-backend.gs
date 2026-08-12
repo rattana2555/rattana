@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.40
+ * Rattana Online Order — Apps Script Backend  v1.41
+ *   v1.41: 🩹 แก้ "Supabase mirror ล้ม" เด้งรัว + แถวเบิ้ล
+ *          ① ยิง INSERT ซ้ำต้องลบก่อนเสมอ (รอบก่อนอาจเข้าไปแล้วแต่คำตอบหาย → เบิ้ล 221→373 แถว)
+ *          ② ตัวกันสแปมแจ้งเตือนย้ายจาก ScriptProperties → CacheService (เดิมหลาย execution หลุดพร้อมกัน)
  *   v1.40: 🔖 คอลัมน์ lineId = "รหัสบรรทัดจริง" <orderId>-001 แบบเดียวกับ Sales App
  *          เดิมเก็บ LINE userId (ซ้ำกับคอลัมน์ email · ทุกแถวของร้านเดียวกันค่าเหมือนกันหมด) → ไล่บั๊ก/จับคู่แถวยาก
  *          + fixLineIds() เติมรหัสให้แถวเก่าในชีท (previewFixLineIds() = ดูก่อน)
@@ -241,7 +244,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.40-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.41-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1368,7 +1371,18 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
 
   var okIns = false, code = 0, body = '';
   for (var a=0; a<3 && !okIns; a++) {
-    if (a > 0) Utilities.sleep(700 * a);   // Supabase/เน็ตสะดุดชั่วคราว → ลองใหม่
+    if (a > 0) {
+      Utilities.sleep(700 * a);   // Supabase/เน็ตสะดุดชั่วคราว → ลองใหม่
+      /* ⭐ v1.41: ต้อง "ลบทิ้งก่อน" ทุกครั้งที่ยิงซ้ำ
+         รอบก่อนอาจเข้า Supabase ไปแล้วจริง แต่คำตอบหายกลางทาง (timeout) → เรานับว่าล้ม
+         ถ้ายิงซ้ำเฉย ๆ = แถวเบิ้ล (เจอจริง บิลเดียว ชีท 221 แถว → Supabase 373 แถว)
+         ลบไม่สำเร็จ = ข้ามรอบนี้ไปเลย ดีกว่าเสี่ยงเบิ้ลเพิ่ม */
+      try {
+        var _rd = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'delete', headers:HW, muteHttpExceptions:true });
+        var _rc = _rd.getResponseCode();
+        if (_rc < 200 || _rc >= 300) { code = 0; body = 'retry-delete HTTP ' + _rc; continue; }
+      } catch (eRd) { code = 0; body = 'retry-delete throw: ' + String(eRd); continue; }
+    }
     try {
       var ins = UrlFetchApp.fetch(base, { method:'post', contentType:'application/json', headers:HW, payload: JSON.stringify(rows), muteHttpExceptions:true });
       code = ins.getResponseCode(); body = ins.getContentText();
@@ -1395,11 +1409,17 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
    เข้า Logger เสมอ + เด้ง Discord ห้องออเดอร์ (จำกัด 10 นาที/ครั้ง กันสแปมตอนล่มยาว) */
 function _supaAlert_(msg, detail) {
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
+  /* ⭐ v1.41: กันสแปม — เดิมใช้ ScriptProperties (อ่านแล้วค่อยเขียน) พอหลาย execution ยิงพร้อมกัน
+     ทุกตัวอ่านค่าเก่าเหมือนกันหมด → หลุดออกมาทั้งหมด (เจอจริง 12/08 11:35 เด้งติดกันเป็นสิบ)
+     ตอนนี้: CacheService (แชร์ทุก execution · เร็ว) · คีย์แยกตามข้อความ 10 นาที
+     + เพดานรวม 1 ข้อความ/นาที → ปัญหาใหม่ยังเด้งทัน แต่เรื่องเดิมไม่ท่วมห้อง */
   try {
-    var props = PropertiesService.getScriptProperties();
-    var now = new Date().getTime(), lastT = Number(props.getProperty('supaalert_last') || 0);
-    if (now - lastT < 600000) return;
-    props.setProperty('supaalert_last', String(now));
+    var _c = CacheService.getScriptCache();
+    var _k = 'supaal_' + String(msg).replace(/[^A-Za-z0-9]/g, '').slice(0, 80);
+    if (_c.get(_k)) return;             // ข้อความเดิม → เงียบ 10 นาที
+    if (_c.get('supaal_any')) return;   // เพิ่งเด้งไปเมื่อกี้ → เว้นอย่างน้อย 1 นาที
+    _c.put(_k, '1', 600);
+    _c.put('supaal_any', '1', 60);
   } catch(e){}
   try {
     if (!DISCORD_WEBHOOK_ORDER || DISCORD_WEBHOOK_ORDER.indexOf('PASTE')>=0) return;
