@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.42
+ * Rattana Online Order — Apps Script Backend  v1.43
+ *   v1.43: 🧹 fixDupBills() ล้างแถวเบิ้ลใน Supabase (เขียนทับจากชีททีละบิล · แถวจัดแล้วไม่โดนแตะ)
+ *          + fixOrphanBills() ลบบิลที่ไม่มีในชีทแล้ว (⚠️ ลบอย่างเดียว)
  *   v1.42: 🛒 ร้านส่ง — ตะกร้า (draft) ลงชีทอย่างเดียว · กดยืนยันแล้วค่อยขึ้น Supabase
  *          ลูกค้าร้านส่งสั่งทีละ 200+ รายการแล้วค้างหลายวัน → เดิมขยับตะกร้าทีนึงเขียน Supabase ใหม่ทั้งบิล
  *          ตะกร้าร่วมข้ามเครื่องอ่านจากชีทอยู่แล้ว (getPendingFor) → ลูกค้าไม่กระทบ
@@ -247,7 +249,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.42-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.43-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1537,6 +1539,59 @@ function _fixLineIds_(dryRun){
     grand += fixed;
   });
   Logger.log(dryRun ? '(dry-run — ไม่ได้เขียนอะไร)' : ('✅ เสร็จ — เติมรหัสบรรทัดรวม ' + grand + ' แถว'));
+}
+
+/* ▶ ⭐ v1.43 — ล้าง "แถวเบิ้ล" ใน Supabase ของบิลที่ตรวจพบ (12/08)
+   วิธี: เรียก mirror เดิมทีละบิล = ลบของบิลนั้นทิ้งแล้วเขียนใหม่จากชีท → จำนวนแถวตรงชีทเป๊ะ
+   ปลอดภัย: ชีทคือตัวจริงและมีข้อมูลครบอยู่แล้ว · แถวที่ "จัดแล้ว" ถูกล็อกไว้ (v1.32) ไม่หาย
+   รันซ้ำได้ · บิลไหนปกติอยู่แล้วก็แค่เขียนทับด้วยค่าเดิม */
+var DUP_BILLS_ORDER = [   // ชีท "order" → roo_sales
+  'ORD1786341063221',   // ร้าน มณีรัตน์(หาดเจ้าสำราญ)  เกิน 58 แถว
+  'ORD1786369097991',   // ร้านอั้ม (คลองขุดใหม่)        เกิน 7 แถว
+  'ORD1785732653661',   // ร้าน วันชัยยา(บางโทรัด)       เกิน 3 แถว
+  'ORD1786429097466',   // ร้านโชคมีชัยค้าข้าว           เกิน 3 แถว
+  'ORD1786498149329',   // นำชัย(ติดปั้ม ปตท.บ้านไร่)    เกิน 2 แถว
+  'ORD1786492109573',   // ธนพร มาร์เก็ต(หนองพันจันทร์)  เกิน 1 แถว
+  'ORD1785469854746'    // ร้านเจ๊เล็ก (ห้วยกระบอก)
+];
+var DUP_BILLS_SPECIAL = [ // ชีท "Order ร้านส่ง" → roo_special_sales
+  'ORD1786182088151'    // นางวัชรี เหมือนท่าไม้  เกิน 186 แถว
+];
+/* บิลที่ "ไม่มีในชีทแล้ว" แต่ยังค้างใน Supabase — ทำให้ดึงออเดอร์แล้วเจอของเกิน
+   ⚠️ รัน fixOrphanBills() = ลบทิ้งอย่างเดียว เอากลับไม่ได้ (ชีทไม่มีให้เขียนคืน) */
+var ORPHAN_BILLS_ORDER = [
+  'ORD1785732893283',   // mnsv💫  81 แถว (อนุมัติ · 03/08)
+  'ORD1785809338332',   // ร้านทดสอบระบบ (ลบได้)  2 แถว (04/08)
+  'ORD1786105030919',   // mnsv💫  3 แถว (รออนุมัติ · 07/08)
+  'ORD1785817635478'    // จอยปรมาภรณ์  8 แถว (อนุมัติ · 04/08)
+];
+
+function fixDupBills(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), n = 0;
+  [[ORDER_SHEET_NAME,'roo_sales',DUP_BILLS_ORDER],[SPECIAL_ORDER_SHEET_NAME,'roo_special_sales',DUP_BILLS_SPECIAL]].forEach(function(t){
+    var sh = ss.getSheetByName(t[0]); if(!sh){ Logger.log('ไม่เจอชีท '+t[0]); return; }
+    var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    t[2].forEach(function(oid){
+      try { syncOrderIdToSupabase(sh, headers, oid, t[1]); n++; Logger.log('  ✓ ' + oid + ' → ' + t[1]); }
+      catch(e){ Logger.log('  ✗ ' + oid + ' : ' + e); }
+    });
+  });
+  Logger.log('✅ ซ่อมแถวเบิ้ลเสร็จ ' + n + ' บิล (เขียนทับจากชีท)');
+}
+
+function fixOrphanBills(){
+  if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0){ Logger.log('ยังไม่ตั้ง SUPABASE'); return; }
+  var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
+  var n = 0;
+  ORPHAN_BILLS_ORDER.forEach(function(oid){
+    try {
+      var r = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/roo_sales?orderId=eq.' + encodeURIComponent(oid),
+                                { method:'delete', headers:HW, muteHttpExceptions:true });
+      Logger.log('  ' + (r.getResponseCode()<300 ? '✓' : '✗ HTTP '+r.getResponseCode()) + ' ลบ ' + oid);
+      if(r.getResponseCode()<300) n++;
+    } catch(e){ Logger.log('  ✗ ' + oid + ' : ' + e); }
+  });
+  Logger.log('✅ ลบบิลที่ไม่มีในชีทแล้ว ' + n + ' บิล');
 }
 
 // ▶ Backfill: re-sync ทุก orderId จากชีท → Supabase (แก้แถวที่ค้างสถานะเก่า เช่นค้าง "รออนุมัติ" ทั้งที่ลบไปแล้ว)
