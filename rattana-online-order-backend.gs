@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.51
+ * Rattana Online Order — Apps Script Backend  v1.52
+ *   v1.52: 🚚 แจ้งเตือนออเดอร์เข้า Discord แยกห้องด้วย "คลังส่ง" (เดิมใช้คลังเซลล์ → เข้าห้องผิด)
+ *          เช่น เซลล์ W3 คลังส่ง W4 → เข้าห้อง #order-roo-w4 · ในข้อความโชว์ทั้งคลังเซลล์และคลังส่ง
  *   v1.51: 📢 "สินค้าแนะนำ" เด้งเข้าห้อง Discord ของตัวเอง (แยกจากห้องออเดอร์)
  *   v1.50: 🐛 "แนะนำแล้วไม่ลงชีท ไม่ส่ง Discord" — v1.47 กันซ้ำด้วยบาร์โค้ดอย่างเดียว
  *          ใครแนะนำสินค้าที่เคยมีคนแนะนำแล้ว = เงียบ ไม่เขียนอะไร แต่แอปขึ้นหน้าขอบคุณ (no-cors อ่านคำตอบไม่ได้)
@@ -281,7 +283,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.51-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.52-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -769,7 +771,12 @@ function discordOrderHook_(wh){
 
 /* ───────── แจ้งเตือน "ออเดอร์เข้า" (ORDER ROO) เข้า Discord (ตอนลูกค้ายืนยันสั่งซื้อ) ───────── */
 function pushDiscordOrder(d){
-  var hook = discordOrderHook_(d.warehouse);                                   // v1.33: แยกห้องตามคลัง
+  /* ⭐ v1.52: แยกห้องด้วย "คลังส่ง" ไม่ใช่คลังเซลล์ (ผู้ใช้ยืนยัน 12/08)
+     เซลล์อยู่ W3 แต่คลังส่ง W4 → ต้องเข้าห้อง W4 เพราะคนจัดของอยู่ที่คลังส่ง
+     ยึด Data Center (รหัสเซลล์ → คลังส่ง) เหมือนที่เขียนลงชีท · หาไม่เจอค่อยใช้ค่าที่แอปส่งมา */
+  var _shipWh = shipWhFor_(d.salemanCode) || String(d.warehouse||'');
+  var _sellWh = sellWhFor_(d.salemanCode) || String(d.warehouse||'');
+  var hook = discordOrderHook_(_shipWh);
   if(!hook.url || hook.url.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
   var cnt = 0;
   if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')==='อนุมัติ') cnt++; });   // นับเฉพาะรายการขายที่ "สั่งรอบนี้จริง" (อนุมัติ) — ไม่รวมของแถม/รออนุมัติ(ไม่ติ๊ก)/ยกเลิก
@@ -780,7 +787,8 @@ function pushDiscordOrder(d){
     '**เลขที่ออเดอร์ :** ' + (d.orderId||'-'),
     '**ชื่อลูกค้า :** ' + (d.customerName||'-') + (d.phone?(' ('+d.phone+')'):''),
     '**' + cnt + ' รายการ** • ' + numFmt(d.total||0) + ' บาท',
-    '**เซลล์ :** (' + (d.warehouse||'-') + ') ' + (d.salemanName||'-')
+    '**เซลล์ :** (' + (_sellWh||'-') + ') ' + (d.salemanName||'-'),
+    '**คลังส่ง :** ' + (_shipWh||'-') + (_sellWh && _shipWh && _sellWh!==_shipWh ? '  ⟵ คนละคลังกับเซลล์' : '')
   ];
   if (shipDay) lines.push('**วันส่ง :** ' + shipDay);
   if (d.note)  lines.push('**หมายเหตุ :** ' + d.note);
