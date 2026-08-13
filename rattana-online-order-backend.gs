@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.54
+ * Rattana Online Order — Apps Script Backend  v1.55
+ *   v1.55: 👤 "ชื่อผู้สั่ง" (ชื่อเล่น) มีคอลัมน์ของตัวเองในชีทลงทะเบียน — ไม่มีก็เติมหัวคอลัมน์ให้เอง (ensureRegCols_)
+ *          เดิมเอาไปต่อท้าย "หมายเหตุ" ปนกับหมายเหตุจริง แอดมินกรองไม่ได้
  *   v1.54: 🍺 เมนูเก็บกวาด "เหล้าข้ามเขต" ที่ค้างในตะกร้า (ของที่ใส่ไว้ก่อนกฎ v3.84/85 ออก 11/08)
  *          previewClearBlockedAlcohol() ดูก่อน · clearBlockedAlcohol() มาร์ค "ไม่อนุมัติ" + sync Supabase
  *          ⚠️ ร้านที่ไม่รู้จังหวัด = ไม่แตะ (ลบของในตะกร้าลูกค้าต้องมั่นใจ 100%)
@@ -298,7 +300,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.54-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.55-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -525,13 +527,34 @@ function getPendingFor(shop, special){
   return out;
 }
 
+/* ⭐ v1.55 — ให้ชีทลงทะเบียนมีคอลัมน์ที่ต้องใช้เสมอ: ไม่มี → เติม "หัวคอลัมน์" ต่อท้ายให้เอง
+   ปลอดภัยเพราะทุกที่ในระบบอ่าน/เขียนด้วย "ชื่อหัวคอลัมน์" ไม่ได้อิงลำดับคอลัมน์
+   คืน headers ชุดล่าสุด (รวมที่เพิ่งเติม) ให้ผู้เรียกใช้ต่อได้เลย */
+function ensureRegCols_(sh, names){
+  var last = sh.getLastColumn();
+  var H = sh.getRange(1, 1, 1, last).getValues()[0].map(function(h){ return String(h).trim(); });
+  var add = [];
+  names.forEach(function(n){
+    for (var i=0;i<H.length;i++){ if (normHead(H[i]) === normHead(n)) return; }
+    if (add.indexOf(n) < 0) add.push(n);
+  });
+  if (!add.length) return H;
+  try {
+    sh.getRange(1, last+1, 1, add.length).setValues([add]);
+    Logger.log('[ensureRegCols_] เพิ่มคอลัมน์: ' + add.join(', '));
+    return H.concat(add);
+  } catch(e){ Logger.log('[ensureRegCols_] เพิ่มคอลัมน์ไม่สำเร็จ: ' + e); return H; }
+}
+
 /* ───────── ลงทะเบียนลูกค้า ───────── */
 function handleRegister(d) {
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = getSheetByGid(ss, REG_SHEET_GID);
   if (!sh) return { ok:false, error:'reg sheet not found' };
 
-  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+  /* ⭐ v1.55: "ชื่อผู้สั่ง" (ชื่อเล่น/ชื่อคนที่กดสั่ง) มีคอลัมน์ของตัวเอง — ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง
+     เดิมเอาไปต่อท้าย "หมายเหตุ" ทำให้ปนกับหมายเหตุจริง แอดมินกรองไม่ได้ */
+  var headers = ensureRegCols_(sh, ['ชื่อผู้สั่ง']);
   var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm');
 
   // map ค่าตามชื่อหัวคอลัมน์ของชีท
@@ -560,6 +583,8 @@ function handleRegister(d) {
     'ภ.พ.20/เลขบัตร':  d['เลขบัตร/ภพ.20'] || '',
     /* ⭐ v1.53: ลูกค้าเลือก "ร้านเดิมที่มีในระบบ" ตอนลงทะเบียน → ได้รหัสบีพลัสมาเลย แอดมินไม่ต้องไล่จับคู่เอง */
     'รหัสร้าน':        d['รหัสร้าน'] || '',
+    /* ⭐ v1.55: ชื่อเล่น/ชื่อคนที่กดสั่ง — คอลัมน์ของตัวเอง (ensureRegCols_ สร้างให้ถ้ายังไม่มี) */
+    'ชื่อผู้สั่ง':      d['ชื่อผู้สั่ง'] || '',
     'Saleman Code':    '',
     'Saleman Name':    ''
   };
