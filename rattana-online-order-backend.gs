@@ -1,6 +1,9 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.55
- *   v1.55: 👤 "ชื่อผู้สั่ง" (ชื่อเล่น) มีคอลัมน์ของตัวเองในชีทลงทะเบียน — ไม่มีก็เติมหัวคอลัมน์ให้เอง (ensureRegCols_)
+ * Rattana Online Order — Apps Script Backend  v1.56
+ *   v1.56: 📊 คอลัมน์ "ที่มา" ในชีท order — วัดผลการ์ดแนะนำ (แนะนำ-เคยซื้อ / แนะนำ-ขายดี / ว่าง=ลูกค้าหาเอง)
+ *          ensureCols_ สร้างคอลัมน์ให้เอง · เติมให้แถวเดิมเฉพาะตอนยังว่าง · getPendingFor คืน src ด้วย
+ *          ⚠️ ไม่ได้ใส่ใน COLS ของ Supabase (ต้องเพิ่มคอลัมน์ในตาราง roo_sales ก่อน ไม่งั้น insert 400)
+ *   v1.55: 👤 "ชื่อผู้สั่ง" (ชื่อเล่น) มีคอลัมน์ของตัวเองในชีทลงทะเบียน — ไม่มีก็เติมหัวคอลัมน์ให้เอง (ensureCols_)
  *          เดิมเอาไปต่อท้าย "หมายเหตุ" ปนกับหมายเหตุจริง แอดมินกรองไม่ได้
  *   v1.54: 🍺 เมนูเก็บกวาด "เหล้าข้ามเขต" ที่ค้างในตะกร้า (ของที่ใส่ไว้ก่อนกฎ v3.84/85 ออก 11/08)
  *          previewClearBlockedAlcohol() ดูก่อน · clearBlockedAlcohol() มาร์ค "ไม่อนุมัติ" + sync Supabase
@@ -300,7 +303,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.55-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.56-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -506,7 +509,7 @@ function getPendingFor(shop, special){
   function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
   var c = { shop:col('ชื่อร้าน'), type:col('รูปแบบ'), bc:col('Barcode'), name:col('ชื่อสินค้า'),
             qty:col('จำนวน'), unit:col('หน่วย'), price:col('ราคา'), oid:col('orderId'),
-            status:col('สถานะอนุมัติ'), promo:col('โปรที่ใช้') };
+            status:col('สถานะอนุมัติ'), promo:col('โปรที่ใช้'), src:col('ที่มา') };   // v1.56: src = การ์ดแนะนำ (ส่งกลับให้แอป กัน pullCart ทับแล้วข้อมูลวัดผลหาย)
   if(c.shop<0 || c.status<0 || c.oid<0) return out;
   var last = sh.getLastRow(); if(last<2) return out;
   var data = sh.getRange(2,1,last-1,headers.length).getValues();
@@ -522,7 +525,8 @@ function getPendingFor(shop, special){
     if(c.type>=0 && String(data[r][c.type]).trim()==='แถม') continue;   // ของแถมคำนวณเองในแอป
     out.items.push({ name:String(data[r][c.name]||''), barcode:String(data[r][c.bc]||''),
       qty:Number(data[r][c.qty])||0, unit:String(data[r][c.unit]||''), price:Number(data[r][c.price])||0,
-      promo: c.promo>=0 ? String(data[r][c.promo]||'') : '' });
+      promo: c.promo>=0 ? String(data[r][c.promo]||'') : '',
+      src: c.src>=0 ? String(data[r][c.src]||'') : '' });
   }
   return out;
 }
@@ -530,7 +534,7 @@ function getPendingFor(shop, special){
 /* ⭐ v1.55 — ให้ชีทลงทะเบียนมีคอลัมน์ที่ต้องใช้เสมอ: ไม่มี → เติม "หัวคอลัมน์" ต่อท้ายให้เอง
    ปลอดภัยเพราะทุกที่ในระบบอ่าน/เขียนด้วย "ชื่อหัวคอลัมน์" ไม่ได้อิงลำดับคอลัมน์
    คืน headers ชุดล่าสุด (รวมที่เพิ่งเติม) ให้ผู้เรียกใช้ต่อได้เลย */
-function ensureRegCols_(sh, names){
+function ensureCols_(sh, names){
   var last = sh.getLastColumn();
   var H = sh.getRange(1, 1, 1, last).getValues()[0].map(function(h){ return String(h).trim(); });
   var add = [];
@@ -541,9 +545,9 @@ function ensureRegCols_(sh, names){
   if (!add.length) return H;
   try {
     sh.getRange(1, last+1, 1, add.length).setValues([add]);
-    Logger.log('[ensureRegCols_] เพิ่มคอลัมน์: ' + add.join(', '));
+    Logger.log('[ensureCols_] เพิ่มคอลัมน์: ' + add.join(', '));
     return H.concat(add);
-  } catch(e){ Logger.log('[ensureRegCols_] เพิ่มคอลัมน์ไม่สำเร็จ: ' + e); return H; }
+  } catch(e){ Logger.log('[ensureCols_] เพิ่มคอลัมน์ไม่สำเร็จ: ' + e); return H; }
 }
 
 /* ───────── ลงทะเบียนลูกค้า ───────── */
@@ -554,7 +558,7 @@ function handleRegister(d) {
 
   /* ⭐ v1.55: "ชื่อผู้สั่ง" (ชื่อเล่น/ชื่อคนที่กดสั่ง) มีคอลัมน์ของตัวเอง — ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง
      เดิมเอาไปต่อท้าย "หมายเหตุ" ทำให้ปนกับหมายเหตุจริง แอดมินกรองไม่ได้ */
-  var headers = ensureRegCols_(sh, ['ชื่อผู้สั่ง']);
+  var headers = ensureCols_(sh, ['ชื่อผู้สั่ง']);
   var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm');
 
   // map ค่าตามชื่อหัวคอลัมน์ของชีท
@@ -583,7 +587,7 @@ function handleRegister(d) {
     'ภ.พ.20/เลขบัตร':  d['เลขบัตร/ภพ.20'] || '',
     /* ⭐ v1.53: ลูกค้าเลือก "ร้านเดิมที่มีในระบบ" ตอนลงทะเบียน → ได้รหัสบีพลัสมาเลย แอดมินไม่ต้องไล่จับคู่เอง */
     'รหัสร้าน':        d['รหัสร้าน'] || '',
-    /* ⭐ v1.55: ชื่อเล่น/ชื่อคนที่กดสั่ง — คอลัมน์ของตัวเอง (ensureRegCols_ สร้างให้ถ้ายังไม่มี) */
+    /* ⭐ v1.55: ชื่อเล่น/ชื่อคนที่กดสั่ง — คอลัมน์ของตัวเอง (ensureCols_ สร้างให้ถ้ายังไม่มี) */
     'ชื่อผู้สั่ง':      d['ชื่อผู้สั่ง'] || '',
     'Saleman Code':    '',
     'Saleman Name':    ''
@@ -1186,8 +1190,11 @@ function writeOrderToSheet(d, opts) {
   try { lock.waitLock(20000); gotLock = true; } catch(e){ try { lock.waitLock(8000); gotLock = true; } catch(e2){} }   // ลองล็อกซ้ำอีกรอบตอนคนเยอะ
   if (!gotLock) { try { console.warn('writeOrderToSheet: lock timeout, proceeding for ' + (d.orderId||'')); } catch(e){} }
   try {
-    var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    /* ⭐ v1.56: คอลัมน์ "ที่มา" = การ์ดแนะนำที่ทำให้สินค้าชิ้นนี้เข้าตะกร้า (แนะนำ-เคยซื้อ / แนะนำ-ขายดี / ว่าง=ลูกค้าหาเอง)
+       ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง — ใช้วัดว่าการ์ดแนะนำทำให้เกิดยอดจริงแค่ไหน */
+    var headers = ensureCols_(sh, ['ที่มา']);
     function col(name){ for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead(name)) return i; } return -1; }
+    var srcCol=col('ที่มา');
     var oidCol=col('orderId'), bcCol=col('Barcode'), typeCol=col('รูปแบบ'), unitCol=col('หน่วย');
     var qtyCol=col('จำนวน'), priceCol=col('ราคา'), totalCol=col('ยอดเงินรวม'), statusCol=col('สถานะอนุมัติ');
     var shopCol=col('ชื่อร้าน'), codeCol=col('รหัสร้าน');   // ร้านส่ง: อัปเดตตัวตน (ใบกำกับ) ตอนกดส่ง
@@ -1277,6 +1284,7 @@ function writeOrderToSheet(d, opts) {
         if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, d._billId);   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
+        if (it.src && srcCol >= 0 && !String(block[ex.i][srcCol]||'').trim()) put(ex.i, srcCol, it.src);   // ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับของที่บันทึกไว้แล้ว)
         if (d.route)   put(ex.i, routeCol, d.route);       // v1.29: เติมชื่อรูท/วันส่งให้แถวเดิม (เฉพาะเมื่อมีค่า — ไม่ลบของที่แอดมินกรอกเอง)
         if (d.shipDay) put(ex.i, shipCol,  d.shipDay);
         /* ⭐ v1.38: แถว draft ถูกเขียนไว้ตั้งแต่ตอนใส่ตะกร้า — ตอนยืนยันต้องแก้ "คลังส่ง" ให้ถูกด้วย
@@ -1373,6 +1381,7 @@ function buildOrderRow_(headers, d, it) {
     'lineId': _nextLineId_(d),                     // ⭐ v1.40: รหัสบรรทัดจริง <orderId>-001 (LINE userId อยู่คอลัมน์ email อยู่แล้ว)
     'billId': (((it.status||d.status)==='อนุมัติ' && d._billId) ? d._billId : (d.orderId || '')),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม
     'โปรที่ใช้': it.promo || '',
+    'ที่มา': it.src || '',                 // ⭐ v1.56: การ์ดแนะนำที่ทำให้ชิ้นนี้เข้าตะกร้า (ว่าง = ลูกค้าหาเอง)
     'หมายเหตุ': d.note || '',
     'รูปแบบการจัดส่ง': d.deliver || '',    // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
     'ชื่อรูท': (_li ? _li.route   : (d.route   || '')),   // คอลัมน์ AK — จาก Customer · v1.37: ตามตัวตนของบรรทัด
