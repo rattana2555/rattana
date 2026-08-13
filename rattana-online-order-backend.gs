@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.53
+ * Rattana Online Order — Apps Script Backend  v1.54
+ *   v1.54: 🍺 เมนูเก็บกวาด "เหล้าข้ามเขต" ที่ค้างในตะกร้า (ของที่ใส่ไว้ก่อนกฎ v3.84/85 ออก 11/08)
+ *          previewClearBlockedAlcohol() ดูก่อน · clearBlockedAlcohol() มาร์ค "ไม่อนุมัติ" + sync Supabase
+ *          ⚠️ ร้านที่ไม่รู้จังหวัด = ไม่แตะ (ลบของในตะกร้าลูกค้าต้องมั่นใจ 100%)
  *   v1.53: 🛡️ กันบิลใหญ่ (200+ รายการ) + ซ่อมลงทะเบียน
  *          1) สรุปเข้าไลน์แบ่งหน้า — ข้อความ LINE จำกัด 5000 ตัวอักษร/อัน · บิล 200 รายการ ≈ 11,500
  *             เดิมยัดก้อนเดียว → LINE ตอบ 400 → ตกไปข้อความสั้นที่ "ไม่มีรายการสินค้าเลย"
@@ -295,7 +298,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.53-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.54-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1846,6 +1849,147 @@ function fixOrphanBills(){
   Logger.log('✅ ลบบิลที่ไม่มีในชีทแล้ว ' + n + ' บิล');
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   🍺 v1.54 — เก็บกวาด "เหล้าข้ามเขต" ที่ค้างอยู่ในตะกร้าลูกค้า
+
+   ที่มา: กฎห้ามขายสุรา/เบียร์ข้ามเขต (CAT BU = Bplus Thaibev Al ขายได้เฉพาะร้านใน
+   สมุทรสงคราม/นครปฐม) เพิ่งออกในแอป v3.84/v3.85 เมื่อ 11/08/2026
+   ของที่ลูกค้า "ใส่ตะกร้าไว้ก่อนหน้านั้น" ยังค้างเป็นแถว "รออนุมัติ" อยู่ในชีท
+   = ตะกร้าร่วมของร้านยังมีของที่ขายให้เค้าไม่ได้ (เจอจริง 13/08: ร้านคุณประยงค์ (โรงเข้)
+     จ.สมุทรสาคร มีรวงข้าว ป๊อกเทล 5% ค้าง 2 รายการ ใส่ไว้ 10/08 18.35)
+
+   ทำอะไร: มาร์คแถวพวกนั้นเป็น "ไม่อนุมัติ" (เหมือนตอนลูกค้ากดลบเอง — ไม่ลบแถว เก็บประวัติไว้)
+           แล้ว sync Supabase ให้ตรง
+
+   ⚠️ กติกาความปลอดภัย: **ร้านที่ไม่รู้จังหวัด = ไม่แตะ**
+      (ฝั่งแอปเลือก "ซ่อนไว้ก่อน" เมื่อไม่รู้จังหวัด แต่การ "ลบของในตะกร้าลูกค้า" ต้องมั่นใจ 100%)
+
+   วิธีใช้: เมนู 🛠️ ซ่อมข้อมูล ในชีท → "👀 ดูก่อน" แล้วค่อย "🍺 เอาออกจากตะกร้า"
+   ═══════════════════════════════════════════════════════════════════ */
+var AL_PROV_OK_GS = ['สมุทรสงคราม','นครปฐม'];   // จังหวัดที่มีใบอนุญาต (ตรงกับ AL_PROV_OK ในแอป)
+function _provKey_(s){
+  return String(s==null?'':s).trim().replace(/^(ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด)\s*/,'').replace(/\s+/g,'');
+}
+/* รายชื่อ+บาร์โค้ดของสินค้าที่ CAT BU = Bplus Thaibev Al (ดึงจาก Stocksync ผ่าน gviz where → ได้แค่ ~100 แถว ไม่ใช่ทั้งชีท 28MB) */
+function alcoholSet_(){
+  var out = { names:{}, codes:{}, n:0 };
+  try {
+    var base = 'https://docs.google.com/spreadsheets/d/16mYDqAqqJma-_0vCIAajy6bcjdOZ7F6VagxkdkqAB2I/gviz/tq?tqx=out:csv&gid=635140262&tq=';
+    var head = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent('select * limit 1')).getContentText())[0];
+    function L(name){                                  // ชื่อคอลัมน์ → ตัวอักษร (A,B,..,AA) เผื่อคอลัมน์ถูกย้าย
+      var i = -1;
+      for (var k=0;k<head.length;k++){ if (normHead(head[k])===normHead(name)) { i=k; break; } }
+      if (i<0) return '';
+      var s='', n=i+1;
+      while (n){ s = String.fromCharCode(65 + ((n-1)%26)) + s; n = Math.floor((n-1)/26); }
+      return s;
+    }
+    var cN=L('PRODUCT NAME'), cB=L('CAT BU'), cCS=L('CODE CS'), cPA=L('CODE PA'), cEA=L('CODE EA');
+    if (!cN || !cB) { Logger.log('[alcoholSet_] หาคอลัมน์ PRODUCT NAME / CAT BU ไม่เจอ'); return out; }
+    var pick = [cN,cCS,cPA,cEA].filter(String).join(',');
+    var rows = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent("select "+pick+" where "+cB+" = 'Bplus Thaibev Al'")).getContentText());
+    for (var i=1;i<rows.length;i++){
+      var r = rows[i];
+      var nm = String(r[0]||'').trim(); if (nm) { out.names[nm]=1; out.n++; }
+      for (var k=1;k<r.length;k++){ var v=String(r[k]||'').trim(); if (v) out.codes[v]=1; }
+    }
+  } catch(e){ Logger.log('[alcoholSet_] ' + e); }
+  return out;
+}
+/* จังหวัดของร้าน: ชีทลงทะเบียน (ชื่อร้าน/รหัสร้าน → จังหวัด) + ชีท Customer (รหัสบีพลัส → จังหวัดท้ายสุดของ "ต.,อ.,จ.")
+   ลำดับเดียวกับ custProvince() ในแอป */
+function shopProvince_(){
+  var byName={}, byCode={};
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  try {
+    var reg = getSheetByGid(ss, REG_SHEET_GID), lr = reg ? reg.getLastRow() : 0;
+    if (reg && lr>=2){
+      var H = reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0];
+      function c(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+      var iN=c('ชื่อ / ร้านค้า'), iP=c('จังหวัด'), iC=c('รหัสร้าน');
+      if (iN>=0 && iP>=0){
+        var V = reg.getRange(2,1,lr-1,reg.getLastColumn()).getValues();
+        for (var i=0;i<V.length;i++){
+          var p=String(V[i][iP]||'').trim(); if(!p) continue;
+          var nm=String(V[i][iN]||'').trim(); if(nm && !byName[nm]) byName[nm]=p;
+          var cd=iC>=0?String(V[i][iC]||'').trim():''; if(cd && !byCode[cd]) byCode[cd]=p;
+        }
+      }
+    }
+  } catch(e){ Logger.log('[shopProvince_] reg: '+e); }
+  try {
+    var cus = getSheetByGid(ss, CUSTOMER_SHEET_GID), lc = cus ? cus.getLastRow() : 0;
+    if (cus && lc>=2){
+      var H2 = cus.getRange(1,1,1,cus.getLastColumn()).getValues()[0];
+      function c2(n){ for(var i=0;i<H2.length;i++){ if(normHead(H2[i])===normHead(n)) return i; } return -1; }
+      var jC=c2('รหัส บีพลัส'), jA=c2('ต.,อ.,จ. ขอพร');
+      if (jC>=0 && jA>=0){
+        var V2 = cus.getRange(2,1,lc-1,cus.getLastColumn()).getValues();
+        for (var k=0;k<V2.length;k++){
+          var cd2=String(V2[k][jC]||'').trim(); if(!cd2 || byCode[cd2]) continue;
+          var parts=String(V2[k][jA]||'').split(',');
+          var last=parts.length>=3 ? String(parts[parts.length-1]||'').trim() : '';
+          if (last) byCode[cd2]=last;
+        }
+      }
+    }
+  } catch(e){ Logger.log('[shopProvince_] customer: '+e); }
+  return { byName:byName, byCode:byCode };
+}
+function previewClearBlockedAlcohol(){ return _clearBlockedAlcohol_(true); }
+function clearBlockedAlcohol(){ return _clearBlockedAlcohol_(false); }
+function _clearBlockedAlcohol_(dryRun){
+  var AL = alcoholSet_();
+  if (!AL.n){ Logger.log('❌ ดึงรายการสินค้าเหล้าจาก Stocksync ไม่ได้ — ยกเลิก (ไม่แตะข้อมูล)'); return 'ดึงรายการสินค้าไม่ได้ ยังไม่ได้แก้อะไร'; }
+  Logger.log('สินค้า CAT BU = Bplus Thaibev Al : ' + AL.n + ' รายการ');
+  var PV = shopProvince_(), OKp = {};
+  AL_PROV_OK_GS.forEach(function(p){ OKp[_provKey_(p)] = 1; });
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sheets = [ ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID),
+                 ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME) || getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID) ];
+  var total=0, skipped=0, lines=[], touched={};
+  sheets.forEach(function(sh){
+    if (!sh) return;
+    var last = sh.getLastRow(); if (last<2) return;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    function c(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+    var iSt=c('สถานะอนุมัติ'), iNm=c('ชื่อสินค้า'), iBc=c('Barcode'), iShop=c('ชื่อร้าน'), iCode=c('รหัสร้าน'), iOid=c('orderId'), iQty=c('จำนวน'), iUnit=c('หน่วย');
+    if (iSt<0 || iNm<0 || iShop<0) return;
+    var V = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    var col = sh.getRange(2, iSt+1, V.length, 1).getValues();   // อ่านคอลัมน์สถานะมาทั้งก้อน แล้วเขียนกลับครั้งเดียว
+    var hit = 0;
+    for (var r=0;r<V.length;r++){
+      if (String(V[r][iSt]||'').trim() !== 'รออนุมัติ') continue;
+      var nm = String(V[r][iNm]||'').trim(), bc = iBc>=0 ? String(V[r][iBc]||'').trim() : '';
+      if (!(AL.names[nm] || (bc && AL.codes[bc]))) continue;                       // ไม่ใช่เหล้า → ข้าม
+      var shop = String(V[r][iShop]||'').trim(), code = iCode>=0 ? String(V[r][iCode]||'').trim() : '';
+      var prov = PV.byName[shop] || (code && PV.byCode[code]) || '';
+      if (!prov){ skipped++; lines.push('  ⏭️ ข้าม (ไม่รู้จังหวัด) : ' + shop + ' | ' + nm); continue; }   // ⚠️ ไม่รู้จังหวัด = ไม่แตะ
+      if (OKp[_provKey_(prov)]) continue;                                          // อยู่ในเขตขายได้ → ปล่อยไว้
+      hit++; total++;
+      lines.push('  ' + (dryRun?'👀':'✂️') + ' ' + shop + ' (' + prov + ') | ' + nm +
+                 ' x' + (iQty>=0?V[r][iQty]:'?') + ' ' + (iUnit>=0?V[r][iUnit]:'') +
+                 ' | ' + (iOid>=0?V[r][iOid]:''));
+      col[r][0] = 'ไม่อนุมัติ';
+      if (iOid>=0){ var oid=String(V[r][iOid]||'').trim(); if(oid) touched[oid] = (sh.getName()===SPECIAL_ORDER_SHEET_NAME) ? 'roo_special_sales' : 'roo_sales'; }
+    }
+    if (hit && !dryRun){
+      sh.getRange(2, iSt+1, col.length, 1).setValues(col);
+      SpreadsheetApp.flush();
+      for (var oid2 in touched){                                                    // มิเรอร์ให้ Supabase ตรงกับชีท
+        try { syncOrderIdToSupabase(sh, null, oid2, touched[oid2]); } catch(e){ Logger.log('  ⚠️ sync Supabase ' + oid2 + ' : ' + e); }
+      }
+    }
+  });
+  Logger.log(lines.length ? lines.join('\n') : '  (ไม่เจอรายการที่เข้าเงื่อนไข)');
+  var msg = (dryRun ? '👀 ดูก่อน: จะเอาออก ' : '✅ เอาออกจากตะกร้าแล้ว ') + total + ' รายการ' +
+            (skipped ? ' · ข้ามเพราะไม่รู้จังหวัด ' + skipped + ' รายการ' : '');
+  Logger.log(msg);
+  return msg;
+}
+function menuPreviewClearAl(){ _menuRun_('ดูก่อน: เหล้าข้ามเขตในตะกร้า', function(){ return previewClearBlockedAlcohol(); }); }
+function menuClearAl(){ _menuRun_('เอาเหล้าข้ามเขตออกจากตะกร้า', function(){ return clearBlockedAlcohol(); }); }
+
 /* ▶ ⭐ v1.44 — เช็คว่า "ชื่อแท็บ" กับ "gid สำรอง" ยังชี้แท็บเดียวกันอยู่ไหม (เลือกแล้วกด Run) */
 function checkSheetGids(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -2194,6 +2338,10 @@ function onOpenMenu(){
       .addItem('💡 สร้างชีท "สินค้าแนะนำ"', 'menuSetupSuggest')
       .addItem('🖼️ ซ่อมรูปแบบชีทสินค้าแนะนำ (เวลา/เบอร์)', 'menuFixSuggest')
       .addItem('🧭 ตรวจ gid ของแท็บ', 'menuCheckGids')
+      .addSeparator()
+      /* ⭐ v1.54: เหล้าข้ามเขตที่ค้างในตะกร้า (ของก่อนมีกฎ 11/08) — ดูก่อนแล้วค่อยเอาออก */
+      .addItem('👀 ดูก่อน: เหล้าข้ามเขตที่ค้างในตะกร้า', 'menuPreviewClearAl')
+      .addItem('🍺 เอาเหล้าข้ามเขตออกจากตะกร้า', 'menuClearAl')
       .addToUi();
   }catch(e){}
 }
