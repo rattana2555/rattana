@@ -1,5 +1,13 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.52
+ * Rattana Online Order — Apps Script Backend  v1.53
+ *   v1.53: 🛡️ กันบิลใหญ่ (200+ รายการ) + ซ่อมลงทะเบียน
+ *          1) สรุปเข้าไลน์แบ่งหน้า — ข้อความ LINE จำกัด 5000 ตัวอักษร/อัน · บิล 200 รายการ ≈ 11,500
+ *             เดิมยัดก้อนเดียว → LINE ตอบ 400 → ตกไปข้อความสั้นที่ "ไม่มีรายการสินค้าเลย"
+ *             ตอนนี้แบ่ง ≤4600 ตัวอักษร/ก้อน สูงสุด 5 ก้อน (buildOrderTextChunks_) ครบทุกรายการ
+ *          2) ตะกร้าใหญ่ (>SUPA_DRAFT_MAX=60 รายการ) ข้าม Supabase ตอน draft — mirror ทีเดียวตอนกดยืนยัน
+ *             (เดิมกด +/- ทีนึง = ลบ+เขียนใหม่ทั้งบิล → timeout/แถวเบิ้ล · ร้านส่งกันไปแล้วตั้งแต่ v1.42)
+ *          3) 🐛 ลงทะเบียน: "ภ.พ.20/เลขบัตร" ไม่เคยถูกบันทึกเลย (คีย์ในโค้ดเขียน "เลขบัตร/ภพ.20" สลับข้างกับหัวชีท
+ *             → ว่าง 100% ทั้ง 993 แถว) · + เขียนคอลัมน์ "รหัสร้าน" ที่ลูกค้าเลือกร้านเดิมจากระบบ
  *   v1.52: 🚚 แจ้งเตือนออเดอร์เข้า Discord แยกห้องด้วย "คลังส่ง" (เดิมใช้คลังเซลล์ → เข้าห้องผิด)
  *          เช่น เซลล์ W3 คลังส่ง W4 → เข้าห้อง #order-roo-w4 · ในข้อความโชว์ทั้งคลังเซลล์และคลังส่ง
  *   v1.51: 📢 "สินค้าแนะนำ" เด้งเข้าห้อง Discord ของตัวเอง (แยกจากห้องออเดอร์)
@@ -166,6 +174,10 @@ var SUPABASE_KEY = 'PASTE_SERVICE_ROLE_KEY';
 //   true  = mirror ชีทลง Supabase ทุกสถานะ (รออนุมัติ/อนุมัติ/ไม่อนุมัติ) · draft ในตะกร้าเข้าทันที · ร้านส่ง→roo_special_sales
 //   false = พฤติกรรมเดิม (roo_sales เฉพาะ "อนุมัติ" · ร้านส่งไม่เข้า Supabase)
 var SUPA_ALL = true;
+/* ⭐ v1.53 — ตะกร้าที่ใหญ่เกินนี้ (จำนวนรายการ) จะ "ไม่" mirror ขึ้น Supabase ตอน draft
+   (ทุกครั้งที่ลูกค้ากด +/- = ลบทั้งบิล+เขียนใหม่ทั้งบิล — บิล 200 รายการยิงถี่ ๆ = timeout/แถวเบิ้ล)
+   ยังลงชีทครบเหมือนเดิม และ mirror ทีเดียวตอนกดยืนยัน · ร้านส่งข้ามอยู่แล้วทุกขนาด (v1.42) */
+var SUPA_DRAFT_MAX = 60;
 /* ── ทดสอบ: เลือกฟังก์ชันนี้ใน Apps Script แล้วกด Run → ดู Execution log ว่าได้ HTTP อะไร ── */
 function testSupabaseInsert(){
   var row = { 'วัน':Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd'), 'เวลา':'TEST',
@@ -283,7 +295,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.52-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.53-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -540,6 +552,11 @@ function handleRegister(d) {
     'สถานะ':           d['สถานะ'] || 'รอยืนยัน',
     'User ID':         d['User ID'] || '',
     'เลขบัตร/ภพ.20':   d['เลขบัตร/ภพ.20'] || '',
+    /* 🐛 v1.53: หัวคอลัมน์จริงในชีทคือ "ภ.พ.20/เลขบัตร" (สลับข้าง) → คีย์เดิมไม่เคยตรงเลย
+       ผล: เลขบัตร/ภพ.20 ที่แอปบังคับกรอก หายทุกแถว (ตรวจแล้ว 993 แถว = ว่าง 100%) */
+    'ภ.พ.20/เลขบัตร':  d['เลขบัตร/ภพ.20'] || '',
+    /* ⭐ v1.53: ลูกค้าเลือก "ร้านเดิมที่มีในระบบ" ตอนลงทะเบียน → ได้รหัสบีพลัสมาเลย แอดมินไม่ต้องไล่จับคู่เอง */
+    'รหัสร้าน':        d['รหัสร้าน'] || '',
     'Saleman Code':    '',
     'Saleman Name':    ''
   };
@@ -1416,8 +1433,15 @@ function handleSyncOrder(d) {
      Supabase ใหม่ทั้งบิล = หนัก timeout บ่อย เกิดแถวเบิ้ล + แจ้งเตือนรัว (เคสจริง ORD1786182088151)
      ตะกร้าร่วมข้ามเครื่องอ่านจากชีท (getPendingFor) อยู่แล้ว → ลูกค้าไม่รู้สึกอะไร
      พอ "กดยืนยัน" handleOrder จะ mirror ทั้งบิลขึ้น Supabase ทีเดียวจบ */
+  /* ⭐ v1.53 — ROO ปกติก็ใช้กติกาเดียวกับร้านส่ง เมื่อ "ตะกร้าใหญ่"
+     ตะกร้า 200+ รายการ: ทุกครั้งที่ลูกค้ากด +/- จะ mirror ทั้งบิล = DELETE 200 แถว + INSERT 200 แถว
+     ยิงถี่ ๆ ตอนเน็ตช้า → timeout → แถวเบิ้ล + Discord เตือนรัว (เคสจริงร้านส่ง ORD1786182088151)
+     บิลใหญ่จึงข้าม Supabase ตอน draft แล้วไป mirror ทีเดียวตอน "กดยืนยัน" (handleOrder)
+     ตะกร้าร่วมข้ามเครื่องอ่านจากชีท (getPendingFor) อยู่แล้ว → ลูกค้าไม่รู้สึกอะไร */
+  var _nItems = (d.items || []).length;
   try {
     if (special) { /* ข้าม — รอตอนกดยืนยัน */ }
+    else if (_nItems > SUPA_DRAFT_MAX) { Logger.log('[syncOrder] บิลใหญ่ ' + _nItems + ' รายการ → ข้าม Supabase ตอน draft (' + (d.orderId||'') + ')'); }
     else if (SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, 'roo_sales');
     else pushOrderToSupabase(d, 'roo_sales');
   } catch (e) {}
@@ -2452,27 +2476,54 @@ function uidsByShopCodeName_(code, name){
   }catch(e){}
   return Object.keys(recips);
 }
-/* ข้อความสรุป list ครบ (ใช้กับบิล >20 รายการ — Flex ยัดไม่ไหว) : เลขลำดับ + จำนวน + หน่วยสั้น(ลัง/แพ็ค) + ราคาต่อรายการ + ของแถม + ยอดรวม */
-function buildOrderTextSummary_(d, items, dateStr){
+/* ⭐ v1.53 — ลิมิตข้อความ LINE
+   ข้อความ 1 อัน = 5000 ตัวอักษร · 1 คำขอ push ส่งได้ 5 ข้อความ
+   บิล 200 รายการ = ~11,500 ตัวอักษร → เดิมยัดก้อนเดียว LINE ตอบ 400 แล้วตกไปข้อความสั้น
+   (ลูกค้าได้แค่ "ยอดรวม X บาท (200 รายการ)" ไม่เห็นรายการสินค้าเลย) → ตอนนี้แบ่งหน้าให้ */
+var LINE_TEXT_MAX = 4600;   // เผื่อจาก 5000 (emoji/อักษรไทยบางตัว LINE นับไม่เท่า JS)
+var LINE_MSG_MAX  = 5;      // ข้อความต่อ 1 คำขอ push
+
+/* ข้อความสรุป list ครบ (ใช้กับบิล >20 รายการ — Flex ยัดไม่ไหว) : เลขลำดับ + จำนวน + หน่วยสั้น(ลัง/แพ็ค) + ราคาต่อรายการ + ของแถม + ยอดรวม
+   ⭐ v1.53: คืนเป็น "อาเรย์ของหน้า" (1-5 ก้อน) แทนสตริงเดียว — บิลใหญ่แค่ไหนก็ยังเห็นรายการสินค้า
+   หน้าสุดท้ายมียอดรวม/ท้ายบิลเสมอ · เกิน 5 ก้อน (ราว 400+ รายการ) → ตัดท้ายแล้วบอกให้ไปดูในแอป */
+function buildOrderTextChunks_(d, items, dateStr){
   function ushort(u){ var m=String(u||'').match(/^[^\dxX(]+/); return m?m[0].trim():String(u||''); }   // "ลังx50(CS)"→"ลัง"
-  var L=[];
-  L.push('🧾 สรุปคำสั่งซื้อ · RATTANA OFFICIAL');
-  L.push('เลขที่ '+(d.orderId||'-'));
-  L.push('🗓️ '+dateStr);
-  L.push('🏪 ร้าน '+(d.customerName||'-'));
-  if(d.salemanName) L.push('👤 ฝ่ายขาย '+d.salemanName);
-  L.push('');
+  var oid = String(d.orderId||'-');
+  var head=[];
+  head.push('🧾 สรุปคำสั่งซื้อ · RATTANA OFFICIAL');
+  head.push('เลขที่ '+oid);
+  head.push('🗓️ '+dateStr);
+  head.push('🏪 ร้าน '+(d.customerName||'-'));
+  if(d.salemanName) head.push('👤 ฝ่ายขาย '+d.salemanName);
+  head.push('');
   var sale=items.filter(function(it){return it.type!=='แถม';}), gifts=items.filter(function(it){return it.type==='แถม';});
-  L.push('📦 รายการสินค้า ('+items.length+' รายการ)');
-  sale.forEach(function(it,i){ L.push((i+1)+'. '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)+' = '+numFmt(it.total)+'฿'); });
-  if(gifts.length){ L.push(''); L.push('🎁 ของแถม'); gifts.forEach(function(it){ L.push('• '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)); }); }
-  L.push(''); L.push('━━━━━━━━━━━━━');
-  L.push('💰 ยอดเงินรวม '+numFmt(d.total)+' ฿');
-  L.push('━━━━━━━━━━━━━');
-  L.push('ขอบคุณที่อุดหนุนนะคะ 🙏💛');
-  L.push('ฝ่ายขาย ☎ 080-389-7765 · จ–ส 08:00–17:00');
-  L.push('ส่งโดยระบบอัตโนมัติ RATTANA OFFICIAL');
-  return L.join('\n');
+  var body=[];
+  body.push('📦 รายการสินค้า ('+items.length+' รายการ)');
+  sale.forEach(function(it,i){ body.push((i+1)+'. '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)+' = '+numFmt(it.total)+'฿'); });
+  if(gifts.length){ body.push(''); body.push('🎁 ของแถม'); gifts.forEach(function(it){ body.push('• '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)); }); }
+  var tail = '\n' + ['','━━━━━━━━━━━━━',
+    '💰 ยอดเงินรวม '+numFmt(d.total)+' ฿',
+    '━━━━━━━━━━━━━',
+    'ขอบคุณที่อุดหนุนนะคะ 🙏💛',
+    'ฝ่ายขาย ☎ 080-389-7765 · จ–ส 08:00–17:00',
+    'ส่งโดยระบบอัตโนมัติ RATTANA OFFICIAL'].join('\n');
+  var CONT = '🧾 สรุปคำสั่งซื้อ (ต่อ) · เลขที่ '+oid;
+
+  var pages=[], cur=head.join('\n'), left=0;
+  for (var i=0; i<body.length; i++){
+    var lastPage = (pages.length === LINE_MSG_MAX - 1);                        // อยู่ก้อนสุดท้ายที่ยิงได้แล้ว
+    var budget   = LINE_TEXT_MAX - (lastPage ? (tail.length + 140) : 0);       // ก้อนสุดท้ายต้องกันที่ให้ท้ายบิล
+    if (cur.length + 1 + body[i].length > budget){
+      if (lastPage){ left = body.length - i; break; }                          // เต็มโควตา 5 ก้อน → ตัดที่เหลือ
+      pages.push(cur); cur = CONT; i--; continue;                              // ขึ้นหน้าใหม่แล้ววนบรรทัดเดิมซ้ำ
+    }
+    cur += '\n' + body[i];
+  }
+  if (left) cur += '\n… และอีก ' + left + ' รายการ — ดูครบทุกรายการได้ในแอป แท็บ 📋 สรุปออเดอร์';
+  if (cur.length + tail.length > LINE_TEXT_MAX && pages.length < LINE_MSG_MAX - 1){ pages.push(cur); cur = CONT; }   // ท้ายบิลไม่พอที่ → ขึ้นหน้าใหม่
+  pages.push(cur + tail);
+  if (pages.length > 1) pages = pages.map(function(p, k){ return '📄 ' + (k+1) + '/' + pages.length + '\n' + p; });
+  return pages;
 }
 function pushLineOrder(d, sh){
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;   // ยังไม่ตั้ง token
@@ -2566,11 +2617,12 @@ function pushLineOrder(d, sh){
   };
 
   // บิล >20 รายการ → ส่งเป็นข้อความ list ครบ (Flex การ์ดสวยไว้บิล ≤20 — กัน Flex เกินลิมิต LINE)
-  var textSummary = (items.length>20) ? buildOrderTextSummary_(d, items, dateStr) : '';
+  // ⭐ v1.53: แบ่งเป็นหลายก้อน (ข้อความละ ≤4600 ตัวอักษร, ≤5 ก้อน) — บิล 200+ รายการเดิมเกิน 5000 แล้ว push ล้ม
+  var textPages = (items.length>20) ? buildOrderTextChunks_(d, items, dateStr) : null;
   var PUSH_URL='https://api.line.me/v2/bot/message/push';
   recipients.forEach(function(uid){
-    var msg = textSummary
-      ? { to: uid, messages:[ { type:'text', text:textSummary } ] }
+    var msg = textPages
+      ? { to: uid, messages: textPages.map(function(t){ return { type:'text', text:t }; }) }
       : { to: uid, messages:[ { type:'flex', altText:'🧾 สรุปคำสั่งซื้อ '+(d.orderId||''), contents:bubble } ] };
     var res = UrlFetchApp.fetch(PUSH_URL, {
       method:'post', contentType:'application/json',
