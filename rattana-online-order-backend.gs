@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.57
+ * Rattana Online Order — Apps Script Backend  v1.58
+ *   v1.58: 🔢 ซ่อมเลขกลุ่มบิลร้านวัชรีในชีท ให้ตรงกฎใหม่ (แอป v3.97) — บิลที่ยืนยันก่อน v3.97 ยังเป็นเลขเก่า
+ *          คำนวณใหม่จากของจริง (ชื่อร้าน + VAT จาก Stocksync) ไม่ใช่สลับเลข → **รันซ้ำได้ ไม่เละ**
  *   v1.57: 🔍 bqCacheDiag() + pruneOldHistoryCache() — ตรวจ/ล้างแคชประวัติซื้อ (ต้นตอ BigQuery เกินโควตา)
  *   v1.56: 📊 คอลัมน์ "ที่มา" ในชีท order — วัดผลการ์ดแนะนำ (เคยซื้อ / ขายดีในพื้นที่ / ว่าง=ลูกค้าหาเอง)
  *          ensureCols_ สร้างคอลัมน์ให้เอง · เติมให้แถวเดิมเฉพาะตอนยังว่าง · getPendingFor คืน src ด้วย
@@ -304,7 +306,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.57-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.58-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2074,6 +2076,92 @@ function _clearBlockedAlcohol_(dryRun){
 function menuPreviewClearAl(){ _menuRun_('ดูก่อน: เหล้าข้ามเขตในตะกร้า', function(){ return previewClearBlockedAlcohol(); }); }
 function menuClearAl(){ _menuRun_('เอาเหล้าข้ามเขตออกจากตะกร้า', function(){ return clearBlockedAlcohol(); }); }
 
+/* ═══════════════════════════════════════════════════════════════════
+   🔢 v1.58 — ซ่อม "เลขกลุ่มบิล" ของร้านวัชรี ให้ตรงกฎใหม่ (แอป v3.97)
+   ใช้กับบิลที่ลูกค้ากดยืนยัน "ก่อน" v3.97 ขึ้น live (เลขยังเป็นแบบเก่า)
+     เก่า: 1=เครดิต+VAT Yes · 2=เครดิต+VAT No · 3=ปกติ+VAT Yes · 4=ปกติ+VAT No
+     ใหม่: 1=ปกติ+VAT Yes  · 2=เครดิต+VAT Yes · 3=ปกติ+VAT No  · 4=เครดิต+VAT No
+   ⚠️ **ไม่ได้ใช้วิธี "สลับเลข" (1→2,2→4,3→1,4→3)** เพราะรันซ้ำสองรอบข้อมูลจะเละ
+      → คำนวณใหม่จากของจริงทุกครั้ง: เครดิต/ปกติ อ่านจาก "ชื่อร้าน" ในแถว · VAT อ่านจาก Stocksync ด้วยบาร์โค้ด
+      = **รันกี่รอบก็ได้ผลเดิม (idempotent)** ปลอดภัยกว่ามาก
+   ═══════════════════════════════════════════════════════════════════ */
+/* บาร์โค้ด (ทุกระดับ CS/PA/EA) → VAT STATUS จาก Stocksync — ดึงแค่ 4 คอลัมน์ผ่าน gviz */
+function vatByBarcode_(){
+  var map = {}, n = 0;
+  try {
+    var base = 'https://docs.google.com/spreadsheets/d/16mYDqAqqJma-_0vCIAajy6bcjdOZ7F6VagxkdkqAB2I/gviz/tq?tqx=out:csv&gid=635140262&tq=';
+    var head = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent('select * limit 1')).getContentText())[0];
+    function L(name){
+      var i=-1; for (var k=0;k<head.length;k++){ if (normHead(head[k])===normHead(name)) { i=k; break; } }
+      if (i<0) return '';
+      var s='', m=i+1; while (m){ s = String.fromCharCode(65 + ((m-1)%26)) + s; m = Math.floor((m-1)/26); }
+      return s;
+    }
+    var cV=L('VAT STATUS'), cCS=L('CODE CS'), cPA=L('CODE PA'), cEA=L('CODE EA');
+    if (!cV) { Logger.log('[vatByBarcode_] ไม่เจอคอลัมน์ VAT STATUS'); return map; }
+    var rows = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent('select ' + [cV,cCS,cPA,cEA].filter(String).join(','))).getContentText());
+    for (var i=1;i<rows.length;i++){
+      var yes = String(rows[i][0]||'').trim().toLowerCase()==='yes';
+      for (var k=1;k<rows[i].length;k++){ var bc=String(rows[i][k]||'').trim(); if (bc && !(bc in map)) { map[bc]=yes; n++; } }
+    }
+    Logger.log('[vatByBarcode_] บาร์โค้ดที่อ่านได้ ' + n + ' รายการ');
+  } catch(e){ Logger.log('[vatByBarcode_] ' + e); }
+  return map;
+}
+function previewFixWatBillGroup(){ return _fixWatBillGroup_(true); }
+function fixWatBillGroup(){ return _fixWatBillGroup_(false); }
+function _fixWatBillGroup_(dryRun){
+  var VAT = vatByBarcode_();
+  if (!Object.keys(VAT).length) { Logger.log('❌ อ่าน VAT STATUS จาก Stocksync ไม่ได้ — ยกเลิก ไม่แตะข้อมูล'); return 'อ่าน Stocksync ไม่ได้ ยังไม่ได้แก้อะไร'; }
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME) || getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID);
+  if (!sh) return 'ไม่เจอชีท "' + SPECIAL_ORDER_SHEET_NAME + '"';
+  var last = sh.getLastRow(); if (last < 2) return 'ชีทว่าง';
+  var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function c(n){ for (var i=0;i<H.length;i++){ if (normHead(H[i])===normHead(n)) return i; } return -1; }
+  var iN=c('ชื่อร้าน'), iG=c('วันกำหนดส่ง'), iB=c('Barcode'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iP=c('ชื่อสินค้า');
+  if (iN<0 || iG<0 || iB<0) return 'ไม่เจอคอลัมน์ที่ต้องใช้ (ชื่อร้าน/วันกำหนดส่ง/Barcode)';
+  var V = sh.getRange(2,1,last-1,H.length).getValues();
+  var col = sh.getRange(2, iG+1, V.length, 1).getValues();
+  var chg = 0, same = 0, noVat = [], byOid = {}, moves = {};
+  for (var r=0;r<V.length;r++){
+    var nm = String(V[r][iN]||'');
+    if (nm.indexOf('วัชรี') < 0) continue;                       // เฉพาะร้านวัชรี
+    var old = String(V[r][iG]||'').trim();
+    if (!old) continue;                                          // แถวที่ไม่มีเลขกลุ่ม (ไม่อนุมัติ/draft) → ไม่แตะ
+    var bc = String(V[r][iB]||'').trim();
+    if (!(bc in VAT)) { noVat.push('แถว ' + (r+2) + ' ' + String(V[r][iP]||'').slice(0,26) + ' (บาร์โค้ด ' + bc + ')'); continue; }
+    var credit = nm.indexOf('(เครดิต)') >= 0;
+    var neo = String(VAT[bc] ? (credit?2:1) : (credit?4:3));      // ← กฎใหม่ v3.97 (คำนวณสดจากของจริง)
+    var oid = String(V[r][iO]||'').trim();
+    (byOid[oid] || (byOid[oid] = {chg:0, same:0}))[old===neo ? 'same' : 'chg']++;
+    if (old === neo) { same++; continue; }
+    moves[old + ' → ' + neo] = (moves[old + ' → ' + neo]||0) + 1;
+    col[r][0] = neo; chg++;
+  }
+  if (chg && !dryRun){
+    sh.getRange(2, iG+1, col.length, 1).setNumberFormat('@');     // เก็บเป็นข้อความ ไม่งั้น 1 → 31/12/1899
+    sh.getRange(2, iG+1, col.length, 1).setValues(col);
+    SpreadsheetApp.flush();
+    for (var oid2 in byOid){                                      // มิเรอร์ให้ Supabase ตรงกับชีท
+      if (!oid2 || !byOid[oid2].chg) continue;
+      try { syncOrderIdToSupabase(sh, null, oid2, 'roo_special_sales'); } catch(e){ Logger.log('  ⚠️ sync Supabase ' + oid2 + ' : ' + e); }
+    }
+  }
+  var L = [];
+  L.push('════ ' + (dryRun ? '👀 ดูก่อน' : '✅ แก้แล้ว') + ' : เลขกลุ่มบิลร้านวัชรี ════');
+  for (var m in moves) L.push('   กลุ่ม ' + m + '  : ' + moves[m] + ' แถว');
+  L.push('   ถูกอยู่แล้ว (ไม่ต้องแก้) : ' + same + ' แถว');
+  L.push('   รวมที่' + (dryRun?'จะ':'') + 'เปลี่ยน : ' + chg + ' แถว');
+  for (var o in byOid) L.push('   • ' + (o||'(ไม่มี orderId)') + ' → เปลี่ยน ' + byOid[o].chg + ' / เหมือนเดิม ' + byOid[o].same);
+  if (noVat.length){ L.push('   ⚠️ หา VAT ไม่เจอ (ไม่แตะ) ' + noVat.length + ' แถว:'); L.push('      ' + noVat.slice(0,10).join(' · ')); }
+  var msg = L.join('\n');
+  Logger.log(msg);
+  return msg;
+}
+function menuPreviewFixWat(){ _menuRun_('ดูก่อน: เลขกลุ่มบิลร้านวัชรี', function(){ return previewFixWatBillGroup(); }); }
+function menuFixWat(){ _menuRun_('ซ่อมเลขกลุ่มบิลร้านวัชรี', function(){ return fixWatBillGroup(); }); }
+
 /* ▶ ⭐ v1.44 — เช็คว่า "ชื่อแท็บ" กับ "gid สำรอง" ยังชี้แท็บเดียวกันอยู่ไหม (เลือกแล้วกด Run) */
 function checkSheetGids(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -2426,6 +2514,10 @@ function onOpenMenu(){
       /* ⭐ v1.54: เหล้าข้ามเขตที่ค้างในตะกร้า (ของก่อนมีกฎ 11/08) — ดูก่อนแล้วค่อยเอาออก */
       .addItem('👀 ดูก่อน: เหล้าข้ามเขตที่ค้างในตะกร้า', 'menuPreviewClearAl')
       .addItem('🍺 เอาเหล้าข้ามเขตออกจากตะกร้า', 'menuClearAl')
+      .addSeparator()
+      /* ⭐ v1.58: เลขกลุ่มบิลร้านวัชรี — บิลที่ยืนยันก่อนแอป v3.97 ยังเป็นเลขแบบเก่า */
+      .addItem('👀 ดูก่อน: เลขกลุ่มบิลร้านวัชรี', 'menuPreviewFixWat')
+      .addItem('🔢 ซ่อมเลขกลุ่มบิลร้านวัชรี (1-4)', 'menuFixWat')
       .addToUi();
   }catch(e){}
 }
