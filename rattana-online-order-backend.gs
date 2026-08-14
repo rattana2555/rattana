@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.56
+ * Rattana Online Order — Apps Script Backend  v1.57
+ *   v1.57: 🔍 bqCacheDiag() + pruneOldHistoryCache() — ตรวจ/ล้างแคชประวัติซื้อ (ต้นตอ BigQuery เกินโควตา)
  *   v1.56: 📊 คอลัมน์ "ที่มา" ในชีท order — วัดผลการ์ดแนะนำ (เคยซื้อ / ขายดีในพื้นที่ / ว่าง=ลูกค้าหาเอง)
  *          ensureCols_ สร้างคอลัมน์ให้เอง · เติมให้แถวเดิมเฉพาะตอนยังว่าง · getPendingFor คืน src ด้วย
  *          ⚠️ ไม่ได้ใส่ใน COLS ของ Supabase (ต้องเพิ่มคอลัมน์ในตาราง roo_sales ก่อน ไม่งั้น insert 400)
@@ -303,7 +304,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.56-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.57-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -372,6 +373,55 @@ function getBoughtCodesFor(code) {
     try { var s2 = props.getProperty(pk); if (s2) { var o2=JSON.parse(s2); return { ok:true, code:code, codes:o2.c||[], stale:true }; } } catch (e) {}
     return { ok:false, error: String(err && err.message || err) };
   }
+}
+
+/* ▶ 🔍 v1.57 — ตรวจว่า "แคชประวัติซื้อ" ยังทำงานอยู่ไหม (เลือกฟังก์ชันนี้แล้วกด Run → ดู บันทึกการดำเนินการ)
+   ทำไมต้องตรวจ: getHistoryFor/getBoughtCodesFor ตั้งใจให้ยิง BigQuery "ร้านละครั้งต่องวด" โดยเก็บผลใน ScriptProperties
+   แต่ ScriptProperties มีเพดาน **500KB ต่อสคริปต์** และ **9KB ต่อค่า** — พอเต็ม setProperty จะ throw
+   ซึ่งโค้ดครอบ try/catch ไว้ = **ล้มเงียบ** → แคชไม่ติด → ทุกครั้งที่ลูกค้าเปิดแอป = ยิง BigQuery ใหม่ */
+function bqCacheDiag(){
+  var props = PropertiesService.getScriptProperties();
+  var all = props.getProperties();
+  var n = { hist:0, bought:0, lastorder:0, remind:0, other:0 };
+  var bytes = { hist:0, bought:0, lastorder:0, remind:0, other:0 }, total = 0;
+  var period = historyPeriod_(), freshHist = 0, staleHist = 0, tooBig = [];
+  for (var k in all){
+    var v = String(all[k]||''), sz = k.length + v.length; total += sz;
+    var g = k.indexOf('hist_')===0 ? 'hist' : k.indexOf('bought_')===0 ? 'bought'
+          : k.indexOf('lastorder_')===0 ? 'lastorder' : k.indexOf('remind')===0 ? 'remind' : 'other';
+    n[g]++; bytes[g] += sz;
+    if (sz > 9000) tooBig.push(k + ' = ' + Math.round(sz/1024) + 'KB');
+    if (g==='hist'){ try { (JSON.parse(v).p === period) ? freshHist++ : staleHist++; } catch(e){ staleHist++; } }
+  }
+  var L = [];
+  L.push('════ ตรวจแคชประวัติซื้อ (BigQuery) ════');
+  L.push('งวดปัจจุบัน : ' + period);
+  L.push('พื้นที่ ScriptProperties ที่ใช้ : ' + Math.round(total/1024) + ' KB / เพดาน 500 KB  → ' + Math.round(total/512000*100) + '%');
+  L.push('  hist_*      : ' + n.hist + ' ร้าน (' + Math.round(bytes.hist/1024) + ' KB)  · งวดนี้ ' + freshHist + ' / งวดเก่า ' + staleHist);
+  L.push('  bought_*    : ' + n.bought + ' ร้าน (' + Math.round(bytes.bought/1024) + ' KB)');
+  L.push('  lastorder_* : ' + n.lastorder + ' (' + Math.round(bytes.lastorder/1024) + ' KB)');
+  L.push('  remind*     : ' + n.remind + ' (' + Math.round(bytes.remind/1024) + ' KB)');
+  L.push('  อื่น ๆ      : ' + n.other + ' (' + Math.round(bytes.other/1024) + ' KB)');
+  if (tooBig.length) L.push('⚠️ ค่าที่เกิน 9KB (เขียนไม่ลงแน่นอน) : ' + tooBig.join(' · '));
+  // ทดสอบเขียนจริง — รู้ทันทีว่าตอนนี้ยังเขียนได้ไหม
+  try { props.setProperty('_diag_probe', new Array(3000).join('x')); props.deleteProperty('_diag_probe'); L.push('✅ ทดสอบเขียน 3KB : ผ่าน (แคชยังทำงาน)'); }
+  catch(e){ L.push('❌ ทดสอบเขียน 3KB : ไม่ผ่าน → ' + e + '  = แคชเขียนไม่ลง ทุกคำขอยิง BigQuery ใหม่หมด'); }
+  var msg = L.join('\n');
+  Logger.log(msg);
+  return msg;
+}
+/* ▶ 🧹 v1.57 — ลบแคชประวัติของ "งวดเก่า" ทิ้ง (คืนพื้นที่ให้ ScriptProperties) */
+function pruneOldHistoryCache(){
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  var period = historyPeriod_(), del = 0, freed = 0;
+  for (var k in all){
+    if (k.indexOf('hist_')!==0 && k.indexOf('bought_')!==0) continue;
+    var keep = false;
+    try { keep = (JSON.parse(all[k]).p === period); } catch(e){}
+    if (!keep){ freed += k.length + String(all[k]||'').length; try { props.deleteProperty(k); del++; } catch(e){} }
+  }
+  var msg = 'ลบแคชงวดเก่า ' + del + ' รายการ · คืนพื้นที่ ' + Math.round(freed/1024) + ' KB';
+  Logger.log(msg); return msg;
 }
 
 /* ───────── ตะกร้าร่วม (ซิงค์ข้ามเครื่องของร้านเดียวกัน ผูกด้วยเบอร์) ───────── */
