@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.58
+ * Rattana Online Order — Apps Script Backend  v1.59
+ *   v1.59: 🧾 billId ของร้านที่แยกกลุ่มบิล = orderId-รอบ-กลุ่ม (ORD...-1-2) → Pre-order Picker แตกเป็น 4 ใบจอง
+ *          + ซ่อม billId ของบิลเก่าในเมนู 'ซ่อมเลขกลุ่มบิลร้านวัชรี' ด้วย · ร้านทั่วไปรูปแบบเดิม ไม่กระทบ
  *   v1.58: 🔢 ซ่อมเลขกลุ่มบิลร้านวัชรีในชีท ให้ตรงกฎใหม่ (แอป v3.97) — บิลที่ยืนยันก่อน v3.97 ยังเป็นเลขเก่า
  *          คำนวณใหม่จากของจริง (ชื่อร้าน + VAT จาก Stocksync) ไม่ใช่สลับเลข → **รันซ้ำได้ ไม่เละ**
  *   v1.57: 🔍 bqCacheDiag() + pruneOldHistoryCache() — ตรวจ/ล้างแคชประวัติซื้อ (ต้นตอ BigQuery เกินโควตา)
@@ -306,7 +308,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.58-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.59-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1297,7 +1299,7 @@ function writeOrderToSheet(d, opts) {
         if (String(block[_bi2][oidCol]).trim() !== _bo) continue;
         var _bv = String(block[_bi2][billCol]||'').trim();
         if (_bv.indexOf(_bo + '-') !== 0) continue;                     // แถวเก่าที่ billId = orderId เฉยๆ ไม่นับ
-        var _bm = _bv.slice(_bo.length + 1).match(/^(\d+)$/);
+        var _bm = _bv.slice(_bo.length + 1).match(/^(\d+)/);   // ⭐ v1.59: รองรับ billId 3 ท่อน (orderId-รอบ-กลุ่ม) — เดิม $ ทำให้นับรอบไม่เจอ แล้วออกเลขรอบซ้ำ
         if (_bm) { var _bn = Number(_bm[1]); if (_bn > _bmax) _bmax = _bn; }
       }
       d._billId = _bo + '-' + (_bmax + 1);
@@ -1333,7 +1335,7 @@ function writeOrderToSheet(d, opts) {
         put(ex.i, qtyCol,   it.qty || 0);
         put(ex.i, priceCol, it.price || 0);
         put(ex.i, totalCol, it.total || 0);
-        if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, d._billId);   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้
+        if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, _billIdFor_(d, it));   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้ · v1.59: +เลขกลุ่มบิล
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
         if (it.src && srcCol >= 0 && !String(block[ex.i][srcCol]||'').trim()) put(ex.i, srcCol, it.src);   // ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับของที่บันทึกไว้แล้ว)
@@ -1408,6 +1410,15 @@ var _rng = sh.getRange(blockTop + lo, ci+1, vals.length, 1);
   }
 }
 
+/* ⭐ v1.59 — เลขบิล (billId) ของร้านที่ "แยกกลุ่มบิล" (เคสวัชรี: ชื่อ×VAT = 4 ใบ)
+   ยืนยันแล้ว : orderId-รอบ-กลุ่ม  เช่น ORD1786182088151-1-2  → Pre-order Picker แตกเป็น 4 ใบจองให้เอง
+   ยังไม่ยืนยัน: orderId เฉย ๆ (ห้ามต่อเลขกลุ่ม — จะกลายเป็น ORD...-3 ที่อ่านแล้วเหมือน "รอบที่ 3")
+   ร้านทั่วไปไม่มี billGroup → รูปแบบเดิมทุกอย่าง ไม่กระทบ */
+function _billIdFor_(d, it){
+  var st = (it && it.status) || d.status || '';
+  if (st === 'อนุมัติ' && d._billId) return d._billId + ((it && it.billGroup) ? ('-' + String(it.billGroup)) : '');
+  return d.orderId || '';
+}
 // สร้าง "แถวใหม่เต็มแถว" (เฉพาะสินค้าที่ยังไม่เคยมีใน orderId นี้) — v1.22 คืน array ให้ผู้เรียกยิง setValues ทีเดียว (เดิม appendRow ทีละแถว = ช้า)
 function buildOrderRow_(headers, d, it) {
   var now = new Date();
@@ -1431,7 +1442,7 @@ function buildOrderRow_(headers, d, it) {
     'วันกำหนดส่ง': (it.billGroup ? String(it.billGroup) : ''),   // ⭐ v1.36: กลุ่มบิล 1-4 ของร้านส่ง (ร้านปกติ = ว่าง)
     'สถานะอนุมัติ': it.status || d.status || '',   // รออนุมัติ / อนุมัติ / ไม่อนุมัติ
     'lineId': _nextLineId_(d),                     // ⭐ v1.40: รหัสบรรทัดจริง <orderId>-001 (LINE userId อยู่คอลัมน์ email อยู่แล้ว)
-    'billId': (((it.status||d.status)==='อนุมัติ' && d._billId) ? d._billId : (d.orderId || '')),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม
+    'billId': _billIdFor_(d, it),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม · v1.59: ร้านที่แยกกลุ่มบิล +'-กลุ่ม'
     'โปรที่ใช้': it.promo || '',
     'ที่มา': it.src || '',                 // ⭐ v1.56: การ์ดแนะนำที่ทำให้ชิ้นนี้เข้าตะกร้า (ว่าง = ลูกค้าหาเอง)
     'หมายเหตุ': d.note || '',
@@ -2120,10 +2131,12 @@ function _fixWatBillGroup_(dryRun){
   var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function c(n){ for (var i=0;i<H.length;i++){ if (normHead(H[i])===normHead(n)) return i; } return -1; }
   var iN=c('ชื่อร้าน'), iG=c('วันกำหนดส่ง'), iB=c('Barcode'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iP=c('ชื่อสินค้า');
+  var iBill=c('billId');   // ⭐ v1.59: ซ่อม billId ให้แตกตามกลุ่มด้วย → Pre-order Picker ดึงออกมาเป็น 4 ใบจอง
   if (iN<0 || iG<0 || iB<0) return 'ไม่เจอคอลัมน์ที่ต้องใช้ (ชื่อร้าน/วันกำหนดส่ง/Barcode)';
   var V = sh.getRange(2,1,last-1,H.length).getValues();
   var col = sh.getRange(2, iG+1, V.length, 1).getValues();
-  var chg = 0, same = 0, noVat = [], byOid = {}, moves = {};
+  var bcol = iBill>=0 ? sh.getRange(2, iBill+1, V.length, 1).getValues() : null;
+  var chg = 0, same = 0, noVat = [], byOid = {}, moves = {}, bchg = 0, bills = {};
   for (var r=0;r<V.length;r++){
     var nm = String(V[r][iN]||'');
     if (nm.indexOf('วัชรี') < 0) continue;                       // เฉพาะร้านวัชรี
@@ -2135,16 +2148,26 @@ function _fixWatBillGroup_(dryRun){
     var neo = String(VAT[bc] ? (credit?2:1) : (credit?4:3));      // ← กฎใหม่ v3.97 (คำนวณสดจากของจริง)
     var oid = String(V[r][iO]||'').trim();
     (byOid[oid] || (byOid[oid] = {chg:0, same:0}))[old===neo ? 'same' : 'chg']++;
+    /* billId = orderId-รอบ-กลุ่ม (คำนวณสดจาก "รอบ" ที่มีอยู่เดิม → รันซ้ำได้ ไม่เพี้ยน) */
+    if (bcol && String(V[r][iS]||'').trim()==='อนุมัติ'){
+      var ob = String(V[r][iBill]||'').trim();
+      var round = '1';
+      if (oid && ob.indexOf(oid + '-') === 0){ var mm = ob.slice(oid.length+1).match(/^(\d+)/); if (mm) round = mm[1]; }
+      var nb = (oid || ob) + '-' + round + '-' + neo;
+      if (nb !== ob){ bcol[r][0] = nb; bchg++; }
+      bills[nb] = (bills[nb]||0) + 1;
+    }
     if (old === neo) { same++; continue; }
     moves[old + ' → ' + neo] = (moves[old + ' → ' + neo]||0) + 1;
     col[r][0] = neo; chg++;
   }
-  if (chg && !dryRun){
+  if ((chg || bchg) && !dryRun){
     sh.getRange(2, iG+1, col.length, 1).setNumberFormat('@');     // เก็บเป็นข้อความ ไม่งั้น 1 → 31/12/1899
     sh.getRange(2, iG+1, col.length, 1).setValues(col);
+    if (bcol && bchg) sh.getRange(2, iBill+1, bcol.length, 1).setValues(bcol);
     SpreadsheetApp.flush();
     for (var oid2 in byOid){                                      // มิเรอร์ให้ Supabase ตรงกับชีท
-      if (!oid2 || !byOid[oid2].chg) continue;
+      if (!oid2) continue;   // v1.59: sync ทุกบิลที่แตะ (เปลี่ยนแค่ billId ก็ต้อง mirror)
       try { syncOrderIdToSupabase(sh, null, oid2, 'roo_special_sales'); } catch(e){ Logger.log('  ⚠️ sync Supabase ' + oid2 + ' : ' + e); }
     }
   }
@@ -2153,6 +2176,8 @@ function _fixWatBillGroup_(dryRun){
   for (var m in moves) L.push('   กลุ่ม ' + m + '  : ' + moves[m] + ' แถว');
   L.push('   ถูกอยู่แล้ว (ไม่ต้องแก้) : ' + same + ' แถว');
   L.push('   รวมที่' + (dryRun?'จะ':'') + 'เปลี่ยน : ' + chg + ' แถว');
+  L.push('   billId ที่' + (dryRun?'จะ':'') + 'เปลี่ยน : ' + bchg + ' แถว → แตกเป็น ' + Object.keys(bills).length + ' ใบ');
+  for (var bb in bills) L.push('      ' + bb + '  (' + bills[bb] + ' แถว)');
   for (var o in byOid) L.push('   • ' + (o||'(ไม่มี orderId)') + ' → เปลี่ยน ' + byOid[o].chg + ' / เหมือนเดิม ' + byOid[o].same);
   if (noVat.length){ L.push('   ⚠️ หา VAT ไม่เจอ (ไม่แตะ) ' + noVat.length + ' แถว:'); L.push('      ' + noVat.slice(0,10).join(' · ')); }
   var msg = L.join('\n');
