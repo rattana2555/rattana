@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.59
+ * Rattana Online Order — Apps Script Backend  v1.60
+ *   v1.60: 🛡️ ตัวซ่อมเลขกลุ่มบิล เขียนเฉพาะแถวที่เปลี่ยน (เดิมทับทั้งคอลัมน์ → ชนกับออเดอร์ที่เข้ามาระหว่างรัน)
  *   v1.59: 🧾 billId ของร้านที่แยกกลุ่มบิล = orderId-รอบ-กลุ่ม (ORD...-1-2) → Pre-order Picker แตกเป็น 4 ใบจอง
  *          + ซ่อม billId ของบิลเก่าในเมนู 'ซ่อมเลขกลุ่มบิลร้านวัชรี' ด้วย · ร้านทั่วไปรูปแบบเดิม ไม่กระทบ
  *   v1.58: 🔢 ซ่อมเลขกลุ่มบิลร้านวัชรีในชีท ให้ตรงกฎใหม่ (แอป v3.97) — บิลที่ยืนยันก่อน v3.97 ยังเป็นเลขเก่า
@@ -308,7 +309,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.59-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.60-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2119,6 +2120,21 @@ function vatByBarcode_(){
   } catch(e){ Logger.log('[vatByBarcode_] ' + e); }
   return map;
 }
+/* เขียนเฉพาะเซลล์ที่เปลี่ยน — รวมแถวที่ติดกันเป็นช่วงเดียว (แถวที่ไม่ได้แก้ ไม่ถูกแตะเลย) */
+function _writeCells_(sh, colIdx, set, asText){
+  var keys = Object.keys(set).map(Number).sort(function(a,b){ return a-b; });
+  var i = 0;
+  while (i < keys.length){
+    var j = i;
+    while (j+1 < keys.length && keys[j+1] === keys[j]+1) j++;
+    var vals = [];
+    for (var k=i; k<=j; k++) vals.push([ set[keys[k]] ]);
+    var rng = sh.getRange(2 + keys[i], colIdx+1, vals.length, 1);
+    if (asText) rng.setNumberFormat('@');
+    rng.setValues(vals);
+    i = j + 1;
+  }
+}
 function previewFixWatBillGroup(){ return _fixWatBillGroup_(true); }
 function fixWatBillGroup(){ return _fixWatBillGroup_(false); }
 function _fixWatBillGroup_(dryRun){
@@ -2134,8 +2150,10 @@ function _fixWatBillGroup_(dryRun){
   var iBill=c('billId');   // ⭐ v1.59: ซ่อม billId ให้แตกตามกลุ่มด้วย → Pre-order Picker ดึงออกมาเป็น 4 ใบจอง
   if (iN<0 || iG<0 || iB<0) return 'ไม่เจอคอลัมน์ที่ต้องใช้ (ชื่อร้าน/วันกำหนดส่ง/Barcode)';
   var V = sh.getRange(2,1,last-1,H.length).getValues();
-  var col = sh.getRange(2, iG+1, V.length, 1).getValues();
-  var bcol = iBill>=0 ? sh.getRange(2, iBill+1, V.length, 1).getValues() : null;
+  /* ⭐ v1.60: เก็บเฉพาะ "แถวที่ต้องเปลี่ยน" แล้วเขียนทีละช่วง — **ห้ามเขียนทับทั้งคอลัมน์**
+     เดิม setValues(ทั้งคอลัมน์) = ถ้ามีลูกค้ากดยืนยันระหว่างที่ฟังก์ชันกำลังรัน
+     ค่าที่เพิ่งเขียนใหม่จะโดนทับด้วยค่าที่อ่านไว้ตอนต้น (เจอจริง 14/08: 1 แถวได้ billId ของบิลอื่น) */
+  var gSet = {}, bSet = {};
   var chg = 0, same = 0, noVat = [], byOid = {}, moves = {}, bchg = 0, bills = {};
   for (var r=0;r<V.length;r++){
     var nm = String(V[r][iN]||'');
@@ -2154,17 +2172,16 @@ function _fixWatBillGroup_(dryRun){
       var round = '1';
       if (oid && ob.indexOf(oid + '-') === 0){ var mm = ob.slice(oid.length+1).match(/^(\d+)/); if (mm) round = mm[1]; }
       var nb = (oid || ob) + '-' + round + '-' + neo;
-      if (nb !== ob){ bcol[r][0] = nb; bchg++; }
+      if (nb !== ob){ bSet[r] = nb; bchg++; }
       bills[nb] = (bills[nb]||0) + 1;
     }
     if (old === neo) { same++; continue; }
     moves[old + ' → ' + neo] = (moves[old + ' → ' + neo]||0) + 1;
-    col[r][0] = neo; chg++;
+    gSet[r] = neo; chg++;
   }
   if ((chg || bchg) && !dryRun){
-    sh.getRange(2, iG+1, col.length, 1).setNumberFormat('@');     // เก็บเป็นข้อความ ไม่งั้น 1 → 31/12/1899
-    sh.getRange(2, iG+1, col.length, 1).setValues(col);
-    if (bcol && bchg) sh.getRange(2, iBill+1, bcol.length, 1).setValues(bcol);
+    _writeCells_(sh, iG, gSet, true);                             // เลขกลุ่ม (ต้องเป็นข้อความ ไม่งั้น 1 → 31/12/1899)
+    if (iBill >= 0) _writeCells_(sh, iBill, bSet, false);
     SpreadsheetApp.flush();
     for (var oid2 in byOid){                                      // มิเรอร์ให้ Supabase ตรงกับชีท
       if (!oid2) continue;   // v1.59: sync ทุกบิลที่แตะ (เปลี่ยนแค่ billId ก็ต้อง mirror)
