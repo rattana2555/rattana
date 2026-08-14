@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.60
+ * Rattana Online Order — Apps Script Backend  v1.61
+ *   v1.61: 🎁 ของแถมลงบิลเดียวกับสินค้าพ่อ (ตัวซ่อมวัชรี) + แก้ ReferenceError `bcol` ที่ทำให้ตัวซ่อมตายกลางทาง
  *   v1.60: 🛡️ ตัวซ่อมเลขกลุ่มบิล เขียนเฉพาะแถวที่เปลี่ยน (เดิมทับทั้งคอลัมน์ → ชนกับออเดอร์ที่เข้ามาระหว่างรัน)
  *   v1.59: 🧾 billId ของร้านที่แยกกลุ่มบิล = orderId-รอบ-กลุ่ม (ORD...-1-2) → Pre-order Picker แตกเป็น 4 ใบจอง
  *          + ซ่อม billId ของบิลเก่าในเมนู 'ซ่อมเลขกลุ่มบิลร้านวัชรี' ด้วย · ร้านทั่วไปรูปแบบเดิม ไม่กระทบ
@@ -309,7 +310,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.60-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.61-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2148,8 +2149,22 @@ function _fixWatBillGroup_(dryRun){
   function c(n){ for (var i=0;i<H.length;i++){ if (normHead(H[i])===normHead(n)) return i; } return -1; }
   var iN=c('ชื่อร้าน'), iG=c('วันกำหนดส่ง'), iB=c('Barcode'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iP=c('ชื่อสินค้า');
   var iBill=c('billId');   // ⭐ v1.59: ซ่อม billId ให้แตกตามกลุ่มด้วย → Pre-order Picker ดึงออกมาเป็น 4 ใบจอง
+  var iT=c('รูปแบบ'), iPr=c('โปรที่ใช้');   // ⭐ v1.61: ของแถม ("ของแถมจาก <ชื่อสินค้าพ่อ>") ต้องตามกลุ่มของสินค้าพ่อ
   if (iN<0 || iG<0 || iB<0) return 'ไม่เจอคอลัมน์ที่ต้องใช้ (ชื่อร้าน/วันกำหนดส่ง/Barcode)';
   var V = sh.getRange(2,1,last-1,H.length).getValues();
+  /* ⭐ v1.61 — แผนที่ "orderId + ชื่อสินค้าพ่อ → กลุ่มบิล" คำนวณจากแถว **ขาย** ก่อน 1 รอบ
+     ของแถมคิดกลุ่มจาก VAT ของตัวเองไม่ได้ (ตราแมว ยาเส้น VAT No = กลุ่ม 4 แต่ของแถม น้ำปรุง VAT Yes = กลุ่ม 2)
+     → ของแถมจะหลุดไปคนละใบจองกับสินค้าที่ทำให้ได้แถม (เจอจริง ORD1786182088151 14/08) */
+  var parentGrp = {}, PSEP = '\u0001';   // คั่นคีย์ด้วยอักขระที่ไม่มีในข้อมูล (escape ไม่ใช่ไบต์ดิบ)
+  if (iT>=0 && iPr>=0){
+    for (var q=0;q<V.length;q++){
+      if (String(V[q][iN]||'').indexOf('วัชรี') < 0) continue;
+      if (String(V[q][iT]||'').trim() !== 'ขาย') continue;
+      var qbc = String(V[q][iB]||'').trim(); if (!(qbc in VAT)) continue;
+      var qcr = String(V[q][iN]||'').indexOf('(เครดิต)') >= 0;
+      parentGrp[String(V[q][iO]||'').trim() + PSEP + String(V[q][iP]||'').trim()] = String(VAT[qbc] ? (qcr?2:1) : (qcr?4:3));
+    }
+  }
   /* ⭐ v1.60: เก็บเฉพาะ "แถวที่ต้องเปลี่ยน" แล้วเขียนทีละช่วง — **ห้ามเขียนทับทั้งคอลัมน์**
      เดิม setValues(ทั้งคอลัมน์) = ถ้ามีลูกค้ากดยืนยันระหว่างที่ฟังก์ชันกำลังรัน
      ค่าที่เพิ่งเขียนใหม่จะโดนทับด้วยค่าที่อ่านไว้ตอนต้น (เจอจริง 14/08: 1 แถวได้ billId ของบิลอื่น) */
@@ -2165,9 +2180,22 @@ function _fixWatBillGroup_(dryRun){
     var credit = nm.indexOf('(เครดิต)') >= 0;
     var neo = String(VAT[bc] ? (credit?2:1) : (credit?4:3));      // ← กฎใหม่ v3.97 (คำนวณสดจากของจริง)
     var oid = String(V[r][iO]||'').trim();
+    /* ⭐ v1.61 — แถว "แถม" ยึดกลุ่มของ **สินค้าพ่อ** (ที่ทำให้ได้แถม) ไม่ใช่ VAT ของตัวเอง
+       คอลัมน์ "โปรที่ใช้" ของแถว แถม = "ของแถมจาก <ชื่อสินค้าพ่อ>" (เขียนโดย buildOrderItems)
+       หาพ่อไม่เจอ (พ่อไม่อยู่ในบิลแล้ว/ข้อความไม่ตรงรูปแบบ) → คงกฎ VAT เดิม ไม่เดามั่ว */
+    if (iT>=0 && iPr>=0 && String(V[r][iT]||'').trim()==='แถม'){
+      var pr = String(V[r][iPr]||'').trim();
+      if (pr.indexOf('ของแถมจาก ') === 0){
+        var pg = parentGrp[oid + PSEP + pr.slice('ของแถมจาก '.length).trim()];
+        if (pg) neo = pg;
+      }
+    }
     (byOid[oid] || (byOid[oid] = {chg:0, same:0}))[old===neo ? 'same' : 'chg']++;
-    /* billId = orderId-รอบ-กลุ่ม (คำนวณสดจาก "รอบ" ที่มีอยู่เดิม → รันซ้ำได้ ไม่เพี้ยน) */
-    if (bcol && String(V[r][iS]||'').trim()==='อนุมัติ'){
+    /* billId = orderId-รอบ-กลุ่ม (คำนวณสดจาก "รอบ" ที่มีอยู่เดิม → รันซ้ำได้ ไม่เพี้ยน)
+       ⚠️ v1.61: เดิมเงื่อนไขนี้เขียนว่า `bcol` ซึ่ง **ไม่มีตัวแปรนี้อยู่จริง** (ตกค้างตอนเปลี่ยนชื่อเป็น iBill ใน v1.60)
+       Apps Script โยน ReferenceError ทันทีที่เจอแถววัชรีแถวแรก → ฟังก์ชันตายกลางทาง ไม่ได้เขียนอะไรเลย
+       = สาเหตุที่กดเมนู "ซ่อมเลขกลุ่มบิล" แล้วแถวที่ผิดยังผิดเหมือนเดิม */
+    if (iBill >= 0 && String(V[r][iS]||'').trim()==='อนุมัติ'){
       var ob = String(V[r][iBill]||'').trim();
       var round = '1';
       if (oid && ob.indexOf(oid + '-') === 0){ var mm = ob.slice(oid.length+1).match(/^(\d+)/); if (mm) round = mm[1]; }
