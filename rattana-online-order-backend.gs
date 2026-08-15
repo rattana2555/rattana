@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.61
+ * Rattana Online Order — Apps Script Backend  v1.62
+ *   v1.62: 📤 สมุดคุม "สรุปไลน์ไม่ออก" — เดิม push ไม่ได้แล้วเงียบสนิท ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป
  *   v1.61: 🎁 ของแถมลงบิลเดียวกับสินค้าพ่อ (ตัวซ่อมวัชรี) + แก้ ReferenceError `bcol` ที่ทำให้ตัวซ่อมตายกลางทาง
  *   v1.60: 🛡️ ตัวซ่อมเลขกลุ่มบิล เขียนเฉพาะแถวที่เปลี่ยน (เดิมทับทั้งคอลัมน์ → ชนกับออเดอร์ที่เข้ามาระหว่างรัน)
  *   v1.59: 🧾 billId ของร้านที่แยกกลุ่มบิล = orderId-รอบ-กลุ่ม (ORD...-1-2) → Pre-order Picker แตกเป็น 4 ใบจอง
@@ -310,7 +311,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.61-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.62-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2588,6 +2589,10 @@ function onOpenMenu(){
       /* ⭐ v1.58: เลขกลุ่มบิลร้านวัชรี — บิลที่ยืนยันก่อนแอป v3.97 ยังเป็นเลขแบบเก่า */
       .addItem('👀 ดูก่อน: เลขกลุ่มบิลร้านวัชรี', 'menuPreviewFixWat')
       .addItem('🔢 ซ่อมเลขกลุ่มบิลร้านวัชรี (1-4)', 'menuFixWat')
+      .addSeparator()
+      /* ⭐ v1.62: บิลที่สรุปไลน์ยิงไม่ออก (ร้านยังไม่ผูก User ID) — ดูในแท็บ "สรุปไลน์ไม่ออก" */
+      .addItem('🔎 ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', 'menuScanPushFails')
+      .addItem('📤 ยิงสรุปไลน์ที่ค้าง (หลังเติม User ID)', 'menuRetryPushFails')
       .addToUi();
   }catch(e){}
 }
@@ -2789,6 +2794,93 @@ function rePushOrder(orderId){
   }
   Logger.log('❌ ไม่เจอ orderId '+orderId+' ในชีท order/Order ร้านส่ง');
 }
+/* ▶ ⭐ v1.62 — ไล่ยิงสรุปไลน์ที่ค้างในแท็บ "สรุปไลน์ไม่ออก" ทั้งหมด (กดซ้ำได้ ไม่ยิงใบที่ส่งแล้ว)
+   ใช้หลังแอดมินเติม User ID ให้ร้านแล้ว — ใบไหนยังไม่มี User ID ก็ค้างไว้เหมือนเดิม ไม่หาย */
+function retryPushFails(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = pushFailSheet_(ss);
+  var last = sh.getLastRow();
+  if(last < 2) return '✅ ไม่มีบิลค้าง — สรุปไลน์ออกครบทุกใบ';
+  var V = sh.getRange(2,1,last-1,9).getValues();
+  var sent=0, still=0, L=[];
+  for(var i=0;i<V.length;i++){
+    if(String(V[i][8]||'').indexOf('ส่งแล้ว')===0) continue;                       // ใบที่ส่งไปแล้ว ข้าม
+    var oid=String(V[i][2]||'').trim(), name=String(V[i][3]||'').trim(),
+        code=String(V[i][4]||'').trim(), ph=String(V[i][5]||'').trim();
+    if(!oid) continue;
+    var rec = allUidsForShop(ph, '');
+    if(!rec.length) rec = uidsByShopCodeName_(code, name);
+    if(!rec.length){ still++; L.push('   ⏳ ยังไม่มี User ID : ' + name + '  (' + oid + ')'); continue; }
+    try{
+      rePushOrder(oid);
+      sh.getRange(i+2, 9).setValue('ส่งแล้ว ' + Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM HH:mm'));
+      sent++; L.push('   ✅ ส่งแล้ว : ' + name + '  (' + oid + ') → ' + rec.length + ' ไลน์');
+    }catch(e){ still++; L.push('   ❌ ส่งไม่สำเร็จ : ' + name + '  (' + oid + ')  ' + e); }
+  }
+  var msg = '════ 📤 ยิงสรุปไลน์ที่ค้าง ════\n   ส่งสำเร็จรอบนี้ : ' + sent + ' ใบ\n   ยังค้าง : ' + still + ' ใบ\n' + L.join('\n') +
+            (still ? '\n\n👉 ใบที่ค้าง = ร้านยังไม่มี User ID — ให้ลูกค้าเปิดแอปผ่าน LINE หรือแอดมินเติม User ID ในชีทลงทะเบียน แล้วกดเมนูนี้ซ้ำ' : '');
+  Logger.log(msg);
+  return msg;
+}
+function menuRetryPushFails(){ _menuRun_('ยิงสรุปไลน์ที่ค้าง', function(){ return retryPushFails(); }); }
+/* ▶ ⭐ v1.62 — ไล่ย้อนหลังหา "บิลที่สรุปไลน์ไม่เคยออก" แล้วลงสมุดคุมให้ (ค่าเริ่มต้น 60 วัน)
+   ใช้ครั้งแรกหลัง deploy เพื่อเก็บของเก่าที่หลุดไปตอนยังไม่มีสมุดคุม · กดซ้ำได้ (ไม่เขียนซ้ำใบเดิม)
+   อ่านชีททีเดียวแล้วทำ map เอง — ไม่เรียก uidsByShopCodeName_ รายบิล (ไม่งั้นเปิดชีทซ้ำเป็นร้อยรอบ) */
+function scanPushFails(days){
+  days = Number(days) || 60;
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var byCode={}, byName={}, byPhone={};
+  function harvest(gid, cCode, cName, cPhone, cUid, cUid2){
+    var s=getSheetByGid(ss,gid); if(!s) return;
+    var H=s.getRange(1,1,1,s.getLastColumn()).getValues()[0].map(function(x){return String(x).trim();});
+    var L=s.getLastRow(); if(L<2) return;
+    var V=s.getRange(2,1,L-1,s.getLastColumn()).getValues();
+    var iC=H.indexOf(cCode), iN=H.indexOf(cName), iP=H.indexOf(cPhone), iU=H.indexOf(cUid), iU2=cUid2?H.indexOf(cUid2):-1;
+    for(var i=0;i<V.length;i++){
+      var uid = (iU>=0 ? String(V[i][iU]||'').trim() : '') || (iU2>=0 ? String(V[i][iU2]||'').trim() : '');
+      if(!uid) continue;
+      if(iC>=0){ var c=String(V[i][iC]||'').replace(/\D/g,''); if(c) byCode[c]=1; }
+      if(iN>=0){ var n=String(V[i][iN]||'').trim();          if(n) byName[n]=1; }
+      if(iP>=0){ var p=String(V[i][iP]||'').replace(/\D/g,''); if(p) byPhone[p]=1; }
+    }
+  }
+  harvest(REG_SHEET_GID,     'รหัสร้าน','ชื่อ / ร้านค้า','เบอร์โทรศัพท์','User ID','User ID เพิ่ม');
+  harvest(SPECIAL_SHEET_GID, 'รหัสร้าน','ชื่อร้าน',      'เบอร์',        'User ID', '');
+  var cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
+  var found=0, logged=0, names=[];
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(nm){
+    var sh=ss.getSheetByName(nm); if(!sh) return;
+    var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){return normHead(x);});
+    function c(n){ return H.indexOf(normHead(n)); }
+    var iD=c('วัน'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iN=c('ชื่อร้าน'), iC=c('รหัสร้าน'), iT=c('ยอดเงินรวม'), iU=c('email');
+    if(iO<0||iN<0) return;
+    var L=sh.getLastRow(); if(L<2) return;
+    var V=sh.getRange(2,1,L-1,sh.getLastColumn()).getValues();
+    var bills={};
+    for(var i=0;i<V.length;i++){
+      if(iS>=0 && String(V[i][iS]||'').trim()!=='อนุมัติ') continue;        // เฉพาะบิลที่ยืนยันจริง
+      var dt = iD>=0 ? V[i][iD] : null;
+      if(dt instanceof Date && dt < cutoff) continue;
+      var oid=String(V[i][iO]||'').trim(); if(!oid) continue;
+      var b=bills[oid]||(bills[oid]={name:String(V[i][iN]||'').trim(), code:String(iC>=0?V[i][iC]:'').replace(/\D/g,''), total:0, uid:''});
+      if(iT>=0) b.total += Number(V[i][iT])||0;
+      if(iU>=0 && String(V[i][iU]||'').trim()) b.uid=String(V[i][iU]).trim();
+    }
+    for(var oid2 in bills){
+      var b2=bills[oid2];
+      if(b2.uid) continue;                                                   // ออเดอร์แนบ uid มาเอง = ส่งได้
+      if((b2.code && byCode[b2.code]) || (b2.name && byName[b2.name])) continue;   // fallback หาเจอ = ส่งได้
+      found++;
+      var before=pushFailSheet_(ss).getLastRow();
+      logPushFail_({orderId:oid2, customerName:b2.name, shopCode:b2.code, phone:'', total:b2.total}, 'ตรวจย้อนหลัง: ร้านนี้ยังไม่มี User ID');
+      if(pushFailSheet_(ss).getLastRow()>before){ logged++; names.push('   • '+b2.name+'  ('+oid2+')'); }
+    }
+  });
+  var msg='════ 🔎 ตรวจย้อนหลัง '+days+' วัน : บิลที่สรุปไลน์ไม่ออก ════\n   เจอ '+found+' ใบ · ลงสมุดคุมใหม่ '+logged+' ใบ (ที่เหลือมีอยู่แล้ว)\n'+names.join('\n')+
+          '\n\n👉 ดูรายละเอียดในแท็บ "'+PUSHFAIL_SHEET_NAME+'" · เติม User ID ให้ร้านแล้วกดเมนู "📤 ยิงสรุปไลน์ที่ค้าง"';
+  Logger.log(msg); return msg;
+}
+function menuScanPushFails(){ _menuRun_('ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', function(){ return scanPushFails(60); }); }
 /* หา User ID + เบอร์ ของร้านพิเศษ จากรหัสร้าน */
 function _shopUidPhone_(ss, code){
   code=String(code||'').replace(/\D/g,''); var out={uid:'',phone:''};
@@ -2919,11 +3011,49 @@ function buildOrderTextChunks_(d, items, dateStr){
   if (pages.length > 1) pages = pages.map(function(p, k){ return '📄 ' + (k+1) + '/' + pages.length + '\n' + p; });
   return pages;
 }
+/* ═══ ⭐ v1.62 — สมุดคุม "สรุปไลน์ไม่ออก" (แท็บสร้างเองอัตโนมัติ) ═══
+ * 8 คอลัมน์: วันที่ | เวลา | orderId | ชื่อร้าน | รหัสร้าน | เบอร์ | ยอดรวม | เหตุผล | สถานะ
+ * แถวเดียวต่อ orderId (มาแล้วไม่เขียนซ้ำ) · แอดมินเติม User ID แล้วกดเมนู "📤 ยิงสรุปไลน์ที่ค้าง" ให้ยิงซ้ำ */
+var PUSHFAIL_SHEET_NAME = 'สรุปไลน์ไม่ออก';
+function pushFailSheet_(ss){
+  ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(PUSHFAIL_SHEET_NAME);
+  if(!sh){
+    sh = ss.insertSheet(PUSHFAIL_SHEET_NAME);
+    sh.getRange(1,1,1,9).setValues([['วันที่','เวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์','ยอดรวม','เหตุผล','สถานะ']])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.setColumnWidths(1,9,110); sh.setColumnWidth(4,240); sh.setColumnWidth(8,260);
+  }
+  return sh;
+}
+function logPushFail_(d, reason){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = pushFailSheet_(ss);
+  var oid = String((d&&d.orderId)||'').trim();
+  var last = sh.getLastRow();
+  if(oid && last>=2){                                          // กันเขียนซ้ำใบเดิม (draft ยิงหลายครั้ง)
+    var have = sh.getRange(2,3,last-1,1).getValues();
+    for(var i=0;i<have.length;i++) if(String(have[i][0]).trim()===oid) return;
+  }
+  var now = new Date();
+  sh.appendRow([ Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
+                 Utilities.formatDate(now,'Asia/Bangkok','HH:mm'),
+                 oid, String((d&&d.customerName)||''), String((d&&d.shopCode)||''),
+                 String((d&&d.phone)||''), Number((d&&d.total)||0), String(reason||''), 'ยังไม่ได้ส่ง' ]);
+  Logger.log('⚠️ [สรุปไลน์ไม่ออก] '+oid+' '+((d&&d.customerName)||'')+' — '+reason);
+}
 function pushLineOrder(d, sh){
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;   // ยังไม่ตั้ง token
   var recipients = allUidsForShop(d.phone, d.uid);            // ส่งทุกไลน์ของร้าน (เบอร์เดียวกัน)
   if(!recipients.length) recipients = uidsByShopCodeName_(d.shopCode, d.customerName);   // ⭐ ออเดอร์ไม่แนบเบอร์/uid → หา uid จาก "รหัสร้าน/ชื่อร้าน" แทน (กันสรุปไม่ไปแบบเคสร่ำรวย)
-  if(!recipients.length) return;                              // หาไม่เจอจริงๆ (ร้านยังไม่เคยผูก User ID เลย)
+  /* ⭐⭐ v1.62 (Surat 2026-08-15: "ลูกค้าสั่งมาไม่มีสรุปออเดอร์ไป ... นอยนะ")
+   * เดิม `return` เฉย ๆ = **เงียบสนิท** ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป จนกว่าลูกค้าจะทักมาถาม
+   * วัดจริง ส.ค. 2026: บิล ROO 427 ใบ → **8 ใบไม่มีผู้รับเลย** (ร้านช.แกงเขียวหวานแม่กลอง โดน 3 ครั้ง!)
+   *   เคสที่ทำให้เจอ: หจก.นิรัตน์เจริญพร คอนสตรัคชั่น 15/08 — ลูกค้าล็อกอินด้วยเบอร์ (ไม่ได้เปิดผ่านไลน์)
+   *   → ออเดอร์ไม่มี uid + แถวลงทะเบียนก็ยังไม่มี User ID → ไม่มีปลายทางให้ยิงจริง ๆ
+   * ใหม่: บันทึกลงแท็บ "สรุปไลน์ไม่ออก" ให้แอดมินเห็นทุกใบ + ยิงซ้ำทีหลังได้จากเมนู */
+  if(!recipients.length){ try{ logPushFail_(d, 'ร้านนี้ยังไม่มี User ID (ไม่ได้ผูกไลน์)'); }catch(e){ Logger.log('[logPushFail_] '+e); } return; }
   var items = (d.items || []).filter(function(it){ return String(it.status||'')==='อนุมัติ'; });   // โชว์เฉพาะที่สั่งรอบนี้จริง (อนุมัติ) — ไม่รวมรออนุมัติ(ไม่ติ๊ก)/ยกเลิก ให้ตรงยอดที่สั่ง
 
   // ── พาเลตต์แบรนด์ (navy/gold = สีหลักแอป) ──
