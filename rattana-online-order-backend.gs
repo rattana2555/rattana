@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.62
+ * Rattana Online Order — Apps Script Backend  v1.63
+ *   v1.63: 🔗 แอดมินผูก User ID ให้ร้านเองได้ในชีท (วาง uid → กดเมนู = เขียนให้ + ยิงสรุปย้อนหลัง) ลูกค้าไม่ต้องทำอะไร
  *   v1.62: 📤 สมุดคุม "สรุปไลน์ไม่ออก" — เดิม push ไม่ได้แล้วเงียบสนิท ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป
  *   v1.61: 🎁 ของแถมลงบิลเดียวกับสินค้าพ่อ (ตัวซ่อมวัชรี) + แก้ ReferenceError `bcol` ที่ทำให้ตัวซ่อมตายกลางทาง
  *   v1.60: 🛡️ ตัวซ่อมเลขกลุ่มบิล เขียนเฉพาะแถวที่เปลี่ยน (เดิมทับทั้งคอลัมน์ → ชนกับออเดอร์ที่เข้ามาระหว่างรัน)
@@ -311,7 +312,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.62-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.63-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2592,7 +2593,8 @@ function onOpenMenu(){
       .addSeparator()
       /* ⭐ v1.62: บิลที่สรุปไลน์ยิงไม่ออก (ร้านยังไม่ผูก User ID) — ดูในแท็บ "สรุปไลน์ไม่ออก" */
       .addItem('🔎 ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', 'menuScanPushFails')
-      .addItem('📤 ยิงสรุปไลน์ที่ค้าง (หลังเติม User ID)', 'menuRetryPushFails')
+      .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
+      .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
       .addToUi();
   }catch(e){}
 }
@@ -2852,7 +2854,7 @@ function scanPushFails(days){
     var sh=ss.getSheetByName(nm); if(!sh) return;
     var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){return normHead(x);});
     function c(n){ return H.indexOf(normHead(n)); }
-    var iD=c('วัน'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iN=c('ชื่อร้าน'), iC=c('รหัสร้าน'), iT=c('ยอดเงินรวม'), iU=c('email');
+    var iD=c('วัน'), iO=c('orderId'), iS=c('สถานะอนุมัติ'), iN=c('ชื่อร้าน'), iC=c('รหัสร้าน'), iT=c('ยอดเงินรวม'), iU=c('email'), iHM=c('เวลา');
     if(iO<0||iN<0) return;
     var L=sh.getLastRow(); if(L<2) return;
     var V=sh.getRange(2,1,L-1,sh.getLastColumn()).getValues();
@@ -2860,9 +2862,12 @@ function scanPushFails(days){
     for(var i=0;i<V.length;i++){
       if(iS>=0 && String(V[i][iS]||'').trim()!=='อนุมัติ') continue;        // เฉพาะบิลที่ยืนยันจริง
       var dt = iD>=0 ? V[i][iD] : null;
+      /* v1.63: รวมเวลา (คอลัมน์ 'เวลา' เก็บเป็น '10.28') เข้ากับวัน → เดาผู้ติดตามจากเวลาที่ใกล้กันได้แม่นขึ้น */
+      if(dt instanceof Date && iHM>=0){ var _hm=String(V[i][iHM]||'').match(/^(\d{1,2})[.:](\d{2})/);
+        if(_hm){ dt = new Date(dt.getTime()); dt.setHours(Number(_hm[1]), Number(_hm[2]), 0, 0); } }
       if(dt instanceof Date && dt < cutoff) continue;
       var oid=String(V[i][iO]||'').trim(); if(!oid) continue;
-      var b=bills[oid]||(bills[oid]={name:String(V[i][iN]||'').trim(), code:String(iC>=0?V[i][iC]:'').replace(/\D/g,''), total:0, uid:''});
+      var b=bills[oid]||(bills[oid]={name:String(V[i][iN]||'').trim(), code:String(iC>=0?V[i][iC]:'').replace(/\D/g,''), total:0, uid:'', when:(dt instanceof Date?dt:null)});
       if(iT>=0) b.total += Number(V[i][iT])||0;
       if(iU>=0 && String(V[i][iU]||'').trim()) b.uid=String(V[i][iU]).trim();
     }
@@ -2872,7 +2877,7 @@ function scanPushFails(days){
       if((b2.code && byCode[b2.code]) || (b2.name && byName[b2.name])) continue;   // fallback หาเจอ = ส่งได้
       found++;
       var before=pushFailSheet_(ss).getLastRow();
-      logPushFail_({orderId:oid2, customerName:b2.name, shopCode:b2.code, phone:'', total:b2.total}, 'ตรวจย้อนหลัง: ร้านนี้ยังไม่มี User ID');
+      logPushFail_({orderId:oid2, customerName:b2.name, shopCode:b2.code, phone:'', total:b2.total, _when:b2.when}, 'ตรวจย้อนหลัง: ร้านนี้ยังไม่มี User ID');   // v1.63: ส่งวันที่บิลไปด้วย → เดาผู้ติดตามจากเวลาที่ใกล้กัน
       if(pushFailSheet_(ss).getLastRow()>before){ logged++; names.push('   • '+b2.name+'  ('+oid2+')'); }
     }
   });
@@ -2881,6 +2886,87 @@ function scanPushFails(days){
   Logger.log(msg); return msg;
 }
 function menuScanPushFails(){ _menuRun_('ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', function(){ return scanPushFails(60); }); }
+
+/* ═══ ⭐⭐ v1.63 (Surat 2026-08-15: "ไม่มีวิธีที่เราทำเอง โดยที่ลูกค้าไม่ต้องเข้าหรอ
+       บางทีลูกค้าสั่งผ่านคอมอะ แต่เรามี user แล้วทำไงได้บ้าง") ═══
+ * มี — **แอดมินผูกเองได้ 100% ลูกค้าไม่ต้องแตะอะไรเลย**
+ * เดิมต้องรอลูกค้าเปิดแอปผ่าน LINE ให้ linkUid ทำงาน · ตอนนี้แค่วาง User ID ในคอลัมน์ K ของแท็บ
+ * "สรุปไลน์ไม่ออก" แล้วกดเมนูนี้ → เขียน User ID เข้าชีทลูกค้าให้ + ยิงสรุปย้อนหลัง + เติมชื่อร้านให้แท็บผู้ติดตาม
+ * ⚠️ ข้อจำกัดเดียวที่แก้ไม่ได้: LINE ยิงหาได้เฉพาะคนที่ **เป็นเพื่อนกับ OA แล้ว** (มีในแท็บผู้ติดตาม)
+ *   ถ้าลูกค้ายังไม่เคยแอด OA เลย = ไม่มี uid ในโลกให้ยิง ต้องให้แอดไลน์ร้านก่อนอย่างเดียว */
+function writeUidToShop_(ss, code, name, uid){
+  code = String(code||'').replace(/\D/g,''); name = String(name||'').trim();
+  var hit = '';
+  // ① ชีทลงทะเบียน (ร้านทั่วไป)  ② ชีทร้านทำราคาพิเศษ (ร้านส่ง)
+  var targets = [ {gid:REG_SHEET_GID, cCode:'รหัสร้าน', cName:'ชื่อ / ร้านค้า', cUid:'User ID', cExtra:'User ID เพิ่ม'},
+                  {gid:SPECIAL_SHEET_GID, cCode:'รหัสร้าน', cName:'ชื่อร้าน', cUid:'User ID', cExtra:''} ];
+  for(var t=0;t<targets.length;t++){
+    var T=targets[t], sh=getSheetByGid(ss,T.gid); if(!sh) continue;
+    var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){ return String(x).trim(); });
+    var iC=H.indexOf(T.cCode), iN=H.indexOf(T.cName), iU=H.indexOf(T.cUid), iE=T.cExtra?H.indexOf(T.cExtra):-1;
+    if(iU<0) continue;
+    var L=sh.getLastRow(); if(L<2) continue;
+    var V=sh.getRange(2,1,L-1,sh.getLastColumn()).getValues();
+    for(var i=0;i<V.length;i++){
+      var mc = iC>=0 && code && String(V[i][iC]||'').replace(/\D/g,'')===code;
+      var mn = iN>=0 && name && String(V[i][iN]||'').trim()===name;
+      if(!(mc||mn)) continue;
+      var cur = String(V[i][iU]||'').trim();
+      if(!cur){ sh.getRange(i+2, iU+1).setNumberFormat('@').setValue(uid); hit += (hit?' + ':'') + T.cName+' แถว '+(i+2)+' → User ID'; }
+      else if(cur===uid){ hit += (hit?' + ':'') + T.cName+' แถว '+(i+2)+' (มี uid นี้อยู่แล้ว)'; }
+      else if(iE>=0){                                                    // มี uid เดิมอยู่ → ต่อท้าย "User ID เพิ่ม" (ร้านเดียวมีหลายไลน์ได้)
+        var ex=String(V[i][iE]||'').trim();
+        if(ex.split(/[,\n;]+/).map(function(s){return s.trim();}).indexOf(uid)<0){
+          sh.getRange(i+2, iE+1).setNumberFormat('@').setValue(ex ? (ex+','+uid) : uid);
+          hit += (hit?' + ':'') + T.cName+' แถว '+(i+2)+' → User ID เพิ่ม';
+        } else hit += (hit?' + ':'') + T.cName+' แถว '+(i+2)+' (มี uid นี้อยู่แล้ว)';
+      }
+      break;
+    }
+  }
+  return hit;
+}
+function linkAndPush(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = pushFailSheet_(ss);
+  var last = sh.getLastRow();
+  if(last < 2) return 'ยังไม่มีบิลค้างในแท็บ "'+PUSHFAIL_SHEET_NAME+'"';
+  var V = sh.getRange(2,1,last-1,11).getValues();
+  var done=0, bad=0, none=0, L=[];
+  for(var i=0;i<V.length;i++){
+    if(String(V[i][8]||'').indexOf('ส่งแล้ว')===0) continue;
+    var uid = String(V[i][10]||'').trim();
+    if(!uid){ none++; continue; }                                       // ยังไม่ได้วาง uid → ข้ามเงียบ ๆ
+    var oid=String(V[i][2]||'').trim(), name=String(V[i][3]||'').trim(), code=String(V[i][4]||'').trim();
+    if(!/^U[0-9a-fA-F]{32}$/.test(uid)){
+      bad++; L.push('   ⚠️ '+name+' : User ID รูปแบบไม่ถูก ("'+uid.slice(0,20)+'…") — ต้องเป็น U ตามด้วย 32 ตัวอักษร · ก็อปจากคอลัมน์ A ของแท็บผู้ติดตามให้ครบ');
+      continue;
+    }
+    var where = writeUidToShop_(ss, code, name, uid);
+    if(!where){ bad++; L.push('   ❌ '+name+' : หาแถวร้านในชีทลงทะเบียน/ร้านพิเศษไม่เจอ (รหัส '+code+') — เช็คชื่อ/รหัสร้านให้ตรงก่อน'); continue; }
+    SpreadsheetApp.flush();
+    try{
+      rePushOrder(oid);
+      sh.getRange(i+2, 9).setValue('ส่งแล้ว '+Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM HH:mm'));
+      done++; L.push('   ✅ '+name+' : ผูก uid แล้ว ('+where+') → ยิงสรุป '+oid+' เรียบร้อย');
+    }catch(e){ bad++; L.push('   ❌ '+name+' : ผูก uid แล้วแต่ยิงไม่สำเร็จ — '+e); }
+  }
+  try{ syncFollowerShops(); }catch(e){}                                 // เติมชื่อร้านให้แท็บผู้ติดตาม → รอบหน้าไม่ขึ้นเป็นตัวเลือกซ้ำ
+  var msg = '════ 🔗 ผูก User ID + ยิงสรุปย้อนหลัง ════\n'+
+            '   สำเร็จ '+done+' ใบ · มีปัญหา '+bad+' ใบ · ยังไม่ได้วาง User ID '+none+' ใบ\n'+ L.join('\n')+
+            (none ? ('\n\n👉 อีก '+none+' ใบ: ดูคอลัมน์ "ผู้ติดตามที่น่าจะใช่" → ก็อป User ID มาวางคอลัมน์ขวาสุด แล้วกดเมนูนี้อีกครั้ง') : '')+
+            '\n\nℹ️ ยิงได้เฉพาะลูกค้าที่แอด LINE OA ของเราแล้วเท่านั้น (มีชื่อในแท็บ "'+FOLLOWERS_SHEET_NAME+'")';
+  Logger.log(msg); return msg;
+}
+function menuLinkAndPush(){ _menuRun_('ผูก User ID + ยิงสรุปย้อนหลัง', function(){ return linkAndPush(); }); }
+/* ▶ ผูกมือแบบเร็ว (รันในเอดิเตอร์): linkShopUid('7500090032','U....') — ไม่ต้องผ่านแท็บสรุปไลน์ไม่ออก */
+function linkShopUid(codeOrName, uid){
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var w=writeUidToShop_(ss, String(codeOrName||'').replace(/\D/g,''), String(codeOrName||''), String(uid||'').trim());
+  Logger.log(w ? ('✅ ผูกแล้ว: '+w) : '❌ หาแถวร้านไม่เจอ');
+  try{ syncFollowerShops(); }catch(e){}
+  return w;
+}
 /* หา User ID + เบอร์ ของร้านพิเศษ จากรหัสร้าน */
 function _shopUidPhone_(ss, code){
   code=String(code||'').replace(/\D/g,''); var out={uid:'',phone:''};
@@ -3015,17 +3101,52 @@ function buildOrderTextChunks_(d, items, dateStr){
  * 8 คอลัมน์: วันที่ | เวลา | orderId | ชื่อร้าน | รหัสร้าน | เบอร์ | ยอดรวม | เหตุผล | สถานะ
  * แถวเดียวต่อ orderId (มาแล้วไม่เขียนซ้ำ) · แอดมินเติม User ID แล้วกดเมนู "📤 ยิงสรุปไลน์ที่ค้าง" ให้ยิงซ้ำ */
 var PUSHFAIL_SHEET_NAME = 'สรุปไลน์ไม่ออก';
+var PUSHFAIL_HEAD = ['วันที่','เวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์','ยอดรวม','เหตุผล','สถานะ','ผู้ติดตามที่น่าจะใช่ (คัดลอก User ID ไปวางช่องขวา)','⬅️ วาง User ID ตรงนี้'];
 function pushFailSheet_(ss){
   ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = ss.getSheetByName(PUSHFAIL_SHEET_NAME);
   if(!sh){
     sh = ss.insertSheet(PUSHFAIL_SHEET_NAME);
-    sh.getRange(1,1,1,9).setValues([['วันที่','เวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์','ยอดรวม','เหตุผล','สถานะ']])
-      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
     sh.setFrozenRows(1);
-    sh.setColumnWidths(1,9,110); sh.setColumnWidth(4,240); sh.setColumnWidth(8,260);
+    sh.setColumnWidths(1,9,110); sh.setColumnWidth(4,240); sh.setColumnWidth(8,240);
+  }
+  /* ซ่อมหัวตารางให้ครบเสมอ (ชีทที่สร้างด้วย v1.62 มี 9 คอลัมน์ → เติมอีก 2) */
+  var w = Math.max(sh.getLastColumn(), 1);
+  var cur = sh.getRange(1,1,1,w).getValues()[0].map(function(x){ return String(x).trim(); });
+  if(cur.join('|') !== PUSHFAIL_HEAD.join('|')){
+    sh.getRange(1,1,1,PUSHFAIL_HEAD.length).setValues([PUSHFAIL_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff').setWrap(true);
+    sh.setColumnWidth(10, 430); sh.setColumnWidth(11, 300);
+    sh.getRange('K:K').setNumberFormat('@');   // User ID = ข้อความ (กันเพี้ยน)
   }
   return sh;
+}
+/* ⭐ v1.63 — ผู้ติดตามที่ "ยังไม่ผูกกับร้านไหน" เรียงตามเวลาแอดที่ใกล้เวลาสั่งที่สุด
+   ปกติลูกค้าจะแอดไลน์ตอนใกล้ ๆ กับที่สั่ง → ตัวบนสุดมักใช่ (เคส หจก.นิรัตน์เจริญพร: สั่ง 10.28 · แอด 10.3x)
+   ⚠️ LINE push ได้เฉพาะคนที่ "เป็นเพื่อนกับ OA" เท่านั้น → ต้องเลือกจากแท็บผู้ติดตามเสมอ ไม่มีทางอื่น */
+function followerCandidates_(ss, when, max){
+  max = max || 3;
+  try{
+    var sh = ss.getSheetByName(FOLLOWERS_SHEET_NAME); if(!sh) return '';
+    var last = sh.getLastRow(); if(last < 2) return '';
+    var V = sh.getRange(2,1,last-1,10).getValues();
+    var t = (when instanceof Date) ? when.getTime() : 0;
+    var out = [];
+    for(var i=0;i<V.length;i++){
+      var uid = String(V[i][0]||'').trim(); if(!uid) continue;
+      if(String(V[i][9]||'').trim()) continue;                       // ผูกกับร้านแล้ว → ไม่ใช่ตัวเลือก
+      if(/บล็อก|block|unfollow|เลิกติดตาม/i.test(String(V[i][4]||''))) continue;   // ไม่ได้เป็นเพื่อนแล้ว push ไม่ได้
+      /* ⚠️ คอลัมน์ D "วันที่แอด" **ว่างเกือบทุกแถว** (ของจริง 225 คน มีแค่ไม่กี่คน) — เวลาแอดจริงไปอยู่
+         คอลัมน์ I "อัปเดตล่าสุด" · ถ้าเรียงด้วย D อย่างเดียว ทุกแถว gap เท่ากันหมด = ตัวเลือกมั่ว ใช้ไม่ได้เลย */
+      var d = (V[i][3] instanceof Date) ? V[i][3] : ((V[i][8] instanceof Date) ? V[i][8] : null);
+      var dt = d ? d.getTime() : 0;
+      out.push({ uid:uid, name:String(V[i][1]||''), at:d, gap:(t&&dt) ? Math.abs(t-dt) : 9e15 });
+    }
+    out.sort(function(a,b){ return a.gap - b.gap; });
+    return out.slice(0,max).map(function(o){
+      return o.uid + '  =  ' + o.name + ((o.at instanceof Date) ? ('  (แอด ' + Utilities.formatDate(o.at,'Asia/Bangkok','dd/MM HH:mm') + ')') : '');
+    }).join('\n');
+  }catch(e){ return ''; }
 }
 function logPushFail_(d, reason){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -3036,11 +3157,13 @@ function logPushFail_(d, reason){
     var have = sh.getRange(2,3,last-1,1).getValues();
     for(var i=0;i<have.length;i++) if(String(have[i][0]).trim()===oid) return;
   }
-  var now = new Date();
+  var now = (d && d._when instanceof Date) ? d._when : new Date();
   sh.appendRow([ Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
                  Utilities.formatDate(now,'Asia/Bangkok','HH:mm'),
                  oid, String((d&&d.customerName)||''), String((d&&d.shopCode)||''),
-                 String((d&&d.phone)||''), Number((d&&d.total)||0), String(reason||''), 'ยังไม่ได้ส่ง' ]);
+                 String((d&&d.phone)||''), Number((d&&d.total)||0), String(reason||''), 'ยังไม่ได้ส่ง',
+                 followerCandidates_(ss, now, 3), '' ]);   // v1.63: เดา uid ให้เลย แอดมินแค่ก็อปมาวางช่องขวา
+  sh.getRange(sh.getLastRow(),10).setWrap(true);
   Logger.log('⚠️ [สรุปไลน์ไม่ออก] '+oid+' '+((d&&d.customerName)||'')+' — '+reason);
 }
 function pushLineOrder(d, sh){
