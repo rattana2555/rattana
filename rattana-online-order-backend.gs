@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.64
+ * Rattana Online Order — Apps Script Backend  v1.65
+ *   v1.65: 🔧 แก้บั๊ก v1.64 — dcSalesmanFor_ ไม่ตัด "(ROO)" ออกจากคำค้น เลยหารหัส ROO ไม่เจอ (แก้ไม่ทำงานจริง)
  *   v1.64: 👤 รหัสเซลล์ ROO — พรีฟิกซ์ที่ regex แปลงไม่ได้ (TLW/GP) ให้ถาม Data Center แทน
  *   v1.63: 🔗 แอดมินผูก User ID ให้ร้านเองได้ในชีท (วาง uid → กดเมนู = เขียนให้ + ยิงสรุปย้อนหลัง) ลูกค้าไม่ต้องทำอะไร
  *   v1.62: 📤 สมุดคุม "สรุปไลน์ไม่ออก" — เดิม push ไม่ได้แล้วเงียบสนิท ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป
@@ -313,7 +314,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.64-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.65-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -950,22 +951,23 @@ function shipDayForShop_(shopName){
 
 /* แปลงชื่อ/รหัสเซลล์สำหรับออเดอร์จาก Roo: ชื่อ + " (ROO)"; รหัส PMW102→ROW102 (PM→RO), HSW104→ROH104 (HSW→ROH) */
 function applySalesmanFormat(d) {
-  if (d.salemanName) { var n = String(d.salemanName).trim(); if (n && n.indexOf('(ROO)') < 0) d.salemanName = n + ' (ROO)'; }
-  if (d.salemanCode) { d.salemanCode = String(d.salemanCode).replace(/^HSW/, 'ROH').replace(/^PM/, 'RO'); }
-  /* ⭐ v1.64 (Surat 18/08: "ชื่อเซลล์มี (ROO) อยู่ ข้อมูลควรเป็น ROW109 ดิ")
-     regex ข้างบนแปลงได้แค่ PM→RO และ HSW→ROH — รหัสพรีฟิกซ์อื่นแปลงไม่ได้ เลยหลุดเป็นรหัสช่องทางอื่น
-     ทั้งที่ชื่อถูกเติม "(ROO)" ไปแล้ว = ชื่อกับรหัสขัดกันเอง (ผิดช่องทาง + ผิดเล่มบิล)
-     เคสจริง คุณ ปรมาภรณ์ ชูประเสริฐชัย : ชีท Users มีแค่ TLW103 (Telesales, เล่ม BV97)
-       แต่ Data Center มี 2 แถวคู่กัน ROW109 (ROO, BV28) + TLW103 — ออเดอร์เลยลง TLW103 มาตลอด
-     → ถ้าแปลงแล้วยังไม่ขึ้นต้น RO ให้ถาม Data Center ด้วย "ชื่อ" (dcSalesmanFor_ เลือกแถว RO ให้อยู่แล้ว)
-     กระทบ 3 คน : TLW103→ROW109 (ปรมาภรณ์) · TLW302→ROW302 (หทัยวรรณ) · GP01→ROW202 (ณัฐจิมา)
-     หา Data Center ไม่เจอ = คงรหัสเดิมไว้ (ไม่เดา) */
-  if (!/^RO/i.test(String(d.salemanCode || ''))) {
-    try {
-      var e = dcSalesmanFor_(d.salemanName || '');
-      if (e && e.rCode) { d.salemanCode = e.rCode; if (e.rName) d.salemanName = e.rName; }
-    } catch (err) { Logger.log('[applySalesmanFormat] dc lookup: ' + err); }
+  /* ⭐⭐ v1.65 (Surat 18/08: "จริงๆรหัสเซลล์ให้ไปยึดที่ข้อมูลเซลล์อยู่แล้วหนิ รหัส ROO อะ")
+     ลำดับใหม่ — **ถาม Data Center (ตารางข้อมูลเซลล์) ก่อนเสมอ** เพราะที่นั่นมีรหัส ROO ตัวจริง
+       Data Center เก็บเซลล์คนเดียวไว้ 2 แถว: แถว ROO (ROW/ROH) + แถวช่องทางเดิม (PMW/HSW/TLW/GP)
+       จับคู่ด้วยคอลัมน์ "Sale No ROO" ซึ่งเป็นชื่อกลางที่เหมือนกันทั้ง 2 แถว
+     หา Data Center ไม่เจอค่อยถอยไปใช้กติกาเดิม (PM→RO, HSW→ROH) — พรีฟิกซ์อื่นแปลงไม่ได้ ก็คงไว้ ไม่เดา
+     เดิม (v1.63-) แปลงด้วย regex อย่างเดียว → TLW103 แปลงไม่ได้ เลยได้ชื่อ "(ROO)" คู่กับรหัส Telesales */
+  var raw = String(d.salemanName || '').trim();
+  var withRoo = raw ? (raw.indexOf('(ROO)') >= 0 ? raw : raw + ' (ROO)') : '';
+  var e = null;
+  if (raw) { try { e = dcSalesmanFor_(raw); } catch (err) { Logger.log('[applySalesmanFormat] dc: ' + err); } }
+  if (e && e.rCode) {                       // ✅ เจอรหัส ROO ในข้อมูลเซลล์ → ใช้ตัวนี้เสมอ
+    d.salemanCode = e.rCode;
+    d.salemanName = e.rName || withRoo;
+    return;
   }
+  if (withRoo) d.salemanName = withRoo;     // ↓ ไม่เจอ → กติกาเดิม
+  if (d.salemanCode) d.salemanCode = String(d.salemanCode).replace(/^HSW/, 'ROH').replace(/^PM/, 'RO');
 }
 
 /* ร้านส่ง: หาเซลล์จริง — รหัสร้าน → Customer(เซลล์ผู้ดูแล+WH+ชื่อรูท+วันส่ง)
@@ -1118,7 +1120,11 @@ function whMap_(){
 function shipWhFor_(salesCode){ var c=String(salesCode||'').trim(); return c ? (whMap_().ship[c]||'') : ''; }
 function sellWhFor_(salesCode){ var c=String(salesCode||'').trim(); return c ? (whMap_().sell[c]||'') : ''; }
 function dcSalesmanFor_(name){
-  var norm = normName_(name); if(!norm) return null;
+  /* ⚠️ v1.65 — ต้องตัด "(ROO)" ออกจาก **คำค้น** ด้วย
+     key ของแต่ละแถวข้างล่างตัด (roo) ทิ้งอยู่แล้ว แต่คำค้นไม่ตัด → ไม่มีวันตรงกัน
+     บั๊กนี้ทำให้ v1.64 (ที่ตั้งใจแก้รหัส TLW→ROW) **ไม่ทำงานเลย** เพราะ applySalesmanFormat
+     เติม " (ROO)" ให้ชื่อก่อนแล้วค่อยส่งมาค้น → 'ปรมาภรณ์ชูประเสริฐชัย(ROO)' ≠ 'ปรมาภรณ์ชูประเสริฐชัย' */
+  var norm = normName_(String(name||'').replace(/\(\s*roo\s*\)/ig,'')); if(!norm) return null;
   var out = null;
   try{
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
