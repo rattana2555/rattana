@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.63
+ * Rattana Online Order — Apps Script Backend  v1.64
+ *   v1.64: 👤 รหัสเซลล์ ROO — พรีฟิกซ์ที่ regex แปลงไม่ได้ (TLW/GP) ให้ถาม Data Center แทน
  *   v1.63: 🔗 แอดมินผูก User ID ให้ร้านเองได้ในชีท (วาง uid → กดเมนู = เขียนให้ + ยิงสรุปย้อนหลัง) ลูกค้าไม่ต้องทำอะไร
  *   v1.62: 📤 สมุดคุม "สรุปไลน์ไม่ออก" — เดิม push ไม่ได้แล้วเงียบสนิท ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป
  *   v1.61: 🎁 ของแถมลงบิลเดียวกับสินค้าพ่อ (ตัวซ่อมวัชรี) + แก้ ReferenceError `bcol` ที่ทำให้ตัวซ่อมตายกลางทาง
@@ -312,7 +313,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.63-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.64-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -951,6 +952,20 @@ function shipDayForShop_(shopName){
 function applySalesmanFormat(d) {
   if (d.salemanName) { var n = String(d.salemanName).trim(); if (n && n.indexOf('(ROO)') < 0) d.salemanName = n + ' (ROO)'; }
   if (d.salemanCode) { d.salemanCode = String(d.salemanCode).replace(/^HSW/, 'ROH').replace(/^PM/, 'RO'); }
+  /* ⭐ v1.64 (Surat 18/08: "ชื่อเซลล์มี (ROO) อยู่ ข้อมูลควรเป็น ROW109 ดิ")
+     regex ข้างบนแปลงได้แค่ PM→RO และ HSW→ROH — รหัสพรีฟิกซ์อื่นแปลงไม่ได้ เลยหลุดเป็นรหัสช่องทางอื่น
+     ทั้งที่ชื่อถูกเติม "(ROO)" ไปแล้ว = ชื่อกับรหัสขัดกันเอง (ผิดช่องทาง + ผิดเล่มบิล)
+     เคสจริง คุณ ปรมาภรณ์ ชูประเสริฐชัย : ชีท Users มีแค่ TLW103 (Telesales, เล่ม BV97)
+       แต่ Data Center มี 2 แถวคู่กัน ROW109 (ROO, BV28) + TLW103 — ออเดอร์เลยลง TLW103 มาตลอด
+     → ถ้าแปลงแล้วยังไม่ขึ้นต้น RO ให้ถาม Data Center ด้วย "ชื่อ" (dcSalesmanFor_ เลือกแถว RO ให้อยู่แล้ว)
+     กระทบ 3 คน : TLW103→ROW109 (ปรมาภรณ์) · TLW302→ROW302 (หทัยวรรณ) · GP01→ROW202 (ณัฐจิมา)
+     หา Data Center ไม่เจอ = คงรหัสเดิมไว้ (ไม่เดา) */
+  if (!/^RO/i.test(String(d.salemanCode || ''))) {
+    try {
+      var e = dcSalesmanFor_(d.salemanName || '');
+      if (e && e.rCode) { d.salemanCode = e.rCode; if (e.rName) d.salemanName = e.rName; }
+    } catch (err) { Logger.log('[applySalesmanFormat] dc lookup: ' + err); }
+  }
 }
 
 /* ร้านส่ง: หาเซลล์จริง — รหัสร้าน → Customer(เซลล์ผู้ดูแล+WH+ชื่อรูท+วันส่ง)
@@ -2593,6 +2608,10 @@ function onOpenMenu(){
       .addSeparator()
       /* ⭐ v1.62: บิลที่สรุปไลน์ยิงไม่ออก (ร้านยังไม่ผูก User ID) — ดูในแท็บ "สรุปไลน์ไม่ออก" */
       .addItem('🔎 ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', 'menuScanPushFails')
+      .addSeparator()
+      /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
+      .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
+      .addItem('👤 ซ่อมรหัสเซลล์ ROO (TLW/GP → ROW)', 'menuFixRooCode')
       .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
       .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
       .addToUi();
@@ -2886,6 +2905,61 @@ function scanPushFails(days){
   Logger.log(msg); return msg;
 }
 function menuScanPushFails(){ _menuRun_('ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', function(){ return scanPushFails(60); }); }
+
+/* ═══ ⭐ v1.64 — ซ่อม "รหัสเซลล์ ROO" ของออเดอร์เก่า ═══
+ * ออเดอร์ที่ชื่อเซลล์ลงท้าย "(ROO)" แต่รหัสไม่ขึ้นต้น RO = ผิดช่องทาง (Telesales/GP) + ผิดเล่มบิล
+ * ต้นเหตุ: applySalesmanFormat เดิมแปลงได้แค่ PM→RO, HSW→ROH (แก้แล้วใน v1.64 สำหรับออเดอร์ใหม่)
+ * ตัวนี้ไล่ซ่อมของเก่า — หารหัส ROO จากชีท Data Center ด้วย "ชื่อเซลล์" ของแถวนั้น
+ * ปลอดภัย: แก้เฉพาะแถวที่ชื่อมี (ROO) และหารหัส RO เจอจริง · เขียนเฉพาะเซลล์ที่เปลี่ยน · กดซ้ำได้ */
+function previewFixRooSalesCode(){ return _fixRooSalesCode_(true); }
+function fixRooSalesCode(){ return _fixRooSalesCode_(false); }
+function _fixRooSalesCode_(dryRun){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var cache = {}, total = 0, chg = 0, miss = {}, moves = {}, oids = {};
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(nm){
+    var sh = ss.getSheetByName(nm); if(!sh) return;
+    var last = sh.getLastRow(); if(last < 2) return;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){ return normHead(x); });
+    function c(n){ return H.indexOf(normHead(n)); }
+    var iN = c('ชื่อ-สกุล'), iC = c('รหัสเซลล์'), iO = c('orderId');
+    if(iN < 0 || iC < 0) return;
+    var V = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    var set = {};
+    for(var r=0;r<V.length;r++){
+      var nm2 = String(V[r][iN]||'').trim(), code = String(V[r][iC]||'').trim();
+      if(!nm2 || nm2.indexOf('(ROO)') < 0) continue;          // เฉพาะออเดอร์ช่องทาง ROO
+      total++;
+      if(/^RO/i.test(code)) continue;                          // ถูกอยู่แล้ว
+      if(!(nm2 in cache)){
+        var e = null; try{ e = dcSalesmanFor_(nm2); }catch(err){}
+        cache[nm2] = (e && e.rCode) ? e.rCode : '';
+      }
+      var rc = cache[nm2];
+      if(!rc){ miss[nm2+' ('+code+')'] = (miss[nm2+' ('+code+')']||0)+1; continue; }   // ไม่เจอใน Data Center = ไม่เดา
+      set[r] = rc; chg++;
+      moves[code+' \u2192 '+rc] = (moves[code+' \u2192 '+rc]||0)+1;
+      if(iO>=0) oids[String(V[r][iO]||'').trim()] = 1;
+    }
+    if(!dryRun && chg) _writeCells_(sh, iC, set, true);
+  });
+  if(!dryRun && chg){
+    SpreadsheetApp.flush();
+    for(var oid in oids){ if(!oid) continue;
+      try{ syncOrderIdToSupabase(ss.getSheetByName(ORDER_SHEET_NAME), null, oid, 'roo_sales'); }catch(e){ Logger.log('  \u26a0\ufe0f sync '+oid+' : '+e); }
+    }
+  }
+  var L = [];
+  L.push('\u2550\u2550\u2550\u2550 ' + (dryRun ? '\ud83d\udc40 ดูก่อน' : '\u2705 แก้แล้ว') + ' : รหัสเซลล์ ROO \u2550\u2550\u2550\u2550');
+  L.push('   แถวช่องทาง ROO ทั้งหมด : ' + total);
+  L.push('   ที่' + (dryRun?'จะ':'') + 'แก้ : ' + chg + ' แถว (' + Object.keys(oids).length + ' บิล)');
+  for(var m in moves) L.push('      ' + m + '  : ' + moves[m] + ' แถว');
+  var mk = Object.keys(miss);
+  if(mk.length){ L.push('   \u26a0\ufe0f หารหัส ROO ใน Data Center ไม่เจอ (ไม่แตะ) :'); mk.slice(0,8).forEach(function(k){ L.push('      ' + k + ' \u00d7' + miss[k]); }); }
+  if(!chg) L.push('   \u2705 ไม่มีแถวไหนต้องแก้');
+  var msg = L.join('\n'); Logger.log(msg); return msg;
+}
+function menuPreviewFixRooCode(){ _menuRun_('ดูก่อน: รหัสเซลล์ ROO', function(){ return previewFixRooSalesCode(); }); }
+function menuFixRooCode(){ _menuRun_('ซ่อมรหัสเซลล์ ROO', function(){ return fixRooSalesCode(); }); }
 
 /* ═══ ⭐⭐ v1.63 (Surat 2026-08-15: "ไม่มีวิธีที่เราทำเอง โดยที่ลูกค้าไม่ต้องเข้าหรอ
        บางทีลูกค้าสั่งผ่านคอมอะ แต่เรามี user แล้วทำไงได้บ้าง") ═══
