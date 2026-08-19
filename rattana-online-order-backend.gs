@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.65
+ * Rattana Online Order — Apps Script Backend  v1.66
+ *   v1.66: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์ตอนเขียนลงชีท (ให้เหลือรูปแบบเดียว) + เมนูซ่อมแถวเก่า
  *   v1.65: 🔧 แก้บั๊ก v1.64 — dcSalesmanFor_ ไม่ตัด "(ROO)" ออกจากคำค้น เลยหารหัส ROO ไม่เจอ (แก้ไม่ทำงานจริง)
  *   v1.64: 👤 รหัสเซลล์ ROO — พรีฟิกซ์ที่ regex แปลงไม่ได้ (TLW/GP) ให้ถาม Data Center แทน
  *   v1.63: 🔗 แอดมินผูก User ID ให้ร้านเองได้ในชีท (วาง uid → กดเมนู = เขียนให้ + ยิงสรุปย้อนหลัง) ลูกค้าไม่ต้องทำอะไร
@@ -149,7 +150,7 @@
             items:[ {barcode:'8850000000001', name:'คาราบาวแดง 150มล.', type:'ขาย', unit:'ลัง', qty:10, price:423, total:4230, status:'รออนุมัติ', promo:''} ] };
   var now=new Date();
   var rows=(d.items||[]).map(function(it){
-    return {'วัน':Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd'),'เวลา':Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),'email':d.uid||'','ชื่อ-สกุล':d.salemanName||'','รหัสเซลล์':d.salemanCode||'','คลัง':d.warehouse||'','ชื่อร้าน':d.customerName||'','รหัสร้าน':d.shopCode||'','รูปแบบ':it.type||'','Barcode':String(it.barcode||''),'ชื่อสินค้า':it.name||'','ยกเลิก':'','จำนวน':Number(it.qty)||0,'หน่วย':it.unit||'','ราคา':Number(it.price)||0,'ยอดเงินรวม':Number(it.total)||0,'orderId':d.orderId||'','หมายเหตุ':d.note||'','คลังส่ง':d.warehouse||'','สถานะอนุมัติ':it.status||d.status||'','โปรที่ใช้':it.promo||'','lineId':d.uid||'','billId':d.orderId||'','รูปแบบการจัดส่ง':d.deliver||''};
+    return {'วัน':Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd'),'เวลา':Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),'email':d.uid||'','ชื่อ-สกุล':stripHonorific_(d.salemanName),'รหัสเซลล์':d.salemanCode||'','คลัง':d.warehouse||'','ชื่อร้าน':d.customerName||'','รหัสร้าน':d.shopCode||'','รูปแบบ':it.type||'','Barcode':String(it.barcode||''),'ชื่อสินค้า':it.name||'','ยกเลิก':'','จำนวน':Number(it.qty)||0,'หน่วย':it.unit||'','ราคา':Number(it.price)||0,'ยอดเงินรวม':Number(it.total)||0,'orderId':d.orderId||'','หมายเหตุ':d.note||'','คลังส่ง':d.warehouse||'','สถานะอนุมัติ':it.status||d.status||'','โปรที่ใช้':it.promo||'','lineId':d.uid||'','billId':d.orderId||'','รูปแบบการจัดส่ง':d.deliver||''};
   });
   var resp=UrlFetchApp.fetch(SUPABASE_URL+'/rest/v1/roo_sales', {method:'post',contentType:'application/json',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,Prefer:'return=minimal'},payload:JSON.stringify(rows),muteHttpExceptions:true});
   Logger.log('rows='+rows.length+' → HTTP '+resp.getResponseCode()+'   BODY: '+resp.getContentText());
@@ -231,7 +232,7 @@ function pushOrderToSupabase(d, table){
   var rows = (d.items||[]).filter(function(it){ var st=String(it.status||d.status||''); return SUPA_ALL ? !!st : st==='อนุมัติ'; }).map(function(it){   // SUPA_ALL=true: เข้าทุกสถานะ (รออนุมัติ=draft/ไม่อนุมัติ=ลูกค้าลบ/อนุมัติ) / false: เฉพาะอนุมัติ (เดิม)
     return {
       'วัน': dateISO, 'เวลา': timeStr, 'email': d.uid||'',
-      'ชื่อ-สกุล': d.salemanName||'', 'รหัสเซลล์': d.salemanCode||'',
+      'ชื่อ-สกุล': stripHonorific_(d.salemanName), 'รหัสเซลล์': d.salemanCode||'',
       'คลัง': (sellWhFor_(d.salemanCode) || d.warehouse || ''), 'ชื่อร้าน': d.customerName||'', 'รหัสร้าน': d.shopCode||'',   // v1.39
       'รูปแบบ': it.type||'', 'Barcode': String(it.barcode||''), 'ชื่อสินค้า': it.name||'',
       'ยกเลิก': '',                                      // ว่าง = ไม่ยกเลิก
@@ -314,7 +315,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.65-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.66-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -950,6 +951,17 @@ function shipDayForShop_(shopName){
 }
 
 /* แปลงชื่อ/รหัสเซลล์สำหรับออเดอร์จาก Roo: ชื่อ + " (ROO)"; รหัส PMW102→ROW102 (PM→RO), HSW104→ROH104 (HSW→ROH) */
+/* ⭐ v1.66 (Surat 19/08: "เวลาเอาข้อมูลลง ตัด คุณ ออกจากชื่อเซลล์ให้หน่อย")
+   ชื่อเซลล์ในชีท order ปนกัน 2 แบบ — มี "คุณ" กับไม่มี เพราะมาคนละทาง:
+     • มาจากแอป            → "ชัยสิทธิ์ มีศิริ (ROO)"       (ไม่มีคำนำหน้า)
+     • มาจาก Data Center   → "คุณ ชัยสิทธิ์ มีศิริ (ROO)"   (คอลัมน์ SLMN_NAME มี "คุณ" 79/84 แถว)
+   ⚠️ v1.65 (18/08) เปลี่ยนให้ยึด Data Center เป็นหลัก → ร้านทั่วไปเลยเริ่มได้ "คุณ" มาด้วย
+      (18/08 มี "คุณ" 125 แถว · 19/08 อีก 93 จากปกติวันละ 0-15) — ผลข้างเคียงจากที่ผมแก้
+   → ตัดคำนำหน้าออกตอนเขียนลงชีท/Supabase ให้เหลือรูปแบบเดียว "ชื่อ นามสกุล (ROO)"
+   ตัดเฉพาะ "คำนำหน้าที่อยู่หน้าสุด" เท่านั้น — ชื่อที่มีคำนี้อยู่กลาง/ท้าย ไม่โดน */
+function stripHonorific_(s){
+  return String(s||'').trim().replace(/^(คุณ|นางสาว|นาง|นาย|น\.ส\.|ดร\.)\s*/,'').trim();
+}
 function applySalesmanFormat(d) {
   /* ⭐⭐ v1.65 (Surat 18/08: "จริงๆรหัสเซลล์ให้ไปยึดที่ข้อมูลเซลล์อยู่แล้วหนิ รหัส ROO อะ")
      ลำดับใหม่ — **ถาม Data Center (ตารางข้อมูลเซลล์) ก่อนเสมอ** เพราะที่นั่นมีรหัส ROO ตัวจริง
@@ -963,10 +975,10 @@ function applySalesmanFormat(d) {
   if (raw) { try { e = dcSalesmanFor_(raw); } catch (err) { Logger.log('[applySalesmanFormat] dc: ' + err); } }
   if (e && e.rCode) {                       // ✅ เจอรหัส ROO ในข้อมูลเซลล์ → ใช้ตัวนี้เสมอ
     d.salemanCode = e.rCode;
-    d.salemanName = e.rName || withRoo;
+    d.salemanName = stripHonorific_(e.rName || withRoo);   // v1.66: ตัด "คุณ" ออก
     return;
   }
-  if (withRoo) d.salemanName = withRoo;     // ↓ ไม่เจอ → กติกาเดิม
+  if (withRoo) d.salemanName = stripHonorific_(withRoo);   // ↓ ไม่เจอ → กติกาเดิม (+ตัดคำนำหน้า)
   if (d.salemanCode) d.salemanCode = String(d.salemanCode).replace(/^HSW/, 'ROH').replace(/^PM/, 'RO');
 }
 
@@ -991,10 +1003,10 @@ function resolveSpecialSalesman_(d){
   var direct = specialDirectFlag_(code, d.phone);
   var e = dcSalesmanFor_(name);           // {rCode,rName,nCode,nName} จาก Data Center
   if(!direct && e && e.rCode){            // ว่าง → ช่องทาง ROO : รหัส R (ROW/ROH) + ชื่อ "(ROO)"
-    d.salemanName = e.rName || (name + ' (ROO)');
+    d.salemanName = stripHonorific_(e.rName || (name + ' (ROO)'));   // v1.66
     d.salemanCode = e.rCode;
   } else {                                // มี "Direct" → เปิดตาม Customer เดิม (ไม่แปลง) : รหัสปกติ (PMW/HSW)
-    d.salemanName = name;
+    d.salemanName = stripHonorific_(name);   // v1.66
     d.salemanCode = (e && e.nCode) ? e.nCode : usersSalesCode_(name);
   }
 }
@@ -1450,7 +1462,7 @@ function buildOrderRow_(headers, d, it) {
   /* ⭐ v1.37: ร้านส่งที่บรรทัดนี้ถูกจับไปตัวตนอื่น (คนละรหัสร้าน) → เซลล์/รูท/วันส่ง/คลัง ต้องของตัวตนนั้น
      ออเดอร์ปกติไม่มี it.shopCode → _li = null → ใช้ค่าเดิมของ d ทั้งหมด (ไม่กระทบ) */
   var _li = it.shopCode ? specialLineIdentity_(d, it.shopCode, it.shopName) : null;
-  var _sN = _li ? _li.salemanName : (d.salemanName || '');
+  var _sN = stripHonorific_(_li ? _li.salemanName : (d.salemanName || ''));   // v1.66: ตัด "คุณ" ออกก่อนลงชีท
   var _sC = _li ? _li.salemanCode : (d.salemanCode || '');
   var _wh = _li ? _li.wh          : (d.warehouse  || '');
   var v = {
@@ -2618,6 +2630,7 @@ function onOpenMenu(){
       /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
       .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
       .addItem('👤 ซ่อมรหัสเซลล์ ROO (TLW/GP → ROW)', 'menuFixRooCode')
+      .addItem('✂️ ตัด "คุณ" ออกจากชื่อเซลล์ (แถวเก่า)', 'menuFixStrip')
       .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
       .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
       .addToUi();
@@ -2966,6 +2979,45 @@ function _fixRooSalesCode_(dryRun){
 }
 function menuPreviewFixRooCode(){ _menuRun_('ดูก่อน: รหัสเซลล์ ROO', function(){ return previewFixRooSalesCode(); }); }
 function menuFixRooCode(){ _menuRun_('ซ่อมรหัสเซลล์ ROO', function(){ return fixRooSalesCode(); }); }
+
+/* ⭐ v1.66 — ตัด "คุณ" ออกจากชื่อเซลล์ของแถวเก่า (ชีท order + Order ร้านส่ง) */
+function previewStripHonorific(){ return _stripHonorific_(true); }
+function fixStripHonorific(){ return _stripHonorific_(false); }
+function _stripHonorific_(dryRun){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), chg = 0, total = 0, oids = {}, ex = [];
+  [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(nm){
+    var sh = ss.getSheetByName(nm); if(!sh) return;
+    var last = sh.getLastRow(); if(last < 2) return;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){ return normHead(x); });
+    function c(n){ return H.indexOf(normHead(n)); }
+    var iN = c('ชื่อ-สกุล'), iO = c('orderId'); if(iN < 0) return;
+    var V = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues(), set = {};
+    for(var r=0;r<V.length;r++){
+      var raw = String(V[r][iN]||'').trim(); if(!raw) continue;
+      total++;
+      var out = stripHonorific_(raw);
+      if(out === raw) continue;
+      set[r] = out; chg++;
+      if(ex.length < 6) ex.push('   "' + raw + '"  \u2192  "' + out + '"');
+      if(iO >= 0) oids[String(V[r][iO]||'').trim()] = 1;
+    }
+    if(!dryRun && chg) _writeCells_(sh, iN, set, false);
+  });
+  if(!dryRun && chg){
+    SpreadsheetApp.flush();
+    for(var oid in oids){ if(!oid) continue;
+      try{ syncOrderIdToSupabase(ss.getSheetByName(ORDER_SHEET_NAME), null, oid, 'roo_sales'); }catch(e){ Logger.log('  sync '+oid+' : '+e); }
+    }
+  }
+  var L = ['\u2550\u2550\u2550\u2550 ' + (dryRun ? '\ud83d\udc40 ดูก่อน' : '\u2705 แก้แล้ว') + ' : ตัดคำนำหน้าออกจากชื่อเซลล์ \u2550\u2550\u2550\u2550',
+           '   แถวที่มีชื่อเซลล์ : ' + total,
+           '   ที่' + (dryRun?'จะ':'') + 'แก้ : ' + chg + ' แถว (' + Object.keys(oids).length + ' บิล)'];
+  if(ex.length){ L.push('   ตัวอย่าง:'); L = L.concat(ex); }
+  if(!chg) L.push('   \u2705 ไม่มีแถวไหนต้องแก้');
+  var msg = L.join('\n'); Logger.log(msg); return msg;
+}
+function menuPreviewStrip(){ _menuRun_('ดูก่อน: ตัด คุณ ออกจากชื่อเซลล์', function(){ return previewStripHonorific(); }); }
+function menuFixStrip(){ _menuRun_('ตัด คุณ ออกจากชื่อเซลล์', function(){ return fixStripHonorific(); }); }
 
 /* ═══ ⭐⭐ v1.63 (Surat 2026-08-15: "ไม่มีวิธีที่เราทำเอง โดยที่ลูกค้าไม่ต้องเข้าหรอ
        บางทีลูกค้าสั่งผ่านคอมอะ แต่เรามี user แล้วทำไงได้บ้าง") ═══
