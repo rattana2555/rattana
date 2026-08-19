@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.67
+ * Rattana Online Order — Apps Script Backend  v1.68
+ *   v1.68: 🚨 ตะกร้าข้ามสาขา — ร้านชื่อ+รหัสเดียวกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้/ปากท่อ)
+ *          getPending เดิมกรองด้วย "ชื่อร้าน" อย่างเดียว → คืนตะกร้าค้างของอีกสาขา
+ *          → รับพารามิเตอร์ branch เพิ่ม แล้วกรองด้วยหมายเหตุ "สาขา X" ด้วย
  *   v1.67: 🧾 กันหัวคอลัมน์แท็บออเดอร์เพี้ยน (เจอจริง: "Order ร้านส่ง" A1='ชื่อ-สกุล' D1 ว่าง
  *          → วันหาย + ชื่อเซลล์ไปโผล่ช่องวัน + ช่อง ชื่อ-สกุล ว่างตลอด) + เมนูซ่อมแถวที่ลงผิดช่อง
  *   v1.66: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์ตอนเขียนลงชีท (ให้เหลือรูปแบบเดียว) + เมนูซ่อมแถวเก่า
@@ -302,7 +305,7 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, ro) : json(ro);
   }
   if (p.action === 'getPending') {                       // ตะกร้าร่วม = รายการ "รออนุมัติ" ของร้าน (ซิงค์ทุกเครื่องผ่านสถานะ)
-    var rp = getPendingFor(p.shop, p.special);           // special=1 → อ่านจากชีท Order ร้านส่ง
+    var rp = getPendingFor(p.shop, p.special, p.branch);   // special=1 → อ่านจากชีท Order ร้านส่ง · branch = แยกสาขาที่ชื่อร้านซ้ำกัน (v1.68)
     return p.callback ? jsonp(p.callback, rp) : json(rp);
   }
   if (p.action === 'getOrderStatus') {                   // เช็คว่า orderId นี้ถูกเขียน "อนุมัติ" ลงหลังบ้านแล้วยัง (ใช้ยืนยันการส่งออเดอร์)
@@ -317,7 +320,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.67-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.68-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -561,9 +564,13 @@ function getOrderStatus(orderId, special){
 
 /* ───────── ตะกร้าร่วม (ซิงค์ผ่านสถานะ): รายการ "รออนุมัติ" ของร้าน — ทุกเครื่องเห็นเหมือนกัน, พออนุมัติแล้วหาย ─────────
    เลือก orderId ของออเดอร์รออนุมัติ "ใหม่สุด" ของร้าน (รวมเป็นออเดอร์เดียว) แล้วคืนรายการขายในนั้น */
-function getPendingFor(shop, special){
+/* ⭐ v1.68 — branch = ชื่อสาขา (มาจากคอลัมน์ `สาขา` ในชีทร้านทำราคาพิเศษ)
+   ร้านที่ "ชื่อร้าน + รหัสร้าน" ซ้ำกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้ / ปากท่อ) แยกกันได้ด้วยหมายเหตุ "สาขา X"
+   ⚠️ ไม่ส่ง branch มา = กรองแบบเดิมทุกอย่าง (ร้านอื่นไม่กระทบ) */
+function getPendingFor(shop, special, branch){
   var out = { ok:true, items:[], orderId:'' };
   shop = String(shop||'').trim(); if(!shop) return out;
+  branch = String(branch||'').trim();
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = special ? specialOrderSheet_(ss)     // ร้านส่ง → ชีท Order ร้านส่ง
                    : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
@@ -574,9 +581,17 @@ function getPendingFor(shop, special){
             qty:col('จำนวน'), unit:col('หน่วย'), price:col('ราคา'), oid:col('orderId'),
             status:col('สถานะอนุมัติ'), promo:col('โปรที่ใช้'), src:col('ที่มา') };   // v1.56: src = การ์ดแนะนำ (ส่งกลับให้แอป กัน pullCart ทับแล้วข้อมูลวัดผลหาย)
   if(c.shop<0 || c.status<0 || c.oid<0) return out;
+  var cNote = col('หมายเหตุ');
   var last = sh.getLastRow(); if(last<2) return out;
   var data = sh.getRange(2,1,last-1,headers.length).getValues();
-  function isPending(r){ return String(data[r][c.shop]).trim()===shop && String(data[r][c.status]||'').trim()==='รออนุมัติ'; }
+  /* v1.68: มีสาขา = ต้องมี "สาขา X" ในหมายเหตุเท่านั้น (แถวไม่มีหมายเหตุก็ไม่เอา — กันตะกร้าข้ามสาขา) */
+  function branchOK(r){
+    if(!branch) return true;
+    if(cNote<0) return false;
+    var nt = String(data[r][cNote]||'').replace(/\s+/g,'');
+    return nt.indexOf('สาขา'+branch.replace(/\s+/g,'')) >= 0;
+  }
+  function isPending(r){ return String(data[r][c.shop]).trim()===shop && String(data[r][c.status]||'').trim()==='รออนุมัติ' && branchOK(r); }
   // ใหม่สุด = orderId มากสุด (ORD+เวลา ความยาวเท่ากัน เทียบสตริงได้)
   var bestOid='';
   for(var r=0;r<data.length;r++){ if(isPending(r)){ var oid=String(data[r][c.oid]||'').trim(); if(oid>bestOid) bestOid=oid; } }
