@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.08</title>
+<title>Rattana Online Order v4.18</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -299,7 +299,9 @@ body.dark .fs-card .p-price b.fs-price{color:#ff6b63}
 .dl-card.locked .p-add{background:var(--muted);pointer-events:none}
 .dl-lockbadge{position:absolute;top:0;left:0;z-index:3;background:#4c1d95;color:#fff;font-size:11px;font-weight:800;padding:2px 9px;border-radius:16px 0 10px 0}
 .dl-card .p-price b.fs-price{color:#7c3aed}
-.dl-need{font-size:11px;font-weight:700;color:#7c3aed;margin-top:2px}
+.br-chip{font-size:11px;font-weight:800;color:var(--navy);background:var(--gold);border-radius:99px;padding:2px 9px;vertical-align:middle;margin-left:6px}
+.ci-lock{font-size:11.5px;font-weight:700;color:#7c3aed;margin-top:2px}
+body.dark .ci-lock{color:#c4a2ff}
 body.dark .dl-wrap{background:var(--card-bg,#141d33)}
 body.dark .dl-card .p-price b.fs-price{color:#c4a2ff}
 body.dark .dl-ptxt em{color:#c4a2ff}
@@ -667,7 +669,7 @@ body.dark .seg-tab.on{background:var(--gold);color:var(--navy);border-color:var(
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.08</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.18</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -901,7 +903,7 @@ function googleTranslateElementInit(){
       <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px">อีกนิดเดียวก่อนกดสั่ง — คุ้มกว่าเดิมนะครับ 👇</p>
       <div id="nearPromoBody"></div>
       <div style="display:flex;gap:10px;margin-top:18px">
-        <button class="btn btn-outline btn-block" onclick="nearPromoProceed()">สั่งเลย ไม่เอาแถม</button>
+        <button class="btn btn-outline btn-block" id="nearPromoGo" onclick="nearPromoProceed()">สั่งเลย ไม่เอาแถม</button>
         <button class="btn btn-gold btn-block" onclick="nearPromoShopMore()">🛒 เลือกซื้อเพิ่ม</button>
       </div>
     </div>
@@ -1101,7 +1103,14 @@ let PROD_BY_NAME=new Map();         // PRODUCT NAME -> product (หา O(1) แ�
 /* ร้านทำราคาพิเศษ (ร้านส่ง): 1 เบอร์มีได้หลายชื่อ — ไม่มี N=default, มี N=ไม่เอาใบกำกับ + เงื่อนไขจับสินค้าต่อชื่อ (CAT TYPE/BRAND/VENDOR/เครดิต) */
 function splitCond(s){ return clean(s).split(/[,\n;]+/).map(function(x){return x.trim();}).filter(Boolean); }
 function mapSpecial(r){ return { phone:digits(r['เบอร์']), code:clean(r['รหัสร้าน']), name:clean(r['ชื่อร้าน']), noInv:clean(r['ใบกำกับ']).toUpperCase()==='N', step:clean(r['Step']),
-  catType:splitCond(r['CAT TYPE']), catBrand:splitCond(r['CAT BRAND']), catVendor:splitCond(r['CAT VENDOR']), credit:clean(r['เครดิต']) }; }
+  catType:splitCond(r['CAT TYPE']), catBrand:splitCond(r['CAT BRAND']), catVendor:splitCond(r['CAT VENDOR']), credit:clean(r['เครดิต']),
+  /* ⭐ v4.09 — 2 คอลัมน์ใหม่ (ไม่มีก็ไม่พัง ร้านเดิมทำงานเหมือนเดิมทุกอย่าง)
+     `กลุ่มบิล`   = เลขลำดับใบจองของแถวนี้ (1,2,3,4…) — ใส่แล้วจะใช้เลขนี้แทนกฎ VAT×เครดิต
+     `ตัดใบจอง`  = ตัดเป็นใบใหม่ทุกกี่รายการ (เช่น 15) — ใส่แล้ว billGroup กลายเป็น "กลุ่ม-ใบ" เช่น 2-1, 2-2 */
+  billGroup:clean(r['กลุ่มบิล']), splitEvery:numOr0(r['ตัดใบจอง']),
+  /* ⭐ v4.17 — คอลัมน์ `สาขา` (ไม่มีก็ไม่พัง) — ชื่อร้านซ้ำกันหลายเบอร์ ใช้แยกว่าบิลนี้ของสาขาไหน
+     รับชื่อหัวคอลัมน์ได้หลายแบบ กันคนกรอกตั้งชื่อไม่ตรง */
+  branch:clean(r['สาขา']||r['ชื่อสาขา']||r['หมายเหตุ']||r['สาขา/หมายเหตุ']) }; }
 function specialHasCond(s){ return !!((s.catType&&s.catType.length)||(s.catBrand&&s.catBrand.length)||(s.catVendor&&s.catVendor.length)||s.credit); }
 /* ⭐ v3.98 — ร้านส่ง 1 เบอร์ มีได้ "กี่ชื่อก็ได้" (เดิมรองรับแค่ 2)
    บั๊กเดิม: `rows.find(s=>s.noInv)` เอาแถว N แค่ "ตัวแรก" → เบอร์ที่มี 3 ชื่อ ชื่อที่ 3 หายไปเงียบ ๆ
@@ -1123,7 +1132,9 @@ function makeSpecialCustomer(sp, ph){
     _inv:{code:sp.inv.code,name:sp.inv.name}, _noinv: sp.noinv?{code:sp.noinv.code,name:sp.noinv.name}:null,
     _sels: (sp.sels||[]).map(function(s){ return {code:s.code, name:s.name}; }),   // ⭐ v3.98: ทุกชื่อที่เลือกได้ (ไม่จำกัด 2)
     _sel: Math.max(0, (sp.sels||[]).findIndex(function(s){ return s.code===sp.inv.code; })),   // ชื่อที่เลือกอยู่ (index)
-    _ids: (sp.rows||[]).map(function(s){ return {code:s.code, name:s.name, catType:s.catType, catBrand:s.catBrand, catVendor:s.catVendor, credit:s.credit}; }),
+    _ids: (sp.rows||[]).map(function(s){ return {code:s.code, name:s.name, catType:s.catType, catBrand:s.catBrand, catVendor:s.catVendor, credit:s.credit, billGroup:s.billGroup, splitEvery:s.splitEvery}; }),   /* v4.09: +ผังกลุ่มบิล/ตัดใบจอง */
+    /* v4.17: สาขาของ "เบอร์นี้" — เอาค่าแรกที่ไม่ว่างในกลุ่มแถวของเบอร์ (ปกติทุกแถวของเบอร์เดียวกันคือสาขาเดียวกัน) */
+    branch: ((sp.rows||[]).map(function(s){ return s.branch; }).filter(Boolean)[0]) || '',
     step: sp.inv.step||'',   // สเต็ปราคาส่งของร้าน (ว่าง=S00 / S01 / S02 / S03)
     shopCode:id.code, name:id.name, salemanCode:'', salemanName:'', province:'', status:'ร้านส่ง' };
 }
@@ -1160,14 +1171,41 @@ function creditRuleOK(rule, days){ rule=clean(rule); if(!rule||days==null) retur
      (เดิมเรียงตามชื่อก่อน: 1-2 = เครดิต · 3-4 = ปกติ · เงื่อนไขการจับกลุ่มเหมือนเดิมทุกอย่าง เปลี่ยนแค่เลขที่ติด)
    vendor ที่หาไม่เจอในชีทรับเคลม = ไม่เข้าเกณฑ์ → ชื่อปกติ (เลข 1/3) ตรงกับที่ identityForProduct ให้ลงชื่อปกติ
    ร้านที่ไม่ได้ใช้เงื่อนไขเครดิต (เช่น จนุรักษ์ = หมวด/แบรนด์/vendor) → คืน '' ไม่ใส่เลข */
+/* ⭐⭐ v4.09 (Surat 18/08 — ร้านคุณ จนุรักษ์ สัจจสัมมากุล 0818370679)
+   ร้านนี้แบ่งใบจองด้วย **ตัวตนร้าน + ชนิดสินค้า** ไม่ใช่ VAT×เครดิตแบบวัชรี
+     1 = คุณ จนุรักษ์ สัจจสัมมากุล (ค่าเริ่มต้น)     2 = (เครดิต) เฉพาะ CAT TYPE = ข้าว
+     3 = (FN) เฉพาะ CAT VENDOR = เอฟแอนด์เอ็น        4 = (เครดิต) เฉพาะ CAT BRAND = คริสตัล
+   ⚠️ เลข 2 กับ 4 เป็น **รหัสร้านเดียวกัน** (7512300370) แยกด้วยเงื่อนไขสินค้าล้วน ๆ
+      ตรวจข้อมูลจริงแล้ว: ไม่มีสินค้าตัวไหนเข้าทั้ง ข้าว และ คริสตัล พร้อมกัน (0 SKU) → ไม่มีเคสก้ำกึ่ง
+   → ทำเป็น **ตารางในชีท** (คอลัมน์ `กลุ่มบิล`) ไม่ฮาร์ดโค้ด ร้านใหม่เพิ่มเองได้ ไม่ต้องแก้โค้ด
+     แถวเดียวกันมีได้หลายเงื่อนไข → ถ้าอยากได้คนละเลข ให้แยกเป็น 2 แถว (รหัสร้านเดิม) แล้วใส่เลขต่างกัน
+   ร้านที่ไม่ได้ใส่ `กลุ่มบิล` → ใช้กฎเดิม (วัชรี) เป๊ะ ๆ ไม่กระทบ */
+function billSchemeIds(c){ return ((c&&c._ids)||[]).filter(x=>clean(x.billGroup)!==''); }
 function billGroupFor(prod){
   if(!isSpecial(currentCustomer) || !prod) return '';
-  const rule=(currentCustomer._ids||[]).map(x=>x.credit).find(Boolean);   // เกณฑ์เครดิตของร้านนี้ (ถ้าตั้งไว้)
+  const scheme=billSchemeIds(currentCustomer);
+  if(scheme.length){
+    const t=clean(prod['CAT TYPE']).toLowerCase(), b=clean(prod['CAT BRAND']).toLowerCase(), v=clean(prod['CAT VENDOR']).toLowerCase();
+    const days=creditDaysFor(prod);
+    for(const id of scheme){                                              // ลำดับตามชีท — เจอเงื่อนไขแรกที่ตรง ใช้เลยเลขนั้น
+      const hasCond=(id.catType&&id.catType.length)||(id.catBrand&&id.catBrand.length)||(id.catVendor&&id.catVendor.length)||id.credit;
+      if(!hasCond) continue;                                              // แถวไม่มีเงื่อนไข = ค่าเริ่มต้น เก็บไว้ท้ายสุด
+      if((id.catType||[]).some(x=>x.toLowerCase()===t) || (id.catBrand||[]).some(x=>x.toLowerCase()===b) ||
+         (id.catVendor||[]).some(x=>x.toLowerCase()===v) || (id.credit && creditRuleOK(id.credit, days)))
+        return clean(id.billGroup);
+    }
+    const def=scheme.find(id=>!((id.catType&&id.catType.length)||(id.catBrand&&id.catBrand.length)||(id.catVendor&&id.catVendor.length)||id.credit));
+    return def ? clean(def.billGroup) : '';                               // ไม่เข้าเงื่อนไขไหน → เลขของแถวค่าเริ่มต้น
+  }
+  /* ↓ กฎเดิม (วัชรี) — VAT × เครดิต : 1 ปกติ+VAT / 2 เครดิต+VAT / 3 ปกติ+ไม่ VAT / 4 เครดิต+ไม่ VAT */
+  const rule=(currentCustomer._ids||[]).map(x=>x.credit).find(Boolean);
   if(!rule) return '';
   const vatYes = clean(prod['VAT STATUS']).toLowerCase()==='yes';
-  const cr = creditRuleOK(rule, creditDaysFor(prod));                     // เข้าเกณฑ์เครดิต = ชื่อ (เครดิต)
+  const cr = creditRuleOK(rule, creditDaysFor(prod));
   return vatYes ? (cr?2:1) : (cr?4:3);
 }
+/* ตัดใบจองทุก N รายการ (ค่าจากคอลัมน์ `ตัดใบจอง`) — 0/ว่าง = ไม่ตัด (พฤติกรรมเดิม) */
+function billSplitEvery(c){ const n=((c&&c._ids)||[]).map(x=>numOr0(x.splitEvery)).find(x=>x>0); return n||0; }
 /* ชื่อร้าน (ตัวตน) ของสินค้าชิ้นนี้ตามเงื่อนไข — ไม่เข้าเงื่อนไขไหน → ชื่อที่ลูกค้าเลือก (default/N) */
 function identityForProduct(prod){
   if(!isSpecial(currentCustomer) || !prod) return null;
@@ -1243,10 +1281,22 @@ function resetDraft(){ _setDraftOid(''); removedItems={}; saveRemoved(); }
 function cancelItem(key){ if(cart[key]){ removedItems[key]=Object.assign({},cart[key]); saveRemoved(); delete cart[key]; } if(cartUnsel.delete(key)) saveUnsel(); }  // ลบจากตะกร้า = ทำเครื่องหมาย "ไม่อนุมัติ"
 /* ── ติ๊กเลือกสินค้าที่จะสั่ง (หน้าตะกร้า แบบ Shopee) — สั่งเฉพาะที่ติ๊ก ที่เหลือค้างในตะกร้า ── */
 function isSel(key){ return !cartUnsel.has(key); }
+/* 🔒 v4.10 (Surat 19/08: "ติ๊กสินค้าออกจน SKU นอกดีลเหลือ < 3 → ราคาเด้งกลับ + ดีลเป็นสีเทา ไม่ถูกส่ง")
+   ยังอยู่ในตะกร้า (ไม่ลบทิ้ง) แต่ไม่นับเป็นของที่สั่งรอบนี้ — ติ๊กสินค้าอื่นกลับเข้ามาครบเมื่อไหร่ก็ส่งได้ทันที */
+/* 🔒 v4.15: บรรทัดนี้เป็นสินค้าในรัตนล็อกดีลที่ "ยังไม่ปลดล็อก" หรือเปล่า
+   ⚠️ ใช้ **บอกข้อมูลอย่างเดียว** — ไม่ตัดออกจากบิล ไม่ห้ามติ๊ก (Surat 19/08)
+   ราคาที่คิดจริงมาจาก itemUnitPrice/unitsFor ซึ่งเด้งกลับสเต็ปปกติให้เองอยู่แล้ว */
+function cartLocked(i){ if(!i) return null;
+  try{ const f=FLASH_MAP[i.name+'__'+i.type];
+    return (f && f.kind==='lock' && !dealsOffFor(currentCustomer) && !lockUnlocked(f)) ? f : null; }catch(e){ return null; } }
 function saveUnsel(){ try{ lsSet('rop_unsel',JSON.stringify([...cartUnsel])); }catch(e){} }
-function toggleSel(key){ if(cartUnsel.has(key)) cartUnsel.delete(key); else cartUnsel.add(key); saveUnsel(); renderCart(); }
-function setSelAll(on){ if(on) cartUnsel.clear(); else Object.keys(cart).forEach(k=>cartUnsel.add(k)); saveUnsel(); renderCart(); }
-function selectedItems(){ return Object.values(cart).filter(i=>isSel(i.key)); }
+function toggleSel(key){ if(cartUnsel.has(key)) cartUnsel.delete(key); else cartUnsel.add(key); saveUnsel(); renderCart();
+  try{ renderDealLock(); }catch(e){}      /* v4.10: ติ๊ก/ไม่ติ๊ก เปลี่ยนจำนวน SKU → แถบดีลต้องอัปเดตตาม */
+  try{ if(LOCK_LIST.length) syncOrderSoon(); }catch(e){} }   /* v4.18: ราคาดีลเปลี่ยนตามการติ๊ก → แถวรออนุมัติในชีทต้องตามด้วย */
+function setSelAll(on){ if(on) cartUnsel.clear(); else Object.keys(cart).forEach(k=>cartUnsel.add(k)); saveUnsel(); renderCart();
+  try{ renderDealLock(); }catch(e){}
+  try{ if(LOCK_LIST.length) syncOrderSoon(); }catch(e){} }   /* v4.18 */
+function selectedItems(){ return Object.values(cart).filter(i=>isSel(i.key)); }   /* v4.15: ดีลไม่ถูกตัดออกแล้ว */
 function selectedTotal(){ return selectedItems().reduce((s,i)=>s+i.qty*itemUnitPrice(i),0); }
 function selectedQty(){ return selectedItems().reduce((s,i)=>s+i.qty,0); }
 // รายการสินค้าสำหรับส่ง backend: ในตะกร้า=activeStatus, ที่ลบแล้ว=ไม่อนุมัติ
@@ -1267,10 +1317,40 @@ function buildOrderItems(activeStatus, routeSpecial, useSelection){
   const _actBC=useSelection?new Set(computeGifts(selectedItems()).map(g=>g.barcode)):null;
   computeGifts().forEach(g=>{ const st=(useSelection&&!_actBC.has(g.barcode))?'รออนุมัติ':activeStatus; items.push(rt({name:g.name,qty:g.qty,unit:(g.unitDetail||'ของแถม'),type:'แถม',barcode:g.barcode||'',price:0,total:0,promo:'ของแถมจาก '+g.from,status:st,img:g.img||''}, g, g.from)); });   /* v3.99: g.from = สินค้าพ่อ → ของแถมลงบิลเดียวกับพ่อ */
   Object.values(removedItems).forEach(i=>{const up=itemUnitPrice(i);items.push({name:i.name,qty:i.qty,unit:(i.unitDetail||i.unitName),type:i.type||'ขาย',barcode:i.barcode||'',price:up,total:i.qty*up,promo:((i.promo&&i.promo.join)?i.promo.join(' | '):''),status:'ไม่อนุมัติ'});});
+  /* ⭐⭐ v4.09 — ตัดใบจองทุก N รายการ (Surat 18/08: "ตัดเลขใบจองทุก 15 รายการ")
+     ทำเฉพาะร้านที่ตั้งคอลัมน์ `ตัดใบจอง` ไว้ในชีทร้านทำราคาพิเศษ — ร้านอื่น (รวมวัชรี) ไม่กระทบเลย
+     กติกาที่ผู้ใช้เคาะไว้:
+       ① **นับแยกในแต่ละกลุ่ม** — 1 ใบจอง = ร้านชื่อเดียว ไม่ปนตัวตนร้าน (กลุ่ม 1 มี 40 → 3 ใบ 15/15/10)
+       ② billGroup กลายเป็น "กลุ่ม-ใบ" (2-1, 2-2) → .gs ต่อเป็น billId `ORD…-รอบ-2-1`
+          → Pre-order Picker จับกลุ่มด้วย billId อยู่แล้ว → ดึงออกมาเป็นหลายใบจองให้เอง
+       ③ **ของแถมนับรวมใน 15 ด้วย และตัดข้ามใบได้** — ขอแค่อยู่ "ชื่อร้านเดียวกัน" กับสินค้าพ่อ
+          (v3.99 ทำให้ของแถมยึดกลุ่มของพ่ออยู่แล้ว → เงื่อนไขนี้เป็นจริงเสมอ)
+     นับเฉพาะบรรทัดที่ยืนยันรอบนี้ (activeStatus) — รออนุมัติ/ไม่อนุมัติ ไม่กินโควตาใบ
+     และ .gs ก็ใส่ billId เฉพาะบรรทัด 'อนุมัติ' อยู่แล้ว (_billIdFor_) */
+  const _splitN = billSplitEvery(currentCustomer);
+  if(routeSpecial && _splitN>0){
+    const seen={};
+    items.forEach(it=>{
+      const g=clean(it.billGroup); if(!g) return;
+      if(it.status!==activeStatus) return;                 // นับเฉพาะที่ยืนยันรอบนี้
+      const n=(seen[g]=(seen[g]||0)+1);
+      it.billGroup = g + '-' + Math.ceil(n/_splitN);       // 1..15 → g-1 , 16..30 → g-2
+    });
+  }
   /* ⭐ v3.90: บิลใหญ่ตัด img ทิ้ง — backend ใช้ img เฉพาะการ์ด Flex ซึ่งใช้กับบิล ≤20 รายการเท่านั้น
      (บิล 200 รายการ = ลิงก์รูป ~25KB เปล่า ๆ ต่อการยิง 1 ครั้ง และ draft ยิงทุกครั้งที่กด +/-) */
   if(items.length>20) items.forEach(it=>{ delete it.img; });
   return items;
+}
+/* ⭐ v4.17 — เติม "สาขา X" นำหน้าหมายเหตุ (เฉพาะร้านที่กรอกคอลัมน์ `สาขา` ไว้)
+   กันซ้ำ: ถ้าลูกค้าพิมพ์ชื่อสาขาไว้เองแล้ว ไม่เติมซ้ำ */
+function noteWithBranch(note){
+  try{
+    const b=clean((currentCustomer||{}).branch); if(!b) return note;
+    const t=clean(note);
+    if(t && t.indexOf(b)>=0) return t;
+    return 'สาขา '+b + (t ? (' · '+t) : '');
+  }catch(e){ return note; }
 }
 function orderMeta(draft){
   if(isSpecial(currentCustomer)){                                  // ร้านทำราคาพิเศษ (ร้านส่ง)
@@ -1291,7 +1371,7 @@ function orderMeta(draft){
 }
 let _syncTimer=null;
 function _postSyncOrder(){
-  const noteEl=document.getElementById('orderNote'); const note=noteEl?clean(noteEl.value):'';
+  const noteEl=document.getElementById('orderNote'); const note=noteWithBranch(noteEl?clean(noteEl.value):'');   /* v4.17: +สาขา */
   // ร้านพิเศษ: draft ใช้ชื่อ default (orderMeta(true)) → ลงชีท "Order ร้านส่ง" สถานะ "รออนุมัติ" กันออเดอร์หาย เหมือน ROO
   postGAS(Object.assign({action:'syncOrder',orderId:draftOrderId(),note,deliver:deliverMode,total:cartTotal(),items:buildOrderItems('รออนุมัติ')},orderMeta(isSpecial(currentCustomer))));
 }
@@ -1620,7 +1700,11 @@ function displayWarehouse(c){ if(isSpecial(c)) return specialWarehouse(c); if(is
 
 /* ===================== PROMOTIONS ===================== */
 function promoActive(p){
-  const per=clean(p['จบโปร']||p['Period']); if(per){ const d=new Date(per.replace(/\//g,'-')); if(!isNaN(d) && d<new Date(TODAY.toDateString())) return false; }   // ชีทเปลี่ยนหัว Period→จบโปร (เผื่อ fallback ชื่อเดิม)
+  const today=new Date(TODAY.toDateString());
+  const per=clean(p['จบโปร']||p['Period']); if(per){ const d=new Date(per.replace(/\//g,'-')); if(!isNaN(d) && d<today) return false; }   // ชีทเปลี่ยนหัว Period→จบโปร (เผื่อ fallback ชื่อเดิม)
+  /* ⭐ v4.13 (เจอตอนตรวจคำถาม Surat 19/08 เรื่องวันหมดโปร) — เดิมตรวจแต่ "จบโปร" ไม่เคยตรวจ "เริ่มโปร"
+     → โปรแถมที่ตั้งวันเริ่มไว้ล่วงหน้า ลูกค้าจะได้ของแถมก่อนกำหนด (ดีล/แฟลชไม่โดน เพราะ buildDealIndex ตรวจสองด้านอยู่แล้ว) */
+  const st=clean(p['เริ่มโปร']); if(st){ const d2=new Date(st.replace(/\//g,'-')); if(!isNaN(d2) && d2>today) return false; }
   return true;
 }
 function buildPromoIndex(){
@@ -1795,25 +1879,45 @@ function initTweakGate(){
    │ รูปแบบขาย      │ CS หรือ PA                                                │
    │ เริ่มโปร/จบโปร │ ช่วงเวลา — เหมือนกันทั้ง 2 แบบ                              │
    │ จำนวน          │ 🔒 เท่านั้น: ต้องมีกี่ SKU ในตะกร้าถึงปลดล็อก (ว่าง = 3)     │
-   │ โควต้า (CS)    │ 🔒 เท่านั้น: ซื้อดีลได้กี่หน่วยต่อบิล (ว่าง = 1)             │
+   │ รูปแบบขาย      │ 🔒 ล็อกหน่วยที่ซื้อได้ (CS = ซื้อได้แต่ลัง หน่วยอื่นไม่โผล่)   │
    └────────────────┴──────────────────────────────────────────────────────────┘
    ⚠️ "3 SKU อะไรก็ได้ของร้าน" (Surat สั่ง) = นับ **ชื่อสินค้าที่ไม่ซ้ำ** ในตะกร้า
       ไม่นับตัวที่เป็นดีลล็อกเอง (ไม่งั้นเอาดีลมานับปลดล็อกตัวเอง)
-   ⚠️ ร้านส่งไม่เข้าดีล (DEAL_SKIP_SPECIAL) — กันชนราคาที่ตกลงไว้รายร้าน
-      อยากให้ร้านส่งเห็นด้วย เปลี่ยนบรรทัดเดียวเป็น false
+   ⚠️ v4.10 ไม่มีโควต้าจำกัดจำนวนแล้ว (Surat: "ดีลซื้อกี่ลังก็ได้")
+   ⚠️ ยังไม่ครบ SKU = **ซื้อได้ปกติ ราคาเต็ม** แต่ตอนกดส่งจะไม่ถูกส่งไปด้วย (ดู cartLocked)
    ═══════════════════════════════════════════════════════════════════════════ */
 let FLASH_LIST=[], LOCK_LIST=[], FLASH_MAP={};
-const LOCK_NEED_DEFAULT=3, LOCK_MAX_DEFAULT=1;
-const DEAL_SKIP_SPECIAL=true;
+const LOCK_NEED_DEFAULT=3;
+const DEAL_SKIP_SPECIAL=false;                       /* v4.10: ร้านทำราคาพิเศษเห็นดีลด้วย (Surat 19/08) */
 const DEAL_FLASH_RE=/flash\s*sale|(?:^|[,\s])ROO(?:[,\s]|$)/i;
 const DEAL_LOCK_RE=/deal\s*lock/i;
 function dealKind(pr){ const w=clean(pr['Warehouses']); if(DEAL_LOCK_RE.test(w)) return 'lock'; if(DEAL_FLASH_RE.test(w)) return 'flash'; return ''; }
-/* จำนวน SKU ที่ซื้อจริงในตะกร้า (ไม่นับดีลล็อก) */
+/* จำนวน SKU ที่นับปลดล็อก — v4.10 ต้องเข้าครบ 3 เงื่อนไข:
+   ① มีจำนวน > 0  ② **ติ๊กอยู่** (ติ๊กออก = ไม่นับ ราคาเด้งกลับทันที)  ③ ไม่ใช่ตัวที่อยู่ในดีลเอง
+   ③ สำคัญ: Surat ย้ำ 19/08 "ซื้อ จินยี่+เกสร+ปีโป้ อย่างละ 1 ไม่เท่ากับได้ราคา S00" */
 function dealSkuCount(){ const s=new Set();
-  Object.values(cart).forEach(i=>{ if(!(i.qty>0)) return; const f=FLASH_MAP[i.name+'__'+i.type]; if(f&&f.kind==='lock') return; s.add(i.name); });
+  Object.values(cart).forEach(i=>{ if(!(i.qty>0)) return; if(!isSel(i.key)) return;
+    const f=FLASH_MAP[i.name+'__'+i.type]; if(f&&f.kind==='lock') return; s.add(i.name); });
   return s.size; }
 function lockNeed(){ return LOCK_LIST.length ? Math.min.apply(null, LOCK_LIST.map(f=>f.need)) : LOCK_NEED_DEFAULT; }
 function lockUnlocked(f){ return dealSkuCount() >= (f ? f.need : lockNeed()); }
+/* 🔒 v4.11 (Surat 19/08: "ถ้า SKU ยังไม่ครบ 3 ไม่ควรกดได้ทุกกรณี เป็นตัวเทาที่กดไม่ได้ไปเลย")
+   คืนรายการดีลถ้าสินค้าตัวนี้ "ยังปลดล็อกไม่ได้" — ใช้เป็นด่านเดียวกันทุกทางเข้า
+   (การ์ดในแถบดีล · การ์ดในกริดปกติ · ปุ่ม + · ชิปแพ็ค · หน้ารายละเอียด · สเต็ปเปอร์ในตะกร้า) */
+function dealLockedProduct(name){
+  try{
+    if(!currentCustomer) return null;                     /* v4.18: guest ยังไม่ล็อกอิน = ไม่ต้องล็อกอะไร (requireLogin กันอยู่แล้ว) */
+    if(!LOCK_LIST.length || dealsOffFor(currentCustomer)) return null;
+    const n=clean(name);
+    for(let i=0;i<LOCK_LIST.length;i++){ if(LOCK_LIST[i].name===n) return lockUnlocked(LOCK_LIST[i])?null:LOCK_LIST[i]; }
+  }catch(e){}
+  return null;
+}
+function dealLockBlock(name){
+  const f=dealLockedProduct(name); if(!f) return false;
+  try{ showToast('🔒 รัตนล็อกดีล — ต้องมีสินค้าอื่นในตะกร้าครบ '+f.need+' รายการก่อนค่ะ (ตอนนี้ '+dealSkuCount()+'/'+f.need+')','warning'); }catch(e){}
+  return true;
+}
 function dealsOffFor(c){ return DEAL_SKIP_SPECIAL && isSpecial(c); }
 function parseFlashDate(s){ s=clean(s); if(!s) return null; const m=s.replace(/[-.]/g,'/').split('/').map(x=>x.trim()); if(m.length!==3) return null;
   let y,mo,d; if(m[0].length===4){ y=+m[0];mo=+m[1];d=+m[2]; } else { d=+m[0];mo=+m[1];y=+m[2]; }   // YYYY/MM/DD หรือ DD/MM/YYYY(YY)
@@ -1846,7 +1950,6 @@ function buildDealIndex(){
       const name=clean(p['PRODUCT NAME']), off=Math.round((fullP-dealP)/fullP*100), e=parseFlashDate(pr['จบโปร']||pr['Period']);
       const it={ kind:x.kind, name, unit, step, flashPrice:dealP, fullPrice:fullP, off, end:e, p,
                  need: x.kind==='lock' ? Math.max(1, numOr0(pr['จำนวน'])||LOCK_NEED_DEFAULT) : 0,
-                 max:  x.kind==='lock' ? Math.max(1, numOr0(pr['โควต้า (CS)'])||LOCK_MAX_DEFAULT) : 0,
                  title: clean(pr['ชื่อโปร'])||clean(pr['รายละเอียดโปร']) };
       (x.kind==='lock'?LOCK_LIST:FLASH_LIST).push(it);
       FLASH_MAP[name+'__'+unit]=it;
@@ -2235,6 +2338,8 @@ function filteredProducts(){
 }
 
 /* ===================== RENDER ===================== */
+/* v4.12: กดปุ่ม +/ชิปบนแถบแฟลช/ดีล ต้องวาดแถบนั้นใหม่ด้วย (renderProducts ไม่แตะแถบ ปุ่มจึงไม่กลายเป็นสเต็ปเปอร์) */
+function renderStrips(){ try{ renderFlashSale(); renderDealLock(); }catch(e){} }
 function renderAll(){ updateLogo(); renderCatDropdown(); renderProducts(); renderCartBadge(); renderFlashSale(); renderDealLock(); }
 function updateLogo(){ const el=document.getElementById('logoImg'); el.src='roo-logo.png'; el.onerror=()=>{ el.onerror=null; el.src=LOGO_RATTANA; }; }   // โลโก้ ROO (ไฟล์ใน repo) — โหลดไม่ได้ fallback โลโก้เดิม
 
@@ -2783,7 +2888,7 @@ function confirmAddToCart(){
   _recoSrc=null;
   if(existed) cart[key].qty=pd.qty; else cart[key].qty+=pd.qty;   // มีอยู่แล้ว = ตั้งจำนวนใหม่ (แก้ในตัวตามที่โชว์) / ยังไม่มี = เพิ่ม
   saveCart();
-  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge(); renderStrips();
   const back=pdStack.length?pdStack.pop():null;   // มาจากสินค้าแนะนำ → ถอยกลับตัวก่อนหน้า (กันลืมสั่ง = กันเสียโอกาสขาย)
   if(back){ showToast(`${existed?'อัปเดต':'เพิ่ม'} ${pd.name} แล้ว ↩️ กลับมาที่ ${back}`,'success'); openProduct(back,null,false,true); }
   else { showToast(`${existed?'อัปเดตจำนวน':'เพิ่ม'} ${pd.name} (${pd.qty} ${u.name}) ${existed?'ในตะกร้าแล้ว':'ลงตะกร้าแล้ว'}`,'success'); closeModal('productModal'); }
@@ -2799,7 +2904,7 @@ function quickAdd(name,ev){
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // เพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
   if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
-  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge(); renderStrips();
   showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
 }
 /* กดชิป "฿X/แพ็ค" บนการ์ด → บวก 1 แพ็ค ทันที (ไม่เข้าหน้าสินค้า) → การ์ดพลิกเป็นราคาแพ็ค+สเต็ปเปอร์ (เอาลังออก) */
@@ -2812,7 +2917,7 @@ function quickAddPack(name,ev){
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
   if(!cart[key]) cart[key]={key,name,type:'PA',unitName:u.name,unitDetail:u.detail,price:u.price,tiers:null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
-  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge(); renderStrips();
   showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
 }
 
@@ -2936,6 +3041,9 @@ function itemUnitPrice(it){
   const p=findProduct(it.name);
   if(p){ const u=unitsFor(p).find(x=>x.type===it.type);
     if(u){ let base=(u.tiers&&u.tiers.length)?tierPriceForQty(u.tiers,it.qty):u.price;
+      /* v4.18: ราคาดีลต้องไม่แพงกว่าราคาที่ลูกค้าจะได้อยู่แล้ว (สเต็ป/ราคาร้านส่ง) */
+      if(u.dealBase){ const _nb=(u.dealBase.tiers&&u.dealBase.tiers.length)?tierPriceForQty(u.dealBase.tiers,it.qty):u.dealBase.price;
+        if(_nb>0 && _nb<base) base=_nb; }
       if(it.type==='PA' && !isSpecial(currentCustomer) && (it.key==null||isSel(it.key))){ const d=caseDiscountPA(p); if(d!=null&&d<base) base=d; }   // คละครบลัง→S02
       return base; } }
   return (it.tiers&&it.tiers.length)?tierPriceForQty(it.tiers,it.qty):it.price;   // fallback: สินค้าหลุด catalog → ใช้ราคาที่เก็บไว้
@@ -2957,8 +3065,14 @@ function unitsFor(p){
      ร้านส่งไม่เข้าดีล (DEAL_SKIP_SPECIAL) — กันชนราคาที่ตกลงไว้รายร้าน */
   if(Object.keys(FLASH_MAP).length && !dealsOffFor(currentCustomer)){
     const _fn=clean(p['PRODUCT NAME']);
+    /* v4.12: **ไม่ตัดหน่วยทิ้งแล้ว** — สินค้าตัวเดียวกันในกริดปกติต้องซื้อได้ทุกหน่วย + มีสเต็ปตาม RANK
+       ที่ล็อกเป็น "ลังอย่างเดียว" คือการ์ดในแถบรัตนล็อกดีล ซึ่งวาดจาก f.unit อยู่แล้ว */
     u.forEach(x=>{ const f=FLASH_MAP[_fn+'__'+x.type]; if(!f) return;
       if(f.kind==='lock' && !lockUnlocked(f)){ x.locked=f; return; }
+      /* ⭐ v4.18 — เก็บ "ราคาเดิม + สเต็ปเดิม" ไว้ก่อนทับ
+         itemUnitPrice จะเทียบแล้วเลือกอันที่ถูกกว่าเสมอ → ดีลไม่มีทางทำให้ลูกค้าจ่ายแพงขึ้น
+         เคสที่กันได้: ① ร้านส่งที่ตกลงราคาต่ำกว่าราคาดีล ② ลูกค้าซื้อเยอะจนสเต็ปถูกกว่าราคาดีล */
+      x.dealBase={price:x.price, tiers:x.tiers};
       x.price=f.flashPrice; x.tiers=null; x.flash=f; });
   }
   return u;
@@ -2970,28 +3084,18 @@ function quickAddUnit(name,type,ev){   // เพิ่ม 1 ชิ้นหน�
   if(!requireLogin()) return;
   const p=findProduct(name); if(!p) return;
   if(isPremiumOnly(p)){ showToast('🎁 สินค้านี้เป็นของแถม ไม่มีจำหน่ายค่ะ','warning'); return; }   // v4.03
-  if(!dealLockAddOK(name,type)) return;                                                          // v4.04: ยังไม่ปลดล็อก / เกินโควต้า
+  if(type===((FLASH_MAP[name+'__'+type]||{}).unit) && dealLockBlock(name)) return;   /* 🔒 กันเฉพาะปุ่ม + ในแถบดีล */
   const u=unitsFor(p).find(x=>x.type===type)||unitsFor(p)[0]; if(!u) return;
   const key=name+'__'+u.type;
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
   if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
-  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge();
+  renderProducts(); renderCart(); renderCartHistory(); renderCartBadge(); renderStrips();
   showToast(`เพิ่ม ${name} (1 ${u.name}) ลงตะกร้าแล้ว`,'success');
 }
-/* ⭐ v4.04 — ด่านกันซื้อดีลล็อก: ยังไม่ครบ SKU / เกินโควต้าต่อบิล → ไม่ให้เพิ่ม */
-function dealLockAddOK(name,type){
-  const f=FLASH_MAP[name+'__'+type];
-  if(!f || f.kind!=='lock' || dealsOffFor(currentCustomer)) return true;
-  if(!lockUnlocked(f)){
-    const left=f.need-dealSkuCount();
-    showToast('🔒 ยังปลดล็อกไม่ได้ค่ะ — ซื้อสินค้าอื่นอีก '+left+' รายการ (ครบ '+f.need+' รายการ) แล้วกลับมากดได้เลย','warning');
-    return false;
-  }
-  const have=(cart[name+'__'+type]||{}).qty||0;
-  if(have>=f.max){ showToast('🔒 ดีลนี้ซื้อได้ไม่เกิน '+f.max+' หน่วยต่อบิลค่ะ','warning'); return false; }
-  return true;
-}
+/* v4.10: ไม่มีด่านกันซื้อแล้ว — กดใส่ตะกร้าได้ตลอด ไม่จำกัดจำนวน
+   ยังไม่ครบ SKU → itemUnitPrice คิด "ราคาเต็ม" ให้เอง (unitsFor ไม่ทับราคาดีล)
+   และ cartLocked() กันไม่ให้ส่งรายการนั้นไปกับบิล */
 /* 🔒 แถบรัตนล็อกดีล — โชว์ที่เดียวกับแฟลช (หน้าแรกเท่านั้น) พร้อมแถบความคืบหน้า SKU */
 function lockOn(){ return !!(currentCustomer && LOCK_LIST.length && !dealsOffFor(currentCustomer) && activeCat==='ทั้งหมด' && !searchTerm && specialFilter==='none'); }
 function renderDealLock(){
@@ -3004,21 +3108,18 @@ function renderDealLock(){
     const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER, tint=cardTint(p);
     const uObj=(unitsFor(p).find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
     const dkey=name+'__'+f.unit, dqty=cart[dkey]?cart[dkey].qty:0;
-    return `<div class="pcard fs-card dl-card ${unlocked?'':'locked'} ${dqty>0?'in-cart':''}" onclick="${unlocked?`openProduct('${esc(name)}','${f.unit}')`:`dealLockAddOK('${esc(name)}','${f.unit}')`}">
+    return `<div class="pcard fs-card dl-card ${unlocked?'':'locked'} ${dqty>0?'in-cart':''}" onclick="${unlocked?`openProduct('${esc(name)}','${f.unit}')`:`dealLockBlock('${esc(name)}')`}">
       <div class="p-thumb" style="background:${tint}">
         <img class="p-img" src="${img}" onerror="this.src='${PLACEHOLDER}'" loading="lazy">
-        ${unlocked?`<span class="fs-off">-${f.off}%</span>`:`<span class="dl-lockbadge">🔒 -${f.off}%</span>`}
+        ${unlocked?`<span class="fs-off">ลด ${baht(f.fullPrice-f.flashPrice)}</span>`:`<span class="dl-lockbadge">🔒 ลด ${baht(f.fullPrice-f.flashPrice)}</span>`}
         ${stockBandHtml(p)}
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
-        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div></div>
-        ${unlocked?'':`<div class="dl-need">ซื้ออีก ${Math.max(0,f.need-have)} รายการ ปลดล็อก</div>`}
-        <div class="p-botrow">
-          <span></span>
+        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div>
           ${dqty>0
             ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();quickAddUnit('${esc(name)}','${f.unit}',event)">+</button></div>`
-            : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${f.unit}',event)" title="${unlocked?'เพิ่มลงตะกร้า':'ยังปลดล็อกไม่ได้'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
+            : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${f.unit}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
         </div>
       </div></div>`;
   }).join('');
@@ -3051,22 +3152,28 @@ function renderFlashSale(){
   const cards=FLASH_LIST.map(f=>{
     const p=f.p, name=f.name;
     const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER; const tint=cardTint(p);
-    const uObj=(unitsFor(p).find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
-    const dkey=name+'__'+f.unit; const dqty=cart[dkey]?cart[dkey].qty:0;
+    const _u=unitsFor(p); const uObj=(_u.find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
+    /* ⭐ v4.12 (Surat 19/08: "แฟลชเซลมีสเต็ป มีแพ็คได้ตั้งแต่หน้าแรกเลย แบบไม่ต้องกดเข้าไป")
+       ยกกติกาชิปมาจากการ์ดสินค้าปกติ: โชว์ชิปเฉพาะตอนสินค้านี้ยังไม่มีอะไรอยู่ในตะกร้า
+       ถ้าซื้อแพ็คไปแล้ว สเต็ปเปอร์ให้เดินที่หน่วยแพ็ค (ไม่ใช่หน่วยของแฟลช) */
+    const paU=_u.find(x=>x.type==='PA'), csU=_u.find(x=>x.type==='CS');
+    const paInCart=!!(paU&&cart[name+'__PA']);
+    const showPack=!!(currentCustomer&&paU&&csU&&f.unit!=='PA'&&inCartQtyOf(name)===0);
+    const dkey=name+'__'+(paInCart?'PA':f.unit); const dqty=cart[dkey]?cart[dkey].qty:0;
     return `<div class="pcard fs-card ${dqty>0?'in-cart':''}" onclick="openProduct('${esc(name)}','${f.unit}')">
       <div class="p-thumb" style="background:${tint}">
         <img class="p-img" src="${img}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="event.stopPropagation();openImgZoom(this.src)">
-        <span class="fs-off">-${f.off}%</span>
+        <span class="fs-off">ลด ${baht(f.fullPrice-f.flashPrice)}</span>
         ${stockBandHtml(p)}
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
         <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div></div>
         <div class="p-botrow">
-          <span></span>
+          ${showPack?`<button class="p-chip" onclick="quickAddPack('${esc(name)}',event)"><span class="pf" aria-hidden="true">👉</span>${baht(paU.price)}<span class="pu">/แพ็ค</span></button>`:`<span></span>`}
           ${dqty>0
             ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',1)">+</button></div>`
-            : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${f.unit}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
+            : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${paInCart?'PA':f.unit}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
         </div>
       </div></div>`;
   }).join('');
@@ -3085,8 +3192,8 @@ function tickFlash(){
   if(s<=0){ if(_flashTimer){clearInterval(_flashTimer);_flashTimer=null;} }
 }
 function inCartQtyOf(name){ return Object.values(cart).filter(c=>c.name===name).reduce((s,c)=>s+c.qty,0); }
-function changeQty(key,d){ if(!cart[key])return; cart[key].qty+=d; var _rm=false; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); _rm=true; } saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); }
-function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return; var _rm=false; if(q<=0){ cancelItem(key); renderCartHistory(); _rm=true; } else cart[key].qty=q; saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); }
+function changeQty(key,d){ if(!cart[key])return; cart[key].qty+=d; var _rm=false; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); _rm=true; } saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
+function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return; var _rm=false; if(q<=0){ cancelItem(key); renderCartHistory(); _rm=true; } else cart[key].qty=q; saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
 let _delKey=null;
 function removeItem(key){   // 🗑 กดลบ → ถามยืนยันก่อน (แล้วค่อยมาร์ค "ไม่อนุมัติ" แบบเดิม)
   const it=cart[key]; if(!it) return;
@@ -3375,11 +3482,13 @@ function renderCart(){
   const grayGifts=computeGifts().filter(g=>!_activeBC.has(g.barcode));   // ทั้งตะกร้าครบโปร แต่ที่ติ๊ก "ยังไม่ครบ" → โชว์เทา (ยังไม่ได้เอา) · ทั้งตะกร้ายังไม่ครบโปรเลย = ไม่อยู่ใน list = ไม่ขึ้น (เหมือนเดิม)
   const itemHtml=i=>{
     const cd=itemCaseDiscounted(i);
+    const lk=cartLocked(i);                     // 🔒 v4.15: บอกข้อมูลเฉย ๆ (ติ๊กได้ ส่งได้ตามปกติ)
     return `<div class="cart-item ${isSel(i.key)?'':'unsel'}">
     <input type="checkbox" class="ci-chk" ${isSel(i.key)?'checked':''} onchange="toggleSel('${esc(i.key)}')" title="เลือกสั่งชิ้นนี้">
     <img class="ci-img" src="${i.img||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" onclick="openImgZoom(this.src)" style="cursor:zoom-in">
     <div class="ci-body">
       <div class="ci-name">${i.name} <span class="ci-ubadge">${i.unitName}</span></div>
+      ${lk?`<div class="ci-lock">🔒 ตอนนี้คิดราคาปกติ — ซื้อสินค้าอื่นให้ครบ ${lockNeed()} รายการ จะเหลือ ${baht(lk.flashPrice)}/${i.unitName}</div>`:''}
       ${i.promo&&i.promo.length?`<div class="ci-promo">🎁 ${i.promo.join(' • ')}</div>`:''}
       ${cd?`<div class="ci-promo" style="color:#8a6a12">📦 คละครบลัง — เหลือ ${baht(cd.disc)}/${i.unitName}</div>`:''}
       <div class="ci-row">
@@ -3601,8 +3710,9 @@ function renderProfile(){
     const stCls=/ยืนยัน|active|ok/i.test(st)&&!/รอ/.test(st)?'st-ok':'st-wait';
     const addr=[c.houseNo, c.moo?('หมู่ '+c.moo):'', c.subdist, c.district, c.province, c.zip].filter(Boolean).join(' ');
     html+=`<div class="profile-card">
-      <h3>👤 ${c.name||'ลูกค้า'}</h3>
+      <h3>👤 ${c.name||'ลูกค้า'}${clean(c.branch)?` <span class="br-chip">สาขา ${clean(c.branch)}</span>`:''}</h3>
       <div class="pinfo"><span class="pk">เบอร์โทร</span><span>${c.phone||'-'}</span></div>
+      ${clean(c.branch)?`<div class="pinfo"><span class="pk">สาขา</span><span>${clean(c.branch)} <span style="font-size:11px;color:var(--muted)">(ติดไปกับหมายเหตุทุกบิล)</span></span></div>`:''}
       ${addr?`<div class="pinfo"><span class="pk">ที่อยู่</span><span style="text-align:right;max-width:62%">${addr}</span></div>`:''}
       <div class="pinfo"><span class="pk">เซลล์ผู้ดูแล</span><span>${salesman||'รอแอดมินกำหนด'}</span></div>
       <div class="pinfo"><span class="pk">คลังส่ง</span><span>${wh?wh+(whName?' ('+whName+')':'')+(whByArea?'<br><span style="font-size:11px;color:var(--muted)">ตามพื้นที่ร้าน · รอแอดมินยืนยันเซลล์</span>':''):'รอกำหนด'}</span></div>
@@ -3838,6 +3948,7 @@ async function refreshSpecialShops(){
     const fresh=makeSpecialCustomer(sp,currentCustomer.phone);
     currentCustomer._inv=fresh._inv; currentCustomer._noinv=fresh._noinv;   // ตัวตน/เงื่อนไขล่าสุด
     currentCustomer._ids=fresh._ids; currentCustomer.step=fresh.step;
+    currentCustomer.branch=fresh.branch;   /* v4.18: แอดมินแก้ชื่อสาขาในชีทระหว่างลูกค้าเปิดแอปค้าง → หมายเหตุตอนส่งใช้ชื่อล่าสุด */
     /* ⭐ v3.98: อัปเดตลิสต์ชื่อที่เลือกได้ด้วย — ยึด "รหัสร้านที่เลือกไว้" ไม่ใช่ตำแหน่ง
        (แอดมินเพิ่ม/ลบแถวในชีทระหว่างลูกค้าเปิดแอปค้าง → index เลื่อน จะกลายเป็นสั่งในชื่อผิดร้าน) */
     const prevCode=(specialActiveId(currentCustomer)||{}).code;
@@ -3852,22 +3963,9 @@ async function refreshSpecialShops(){
    คืน true = แก้ไขตะกร้าแล้ว (ยังไม่ส่งออเดอร์รอบนี้) */
 function dealLockViolation(){
   if(dealsOffFor(currentCustomer) || !LOCK_LIST.length) return false;
-  const bad=[], trim=[];
-  Object.values(cart).forEach(i=>{
-    const f=FLASH_MAP[i.name+'__'+i.type];
-    if(!f || f.kind!=='lock' || !(i.qty>0)) return;
-    if(!lockUnlocked(f)) bad.push({i,f});
-    else if(i.qty>f.max) trim.push({i,f});
-  });
-  if(!bad.length && !trim.length) return false;
-  bad.forEach(x=>cancelItem(x.i.key));                       // ไม่เข้าเงื่อนไข → เอาออก (ชีทขึ้น "ไม่อนุมัติ" เหมือนลูกค้ากดลบ)
-  trim.forEach(x=>{ cart[x.i.key].qty=x.f.max; });            // เกินโควต้า → ตัดเหลือเท่าโควต้า
-  saveCart(); syncOrderNow(); renderCartBadge();
-  const msg = bad.length
-    ? '🔒 เอาดีลออกจากตะกร้า '+bad.length+' รายการ — ต้องมีสินค้าอื่นครบ '+lockNeed()+' รายการก่อนถึงซื้อดีลได้ค่ะ'
-    : '🔒 ปรับจำนวนดีลให้ไม่เกินโควต้าต่อบิลแล้วค่ะ';
-  showToast(msg,'warning');
-  return true;
+  /* v4.15: ดีลที่ยังไม่ครบ SKU = คิดราคาปกติแล้วส่งไปตามปกติ — ไม่มีอะไรต้องกัน/ต้องเตือน
+     (ตัวล็อกอยู่ที่การ์ดในแถบดีลซึ่งกดไม่ได้จนกว่าจะครบ) */
+  return false;
 }
 async function submitOrder(force){
   if(!Object.keys(cart).length){ showToast('ตะกร้าว่าง','warning'); return; }
@@ -3881,9 +3979,10 @@ async function submitOrder(force){
   if(dealLockViolation()){ renderCart(); return; }
   const selItems=selectedItems();
   if(!selItems.length){ showToast('กรุณาติ๊กเลือกสินค้าที่จะสั่งก่อน','warning'); return; }   // ไม่ติ๊กสักชิ้น → ไม่ให้สั่ง
-  if(!force){ const near=computeNearPromos(), nearCase=computeNearCase(); if(near.length||nearCase.length){ showNearPromoDialog(near,nearCase); return; } }   // ใกล้ได้แถม/ใกล้ครบลัง → เตือนก่อน (กันพลาดโปร/ส่วนลด)
+  if(!force){ const near=computeNearPromos(), nearCase=computeNearCase(), nearDeal=computeNearDeal();
+    if(near.length||nearCase.length||nearDeal){ showNearPromoDialog(near,nearCase,nearDeal); return; } }   // ใกล้ได้แถม/ใกล้ครบลัง/ใกล้ได้ราคาดีล → เตือนก่อน (กันพลาดส่วนลด)
   const orderId=draftOrderId();   // ใช้ orderId เดิมของ draft (ที่ sync รออนุมัติราคา ไว้แล้ว) → ยืนยันทับเป็นอนุมัติราคา
-  const noteEl=document.getElementById('orderNote'); const note=noteEl?clean(noteEl.value):'';
+  const noteEl=document.getElementById('orderNote'); const note=noteWithBranch(noteEl?clean(noteEl.value):'');   /* v4.17: +สาขา */
   const selKeys=selItems.map(i=>i.key);   // จำ "ชิ้นที่สั่ง" ไว้ (ตะกร้าอาจเปลี่ยนระหว่างรอผล)
   await refreshSpecialShops();   // v3.82: ร้านส่ง — เอาเงื่อนไข/ชื่อร้านล่าสุดจากชีท ก่อนแยกชื่อต่อชิ้น
   // ติ๊ก=อนุมัติ / ไม่ติ๊ก=ไม่อนุมัติ (ยกเลิกจากบิลนี้) → ที่เหลือค้างในตะกร้าไป re-draft เป็นออเดอร์ใหม่ ; หน่วย=หน่วยละเอียดตามบาร์โค้ด
@@ -3917,7 +4016,29 @@ async function submitOrder(force){
   }
 }
 /* เตือน "ใกล้ได้ของแถม" ตอนกดสั่งซื้อ → เลือกซื้อเพิ่ม หรือ ยืนยันสั่งเลย */
-function showNearPromoDialog(near, nearCase){
+/* 🔒 v4.16 — ของในตะกร้าที่เป็นรัตนล็อกดีล แต่ยังไม่ครบ SKU (คิดราคาปกติอยู่)
+   คืน null ถ้าไม่มีอะไรต้องเตือน · นับเฉพาะที่ติ๊กไว้ (ของที่จะส่งจริง)
+   ⚠️ ตัดบรรทัดที่ "ครบแล้วก็ไม่ถูกลง" ทิ้ง — เตือนไปก็ไม่มีประโยชน์ มีแต่ทำให้ลูกค้างง */
+function computeNearDeal(){
+  try{
+    if(!LOCK_LIST.length || dealsOffFor(currentCustomer)) return null;
+    const need=lockNeed(), have=dealSkuCount();
+    if(have>=need) return null;
+    const rows=[];
+    selectedItems().forEach(i=>{
+      if(!(i.qty>0)) return;
+      const f=FLASH_MAP[i.name+'__'+i.type];
+      if(!f || f.kind!=='lock') return;
+      const now=itemUnitPrice(i), save=(now-f.flashPrice)*i.qty;
+      if(!(save>0.009)) return;                       // ราคาปกติถูกเท่า/ถูกกว่าดีลอยู่แล้ว → ไม่ต้องเตือน
+      rows.push({name:i.name, qty:i.qty, unitName:i.unitName, now, deal:f.flashPrice, save});
+    });
+    if(!rows.length) return null;
+    rows.sort((a,b)=>b.save-a.save);
+    return {need, have, shortBy:need-have, rows, total:rows.reduce((s,r)=>s+r.save,0)};
+  }catch(e){ return null; }
+}
+function showNearPromoDialog(near, nearCase, nearDeal){
   near=near||[]; nearCase=nearCase||[];
   const secHead=(txt,first)=>`<div style="font-size:14px;font-weight:700;color:#0d1b3e;display:flex;align-items:center;gap:6px;margin:${first?'2px':'16px'} 0 8px;${first?'':'border-top:1px solid #ece2cb;padding-top:14px'}">${txt}</div>`;
   let html='';
@@ -3937,9 +4058,24 @@ function showNearPromoDialog(near, nearCase){
       <div class="np-detail">ซื้อคละครบลัง (${n.ppc} ${n.unitName}) เหลือ <b style="color:var(--gold)">${baht(n.s02)}</b>/${n.unitName} · ตอนนี้ <b>${n.have} ${n.unitName}</b> ซื้ออีก <b style="color:var(--gold)">${n.need} ${n.unitName}</b> ครบลัง ลดรวม <b>${baht(n.save)}</b></div></div>`;
     }).join('');
   }
+  if(nearDeal){
+    html+=secHead('🔒 รัตนล็อกดีล — ตอนนี้ยังคิดราคาปกติ', !near.length&&!nearCase.length);
+    if(nearDeal.rows.length>5) html+=`<div class="np-detail" style="margin:-2px 0 8px">แสดง 5 รายการแรก (ทั้งหมด ${nearDeal.rows.length} รายการ)</div>`;
+    html+=nearDeal.rows.slice(0,5).map(r=>`<div class="np-item"><div class="np-prod">${r.name}</div>
+      <div class="np-detail">ตอนนี้ <b>${baht(r.now)}</b>/${r.unitName} × ${r.qty} · ครบ ${nearDeal.need} รายการเหลือ <b style="color:var(--gold)">${baht(r.deal)}</b>/${r.unitName} — ประหยัด <b>${baht(r.save)}</b></div></div>`).join('');
+    html+=`<div class="np-item" style="background:rgba(124,58,237,.08);border-color:#c9b6f5">
+      <div class="np-detail" style="color:#4c1d95">ซื้อสินค้า<b>อื่น</b>อีก <b>${nearDeal.shortBy} รายการ</b> (ตอนนี้ ${nearDeal.have}/${nearDeal.need} · นับชื่อไม่ซ้ำ ไม่นับสินค้าในดีล)
+        → ประหยัดรวม <b style="color:var(--gold)">${baht(nearDeal.total)}</b></div></div>`;
+  }
   document.getElementById('nearPromoBody').innerHTML=html;
   const h=document.querySelector('#nearPromoModal .modal-head h3');
-  if(h) h.textContent = (near.length&&nearCase.length) ? '🎁 อีกนิดเดียว ได้เพิ่ม!' : near.length ? '🎁 ใกล้ได้ของแถมแล้ว!' : '📦 ซื้ออีกนิดครบลัง ได้ส่วนลด!';
+  const _n=(near.length?1:0)+(nearCase.length?1:0)+(nearDeal?1:0);
+  const _go=document.getElementById('nearPromoGo');
+  if(_go) _go.textContent = (!near.length && nearDeal) ? 'สั่งเลย ไม่เอาส่วนลด' : 'สั่งเลย ไม่เอาแถม';
+  if(h) h.textContent = _n>1 ? '🎁 อีกนิดเดียว ได้เพิ่ม!'
+      : near.length ? '🎁 ใกล้ได้ของแถมแล้ว!'
+      : nearCase.length ? '📦 ซื้ออีกนิดครบลัง ได้ส่วนลด!'
+      : '🔒 ซื้ออีกนิด ได้ราคารัตนล็อกดีล!';
   openModal('nearPromoModal');
 }
 function nearPromoProceed(){ closeModal('nearPromoModal'); submitOrder(true); }        // ยืนยันสั่งเลย (ข้ามการเตือน)
