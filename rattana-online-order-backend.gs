@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.66
+ * Rattana Online Order — Apps Script Backend  v1.67
+ *   v1.67: 🧾 กันหัวคอลัมน์แท็บออเดอร์เพี้ยน (เจอจริง: "Order ร้านส่ง" A1='ชื่อ-สกุล' D1 ว่าง
+ *          → วันหาย + ชื่อเซลล์ไปโผล่ช่องวัน + ช่อง ชื่อ-สกุล ว่างตลอด) + เมนูซ่อมแถวที่ลงผิดช่อง
  *   v1.66: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์ตอนเขียนลงชีท (ให้เหลือรูปแบบเดียว) + เมนูซ่อมแถวเก่า
  *   v1.65: 🔧 แก้บั๊ก v1.64 — dcSalesmanFor_ ไม่ตัด "(ROO)" ออกจากคำค้น เลยหารหัส ROO ไม่เจอ (แก้ไม่ทำงานจริง)
  *   v1.64: 👤 รหัสเซลล์ ROO — พรีฟิกซ์ที่ regex แปลงไม่ได้ (TLW/GP) ให้ถาม Data Center แทน
@@ -315,7 +317,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.66-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.67-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1263,6 +1265,29 @@ function _lineSeqOf_(v, oid){
 function specialOrderSheet_(ss){
   return ss.getSheetByName(SPECIAL_ORDER_SHEET_NAME) || getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID);
 }
+/* ⭐ v1.67 — ซ่อมหัวคอลัมน์แท็บออเดอร์ก่อนเขียน (กันข้อมูลลงผิดช่องเงียบ ๆ)
+   ⚠️ ซ่อม "เฉพาะรูปแบบที่ชัดเจน" เท่านั้น — ห้ามเดา ห้ามแตะหัวอื่น
+   เคสจริง 19/08: แท็บ "Order ร้านส่ง" A1='ชื่อ-สกุล' · D1 ว่าง (ที่ถูก A1='วัน' D1='ชื่อ-สกุล')
+   ผล: 'วัน' ไม่มีที่ลง → วันหาย · ชื่อเซลล์ไปโผล่คอลัมน์ A · คอลัมน์ D ว่างตลอด */
+function fixOrderHeader_(sh){
+  try{
+    var last = sh.getLastColumn(); if (last < 5) return false;
+    var H = sh.getRange(1,1,1,last).getValues()[0].map(function(x){ return String(x||'').trim(); });
+    var fixed = '';
+    if (H[0]==='ชื่อ-สกุล' && H[3]==='' && H[1]==='เวลา' && H[2]==='email'){
+      sh.getRange(1,1).setValue('วัน'); sh.getRange(1,4).setValue('ชื่อ-สกุล');
+      fixed = "A1: 'ชื่อ-สกุล' → 'วัน' · D1: (ว่าง) → 'ชื่อ-สกุล'";
+    } else if (H[0]==='' && H[1]==='เวลา' && H[3]==='ชื่อ-สกุล'){
+      sh.getRange(1,1).setValue('วัน');
+      fixed = "A1: (ว่าง) → 'วัน'";
+    } else if (H[3]==='' && H[0]==='วัน' && H[1]==='เวลา' && H[2]==='email' && H[4]==='รหัสเซลล์'){
+      sh.getRange(1,4).setValue('ชื่อ-สกุล');
+      fixed = "D1: (ว่าง) → 'ชื่อ-สกุล'";
+    }
+    if (fixed){ try{ console.warn('fixOrderHeader_ [' + sh.getName() + '] ' + fixed); }catch(e){} return true; }
+  }catch(e){ try{ console.warn('fixOrderHeader_', e); }catch(e2){} }
+  return false;
+}
 function typeKey(t){ return String(t||'').trim()==='แถม' ? 'แถม' : 'ขาย'; }
 function lineKey(barcode, type, unit){
   return String(barcode||'').trim() + '|' + typeKey(type) + '|' + String(unit||'').trim();
@@ -1283,6 +1308,7 @@ function writeOrderToSheet(d, opts) {
   try {
     /* ⭐ v1.56: คอลัมน์ "ที่มา" = การ์ดแนะนำที่ทำให้สินค้าชิ้นนี้เข้าตะกร้า (เคยซื้อ / ขายดีในพื้นที่ / ว่าง=ลูกค้าหาเอง)
        ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง — ใช้วัดว่าการ์ดแนะนำทำให้เกิดยอดจริงแค่ไหน */
+    fixOrderHeader_(sh);                       // ⭐ v1.67: หัวเพี้ยน = ข้อมูลลงผิดช่องเงียบ ๆ → ซ่อมก่อนเสมอ
     var headers = ensureCols_(sh, ['ที่มา']);
     function col(name){ for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead(name)) return i; } return -1; }
     var srcCol=col('ที่มา');
@@ -2631,6 +2657,9 @@ function onOpenMenu(){
       .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
       .addItem('👤 ซ่อมรหัสเซลล์ ROO (TLW/GP → ROW)', 'menuFixRooCode')
       .addItem('✂️ ตัด "คุณ" ออกจากชื่อเซลล์ (แถวเก่า)', 'menuFixStrip')
+      .addSeparator()
+      /* ⭐ v1.67: หัวคอลัมน์เพี้ยน → ชื่อเซลล์ไปโผล่ช่อง "วัน" และช่อง "ชื่อ-สกุล" ว่าง */
+      .addItem('🧾 ซ่อมแถวที่ชื่อเซลล์ลงผิดช่อง (+เติมวัน)', 'menuFixHeaderRows')
       .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
       .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
       .addToUi();
@@ -4169,4 +4198,72 @@ function purgeOrdersBefore_(cutISO, dryRun){
   var txt = (dryRun ? '🔎 ลองดูก่อน (ยังไม่ลบ)' : '🧹 ลบจริงแล้ว') + ' · เก็บตั้งแต่ ' + cutISO + '\n  ' + report.join('\n  ');
   Logger.log(txt);
   return txt;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ⭐ v1.67 — ซ่อมแถวที่เขียนลงไปตอนหัวคอลัมน์เพี้ยน
+   อาการ: คอลัมน์ "วัน" มีชื่อเซลล์อยู่ (แทนที่จะเป็นวันที่) และคอลัมน์ "ชื่อ-สกุล" ว่าง
+   วิธีซ่อม: ย้ายชื่อกลับช่อง "ชื่อ-สกุล" แล้วเติมวันจาก timestamp ใน orderId (ORD<epoch ms>)
+   กดซ้ำได้ (แถวที่ถูกอยู่แล้วจะไม่ถูกแตะ)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function _fixHeaderRows_(sheetName, apply){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(sheetName)
+        || (sheetName === SPECIAL_ORDER_SHEET_NAME ? getSheetByGid(ss, SPECIAL_ORDER_SHEET_GID)
+                                                   : getSheetByGid(ss, ORDER_SHEET_GID));
+  if (!sh) return { sheet: sheetName, err: 'ไม่เจอแท็บ' };
+  if (apply) fixOrderHeader_(sh);                      // ซ่อมหัวก่อน ไม่งั้นหาคอลัมน์ไม่เจอ
+
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2) return { sheet: sheetName, n: 0, rows: [] };
+  var H = sh.getRange(1,1,1,lastCol).getValues()[0].map(function(x){ return String(x||'').trim(); });
+  function col(name){ for (var i=0;i<H.length;i++){ if (normHead(H[i])===normHead(name)) return i; } return -1; }
+  var cDate = col('วัน'), cName = col('ชื่อ-สกุล'), cOid = col('orderId');
+  if (cDate < 0 || cName < 0) return { sheet: sheetName, err: 'หัวคอลัมน์ วัน/ชื่อ-สกุล ยังไม่ครบ (ลองกดซ่อมอีกรอบ)' };
+
+  var V = sh.getRange(2,1,lastRow-1,lastCol).getValues();
+  var dateCells = [], nameCells = [], rows = [];
+  for (var i=0;i<V.length;i++){
+    var dv = V[i][cDate], nv = String(V[i][cName]||'').trim();
+    var ds = (dv instanceof Date) ? '' : String(dv||'').trim();
+    if (!ds || nv) continue;                                        // ช่องวันเป็น Date จริง หรือมีชื่ออยู่แล้ว = ปกติ
+    if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(ds)) continue;   // เป็นวันที่แบบข้อความ = ปกติ
+    // ถึงตรงนี้ = ช่อง "วัน" ไม่ใช่วันที่ และช่อง "ชื่อ-สกุล" ว่าง → ชื่อเซลล์ลงผิดช่อง
+    var oid = cOid >= 0 ? String(V[i][cOid]||'').trim() : '';
+    var m = oid.match(/(\d{13})/);
+    var newDate = m ? Utilities.formatDate(new Date(Number(m[1])), 'Asia/Bangkok', 'dd/MM/yyyy') : '';
+    rows.push({ row: i+2, name: ds, orderId: oid, date: newDate });
+    dateCells.push([newDate]); nameCells.push([ds]);
+  }
+  if (apply && rows.length){
+    for (var k=0;k<rows.length;k++){
+      sh.getRange(rows[k].row, cDate+1).setValue(dateCells[k][0]);
+      sh.getRange(rows[k].row, cName+1).setValue(nameCells[k][0]);
+    }
+    try{ syncOrderIdToSupabase(rows.map(function(r){ return r.orderId; }).filter(Boolean)); }catch(e){}
+  }
+  return { sheet: sheetName, n: rows.length, rows: rows.slice(0,20) };
+}
+function menuFixHeaderRows(){
+  var ui = SpreadsheetApp.getUi();
+  var a = _fixHeaderRows_(SPECIAL_ORDER_SHEET_NAME, false);
+  var b = _fixHeaderRows_(ORDER_SHEET_NAME, false);
+  var na = a.n || 0, nb = b.n || 0;
+  var msg = '';
+  if (a.err) msg += '⚠️ ' + a.sheet + ': ' + a.err + '\n';
+  if (b.err) msg += '⚠️ ' + b.sheet + ': ' + b.err + '\n';
+  msg += 'พบแถวที่ชื่อเซลล์ลงผิดช่อง\n  · ' + a.sheet + ' = ' + na + ' แถว\n  · ' + b.sheet + ' = ' + nb + ' แถว\n\n';
+  var ex = (a.rows||[]).concat(b.rows||[]).slice(0,8);
+  if (ex.length){
+    msg += 'ตัวอย่าง:\n';
+    for (var i=0;i<ex.length;i++) msg += '  แถว ' + ex[i].row + ' : "' + ex[i].name + '" → วัน ' + (ex[i].date||'(ไม่มี orderId)') + '\n';
+    msg += '\n';
+  }
+  if (!na && !nb){ ui.alert('🧾 ซ่อมแถวที่ชื่อเซลล์ลงผิดช่อง', msg + 'ไม่มีอะไรต้องซ่อม ✅', ui.ButtonSet.OK); return; }
+  var r = ui.alert('🧾 ซ่อมแถวที่ชื่อเซลล์ลงผิดช่อง', msg + 'ซ่อมเลยไหม? (ย้ายชื่อกลับช่อง ชื่อ-สกุล + เติมวันจาก orderId)', ui.ButtonSet.YES_NO);
+  if (r !== ui.Button.YES) return;
+  var A = _fixHeaderRows_(SPECIAL_ORDER_SHEET_NAME, true);
+  var B = _fixHeaderRows_(ORDER_SHEET_NAME, true);
+  ui.alert('🧾 ซ่อมเสร็จแล้ว', 'ซ่อม ' + (A.n||0) + ' แถว (' + A.sheet + ') · ' + (B.n||0) + ' แถว (' + B.sheet + ')', ui.ButtonSet.OK);
 }
