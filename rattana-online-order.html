@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.22</title>
+<title>Rattana Online Order v4.23</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -639,6 +639,12 @@ body.dark .seg-tab.on{background:var(--gold);color:var(--navy);border-color:var(
 .sum-hint{font-size:12px;color:var(--muted)}
 .sum-load,.sum-empty{text-align:center;color:var(--muted);font-size:14px;padding:44px 16px;line-height:1.6}
 /* v4.22 - หน้าสรุปของ "หัวร้าน" (เจ้าของหลายสาขา) */
+/* v4.23 - ป้ายโควต้าขาย */
+.q-badge{display:inline-block;font-size:11px;line-height:1.35;padding:2px 8px;border-radius:20px;background:rgba(201,168,76,.16);color:#8a6d1f;border:1px solid rgba(201,168,76,.45);font-weight:600;margin:4px 0 2px;cursor:pointer;white-space:nowrap}
+.q-badge.zero{background:rgba(220,38,38,.10);color:#b91c1c;border-color:rgba(220,38,38,.40)}
+.q-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)}
+.q-row b{font-weight:700;text-align:right}
+.q-why{font-size:12.5px;color:var(--muted);background:rgba(201,168,76,.10);border:1px dashed rgba(201,168,76,.5);border-radius:10px;padding:8px 11px;margin:10px 0 0;line-height:1.55}
 .hd-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
 .hd-chip{font-size:12.5px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:var(--card-bg);color:var(--muted);cursor:pointer;font-family:inherit}
 .hd-chip.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
@@ -681,7 +687,7 @@ body.head-mode .bn-badge{display:none!important}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.22</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.23</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -751,6 +757,14 @@ body.head-mode .bn-badge{display:none!important}
   <div class="section-head"><h2>โปรไฟล์</h2><div id="profileLang" class="notranslate" style="display:flex;align-items:center"></div></div>
   <div class="profile-wrap" id="profileWrap"></div>
 </section>
+
+<!-- ===== v4.23: ที่มาของโควต้า (แตะป้ายแล้วเปิด - อย่าให้เป็นกล่องดำ ลูกค้าจะโทรถาม) ===== -->
+<div class="modal-overlay" id="quotaModal" onclick="if(event.target===this)closeModal('quotaModal')">
+  <div class="modal" style="max-width:390px">
+    <div class="modal-head"><h3>โควต้าสินค้า</h3><button class="modal-close" onclick="closeModal('quotaModal')">×</button></div>
+    <div class="modal-body" id="quotaModalBody"></div>
+  </div>
+</div>
 
 <!-- ===== SUMMARY VIEW (สรุปออเดอร์) ===== -->
 <section class="view" id="viewSummary">
@@ -3031,6 +3045,7 @@ function confirmAddToCart(){
   const key=pd.name+'__'+u.type;
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // กดเพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
   const existed=!!cart[key];
+  if(!quotaAllow(p, u.type, pd.qty, existed?'set':'add', key)) return;   /* v4.23: ด่านโควต้า */
   if(!cart[key]) cart[key]={key,name:pd.name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   // ⭐ v3.95: ติดที่มาเฉพาะตอน "เข้าตะกร้าครั้งแรก" — ของที่อยู่ในตะกร้าอยู่แล้วถือว่าลูกค้าตั้งใจซื้อเอง ไม่ใช่ผลของการ์ด
   if(!existed){ const _s=recoSrcFor(pd.name); if(_s) cart[key].src=_s; }
@@ -3050,6 +3065,7 @@ function quickAdd(name,ev){
   if(isPremiumOnly(p)){ showToast('🎁 สินค้านี้เป็นของแถม ไม่มีจำหน่ายค่ะ','warning'); return; }   // v4.03
   const u=unitsFor(p)[0];   // หน่วยเริ่มต้น = ลัง(CS) ถ้ามี ไม่งั้นตัวแรกที่ขายได้ (เหมือน default หน้ารายละเอียด)
   const key=name+'__'+u.type;
+  if(!quotaAllow(p, u.type, 1, 'add')) return;                          /* v4.23 */
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // เพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
   if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
@@ -3063,6 +3079,7 @@ function quickAddPack(name,ev){
   const p=findProduct(name); if(!p) return;
   const u=unitsFor(p).find(x=>x.type==='PA'); if(!u) return;
   const key=name+'__PA';
+  if(!quotaAllow(p, 'PA', 1, 'add')) return;                            /* v4.23 */
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
   if(!cart[key]) cart[key]={key,name,type:'PA',unitName:u.name,unitDetail:u.detail,price:u.price,tiers:null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
@@ -3111,6 +3128,7 @@ function renderProducts(){
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
+        ${quotaBadgeHtml(p,name)}
         ${currentCustomer?`<div class="p-priceRow"><div class="p-price">${cardDisc
             ? `<b>${baht(cardDisc.disc)}</b><small>📦 <s style="opacity:.55">${baht(cardDisc.base)}</s>/${unit||word}</small>`
             : `<b>${baht(value)}</b><small>/${unit||word}</small>`}</div></div>
@@ -3236,6 +3254,7 @@ function quickAddUnit(name,type,ev){   // เพิ่ม 1 ชิ้นหน�
   if(type===((FLASH_MAP[name+'__'+type]||{}).unit) && dealLockBlock(name)) return;   /* 🔒 กันเฉพาะปุ่ม + ในแถบดีล */
   const u=unitsFor(p).find(x=>x.type===type)||unitsFor(p)[0]; if(!u) return;
   const key=name+'__'+u.type;
+  if(!quotaAllow(p, u.type, 1, 'add')) return;                          /* v4.23 */
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }
   if(!cart[key]) cart[key]={key,name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   cart[key].qty+=1; saveCart();
@@ -3265,6 +3284,7 @@ function renderDealLock(){
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
+        ${quotaBadgeHtml(p,name)}
         <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div>
           ${dqty>0
             ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();quickAddUnit('${esc(name)}','${f.unit}',event)">+</button></div>`
@@ -3317,6 +3337,7 @@ function renderFlashSale(){
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
+        ${quotaBadgeHtml(p,name)}
         <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(f.fullPrice)}</s><small>/${esc(unitLbl)}</small></div></div>
         <div class="p-botrow">
           ${showPack?`<button class="p-chip" onclick="quickAddPack('${esc(name)}',event)"><span class="pf" aria-hidden="true">👉</span>${baht(paU.price)}<span class="pu">/แพ็ค</span></button>`:`<span></span>`}
@@ -3341,8 +3362,11 @@ function tickFlash(){
   if(s<=0){ if(_flashTimer){clearInterval(_flashTimer);_flashTimer=null;} }
 }
 function inCartQtyOf(name){ return Object.values(cart).filter(c=>c.name===name).reduce((s,c)=>s+c.qty,0); }
-function changeQty(key,d){ if(!cart[key])return; cart[key].qty+=d; var _rm=false; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); _rm=true; } saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
-function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return; var _rm=false; if(q<=0){ cancelItem(key); renderCartHistory(); _rm=true; } else cart[key].qty=q; saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
+function changeQty(key,d){ if(!cart[key])return;
+  if(d>0){ const _p=findProduct(cart[key].name); if(_p && !quotaAllow(_p, cart[key].type, d, 'add')) return; }   /* v4.23 */
+  cart[key].qty+=d; var _rm=false; if(cart[key].qty<=0){ cancelItem(key); renderCartHistory(); _rm=true; } saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
+function setQty(key,v){ const q=parseInt(v)||0; if(!cart[key])return;
+  if(q>0){ const _p=findProduct(cart[key].name); if(_p && !quotaAllow(_p, cart[key].type, q, 'set', key)){ renderCart(); return; } }   /* v4.23 */ var _rm=false; if(q<=0){ cancelItem(key); renderCartHistory(); _rm=true; } else cart[key].qty=q; saveCart(); if(_rm) syncOrderNow(); renderProducts(); renderCart(); renderCartBadge(); renderStrips(); }
 let _delKey=null;
 function removeItem(key){   // 🗑 กดลบ → ถามยืนยันก่อน (แล้วค่อยมาร์ค "ไม่อนุมัติ" แบบเดิม)
   const it=cart[key]; if(!it) return;
@@ -3558,6 +3582,7 @@ async function loadDistrictReco(){
    ยิงแบบไม่บล็อกหน้าจอ · ถ้าเผอิญอยู่หน้าตะกร้าอยู่แล้วก็วาดใหม่ให้เอง */
 function preloadCartData(){
   if(isHead(currentCustomer)) return;      /* v4.22 */
+  try{ quotaBoot(); }catch(e){}            /* v4.23: โหลดกติกาโควต้าเบื้องหลัง (ไม่บล็อกหน้าจอ) */
   if(!currentCustomer) return;
   const paint=()=>{ try{ const v=document.getElementById('viewCart'); if(v&&v.classList.contains('active')){ renderCartHistory(); renderDistrictReco(); } }catch(e){} };
   try{ loadHistory().then(paint,()=>{}); }catch(e){}
@@ -3685,6 +3710,393 @@ function renderCart(){
     else { invSec.style.display='none'; const sg=document.getElementById('invSeg'); if(sg) sg.innerHTML=''; }   // ล้างปุ่มของร้านก่อนหน้าทิ้ง (กันค้างใน DOM ตอนสลับร้าน)
   }
   renderDistrictReco();   // อัปเดตแนะนำอำเภอ (ตัดของที่เพิ่งใส่ตะกร้าออก)
+}
+
+
+/* ==================================================================================
+   QUOTA GATE v4.23 - ด่านโควต้าขาย ใช้กติกาเดียวกับ Sales App (v8.514-8.568)
+   ----------------------------------------------------------------------------------
+   ปัญหา: สินค้าที่ของขาด บริษัทตั้ง "โควต้าขาย" ไว้ = ห้ามขายเกินก้อนที่แบ่งไว้
+          Sales App คุมแล้ว แต่ ROO ยังไม่คุม -> ลูกค้าที่ไม่เคยสั่งกลุ่มนี้กดได้ไม่จำกัด
+   หัวใจ: ร้านที่ไม่มีชื่อใน QuotaShopCap = ไม่เคยซื้อ 2 เดือนหลัง -> ซื้อได้สูงสุด 1 ลังทั้งรอบ
+
+   บัญชี 2 ชั้น (ROO ไม่มีชั้นสิทธิ์รายเซล):
+     เหลือของร้านนี้ = min( เพดานร้าน - ที่ร้านนี้ใช้ไป , ก้อนรวม - ที่ใช้ไปทั้งหมด )
+     ใช้ไป = บิลจริง DS_DC ทั้งช่วง + ที่คีย์ "วันนี้" ที่ยังไม่ออกบิล (Sales App + ROO เอง)
+
+   *** กับดักเฉพาะ ROO ***
+   ROO เขียนตะกร้าลงชีทเป็น "รออนุมัติ" ตั้งแต่ลูกค้ากด + (ไม่ต้องรอยืนยัน)
+   -> ของในตะกร้าอยู่ในยอด "คีย์วันนี้" อยู่แล้ว ถ้าหักตะกร้าซ้ำอีก = หัก 2 เด้ง บล็อกทั้งที่ยังไม่เกิน
+   -> แก้ด้วยการตัดแถวที่เป็น orderId ของบิลร่างตัวเองออกจากยอด "ใช้ไป" (Q != draftOrderId)
+
+   ห้าม: เขียนแท็บ Quota / QuotaShopCap · ยิง BigQuery · เขียนออเดอร์ ROO ลงแท็บ Order ของ Sales App
+   ================================================================================== */
+const QCFG={
+  quotaSheet:'1CqHARklgveAeJ6rTkNeyUSku__puTiNE7-c6ebn93W8',      /* Quota + QuotaShopCap (จัดซื้อกรอก) */
+  erpSheet:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0',        /* DS_DC = บิลจริงทุกช่องทาง */
+  salesSheet:'1dAxF4Mz-zhJIVbuJ_Ql126gt08qvVS1wndJD50pqCZI',      /* Order ของ Sales App (เซลคีย์วันนี้) */
+  rooOrderGid:'1594522176', rooSpecialGid:'288498548',            /* แท็บออเดอร์ของ ROO เอง */
+  /* รอบแรกบังคับเป็น "เตือน" ทุกแถว แม้ชีทจะตั้ง "ล็อก" (Surat เคาะ 20/08 - ดูตัวเลข 1-2 สัปดาห์ก่อน)
+     พร้อมล็อกจริงเมื่อไหร่ เปลี่ยนเป็น false แล้วระบบจะเชื่อคอลัมน์ "โหมด" ในชีทตามปกติ */
+  forceWarn:true,
+  ttl:600000,                                                     /* cache 10 นาที */
+  maxBc:400                                                       /* บาร์โค้ดต่อ 1 แถวโควต้า (เกินนี้ = log เตือน) */
+};
+const QUOTA={ rules:[], st:{}, loaded:false, busy:false, ts:0, err:'', p:null };
+
+const qtNorm = s => String(s==null?'':s).normalize('NFC').replace(/\s+/g,'').toLowerCase();
+/* บาร์โค้ดต้อง normalize ก่อน join - ERP ห้อย .0 มา และ 0 นำหน้าหาย (กับดักข้อ 8) */
+function qBc(v){ let x=String(v==null?'':v).trim(); if(/^\d+\.0+$/.test(x)) x=x.replace(/\.0+$/,''); return x; }
+function qBcKeys(v){ const b=qBc(v); if(!b) return []; const t=b.replace(/^0+/,''); return t&&t!==b?[b,t]:[b]; }
+/* gviz คืนวันที่เป็น Date(y,m,d) ถ้าเซลล์เป็น type date - ห้ามอ่าน .f (ผูก locale บัญชี ปฏิทินพุทธคืนค่าว่าง) */
+function qDateStr(v){
+  if(v==null||v==='') return '';
+  const s=String(v), m=s.match(/^Date\((\d+),(\d+),(\d+)/);
+  if(m) return m[1]+'/'+String(+m[2]+1).padStart(2,'0')+'/'+String(+m[3]).padStart(2,'0');
+  const m2=s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+  if(m2) return m2[1]+'/'+m2[2].padStart(2,'0')+'/'+m2[3].padStart(2,'0');
+  return s.trim();
+}
+function qToday(){ const d=new Date(); return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0'); }
+function qDaysBetween(a,b){ const p=x=>{ const m=String(x).match(/^(\d{4})\/(\d{2})\/(\d{2})/); return m?new Date(+m[1],+m[2]-1,+m[3]):null; };
+  const A=p(a),B=p(b); return (A&&B)?Math.round((B-A)/86400000):0; }
+
+/* ── หน่วย -> ลัง : เชื่อ suffix ในวงเล็บ ห้ามเชื่อคำไทย (บุหรี่ "แพ็คx10(CS)" คือลัง) ── */
+function qUnitLevel(label){
+  const m=String(label||'').match(/\((CS|BPA|BP|PA|EA)\)\s*$/i);
+  if(!m) return '';
+  const u=m[1].toUpperCase(); return u==='BPA'?'BP':u;
+}
+function qToCases(p, unitLabel, qty){
+  qty=parseFloat(qty)||0; if(!qty||!p) return 0;
+  const cs=Math.max(1, parseFloat(p['QTY CS'])||1);
+  const lv=qUnitLevel(unitLabel);
+  if(lv==='CS') return qty;
+  if(lv==='PA') return qty*(parseFloat(p['QTY PA'])||1)/cs;
+  if(lv==='BP') return qty*(parseFloat(p['QTY BP'])||1)/cs;
+  return qty/cs;                                   /* EA หรืออ่าน suffix ไม่ออก */
+}
+/* หน่วยในชีทออเดอร์เป็นคำไทยล้วนได้ (ลัง/แพ็ค/ชิ้น) -> แปลงเป็น label ที่ parser อ่านออกก่อน */
+function qUnitLabel(u){
+  u=String(u||'').trim();
+  if(/x\d+\((EA|PA|BP|BPA|CS)\)\s*$/i.test(u)) return u;
+  if(/ลัง|CS/i.test(u)) return 'ลังx1(CS)';
+  if(/แพ็|PA/i.test(u)) return 'แพ็คx1(PA)';
+  return 'ชิ้นx1(EA)';
+}
+
+/* ── อ่าน gviz แบบ JSON (ต้องมี headers=1 ไม่งั้นหัวคอลัมน์กลายเป็น A,B,C) ── */
+async function qGviz(sheetId, ref, tq){
+  let u='https://docs.google.com/spreadsheets/d/'+sheetId+'/gviz/tq?tqx=out:json&headers=1';
+  u += ref.gid ? ('&gid='+ref.gid) : ('&sheet='+encodeURIComponent(ref.sheet));
+  if(tq) u += '&tq='+encodeURIComponent(tq);
+  const res=await fetch(u);
+  const txt=await res.text();
+  const m=txt.match(/setResponse\(([\s\S]*?)\);?\s*$/);
+  if(!m) throw new Error('gviz: อ่านผลไม่ได้');
+  const j=JSON.parse(m[1]);
+  if(j.status==='error') throw new Error('gviz: '+JSON.stringify(j.errors||''));
+  const cols=(j.table.cols||[]).map(c=>String((c.label||c.id||'')).trim());
+  const rows=(j.table.rows||[]).map(r=>(r.c||[]).map(c=>(c==null||c.v==null)?'':c.v));
+  return {cols,rows};
+}
+/* หัวคอลัมน์ซ้ำ -> คอลัมน์แรกที่มีชื่อนั้นชนะ (กับดักข้อ 5 : แท็บ Order มี "วัน" ทั้ง A และ AL) */
+function qIdx(cols){ const ix={}; cols.forEach((c,i)=>{ if(ix[c]===undefined) ix[c]=i; }); return ix; }
+
+/* ── แถวกติกาจากแท็บ Quota ── */
+async function qLoadRules(){
+  const t=await qGviz(QCFG.quotaSheet,{sheet:'Quota'});
+  const ix=qIdx(t.cols), g=(r,k)=>{ const i=ix[k]; return i===undefined?'':String(r[i]==null?'':r[i]).trim(); };
+  const today=qToday(), out=[];
+  t.rows.forEach((r,i)=>{
+    const by=g(r,'MeasureBy'), val=g(r,'MeasureValue');
+    if(!by||!val) return;
+    const mode=g(r,'โหมด');
+    if(qtNorm(mode)===qtNorm('ปิด')) return;
+    const from=qDateStr(g(r,'Period')), to=qDateStr(g(r,'Period สิ้นสุด'));
+    if(from && today<from) return;
+    if(to   && today>to)   return;
+    out.push({ _k:by+'|'+val, by, val, from, to,
+      wh:g(r,'Warehouses'), pool:parseFloat(String(g(r,'จำนวน(ลัง)')).replace(/,/g,''))||0,
+      perShop:parseFloat(String(g(r,'เพดานต่อร้าน')).replace(/,/g,''))||0,
+      mode:mode, share:g(r,'แบ่งยังไง'), note:g(r,'หมายเหตุ'), row:i+2 });
+  });
+  return out;
+}
+
+/* ── จับคู่สินค้ากับแถวโควต้า (§5) ── */
+function qRuleMatch(rule, p){
+  if(!rule||!p) return false;
+  const by=rule.by, val=rule.val;
+  if(qtNorm(by)==='barcode'){
+    const want=qBc(val);
+    return ['CODE EA','CODE PA','CODE BP','CODE CS'].some(k=>qBc(p[k])===want);
+  }
+  if(qtNorm(by)===qtNorm('PRODUCT NAME')) return qtNorm(p['PRODUCT NAME'])===qtNorm(val);
+  const cell=p[by];
+  if(cell===undefined) return false;                       /* MeasureBy ไม่ใช่ชื่อคอลัมน์จริง (กับดักข้อ 11) */
+  return qtNorm(cell).includes(qtNorm(val));
+}
+/* คลัง: ว่าง / * / ALL = ทุกคลังใช้ก้อนเดียวกัน · ไม่รู้คลัง = ใช้เฉพาะชั้นเพดานร้าน (อย่าเดาคลัง) */
+function qWhState(rule){
+  const list=String(rule.wh||'').split(/[,\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean);
+  const all=!list.length || list.indexOf('*')>=0 || list.indexOf('ALL')>=0;
+  let my=''; try{ my=String(displayWarehouse(currentCustomer)||'').toUpperCase(); }catch(e){}
+  if(all) return { apply:true, usePool:true, my:my };
+  if(!my)  return { apply:true, usePool:false, my:'' };
+  return list.indexOf(my)>=0 ? { apply:true, usePool:true, my:my } : { apply:false, usePool:false, my:my };
+}
+/* บาร์โค้ดของ rule: เก็บ "ทุกหน่วย" - บิลกับออเดอร์อ้างคนละหน่วย เก็บไม่ครบ = ยอดหาย */
+function qRuleBarcodes(rule){
+  const bcs=[], map={}, prods=[];
+  (PRODUCTS||[]).forEach(p=>{
+    if(!qRuleMatch(rule,p)) return;
+    prods.push(p);
+    ['CODE EA','CODE PA','CODE BP','CODE CS'].forEach(k=>{
+      const b=qBc(p[k]); if(!b) return;
+      if(!map[b]){ map[b]=p; bcs.push(b); }
+      const t=b.replace(/^0+/,''); if(t&&t!==b&&!map[t]) map[t]=p;
+    });
+  });
+  return { bcs, map, prods };
+}
+/* รหัสร้านสำหรับโควต้า - ร้านส่งบางเจ้าแยกรหัสร้าน "รายสินค้า" (วัชรี/จนุรักษ์) */
+function qShopCode(p){
+  try{ if(isSpecial(currentCustomer)){ const id=identityForProduct(p); if(id&&clean(id.code)) return clean(id.code); } }catch(e){}
+  return clean((currentCustomer||{}).shopCode||'');
+}
+
+/* ── เพดานรายร้าน (§7) - สูตรนี้ Surat เคาะเอง ห้ามเปลี่ยน ── */
+async function qShopCap(rule, shopCode){
+  if(qtNorm(rule.share)!==qtNorm('ตามที่เคยซื้อ')) return null;      /* ก่อนได้ก่อน = ไม่มีเพดานรายร้าน */
+  if(!shopCode) return null;
+  const key=rule.by+'|'+rule.val;
+  const tq='select A,B,C,D where A = "'+key.replace(/"/g,'')+'" and B = "'+String(shopCode).replace(/"/g,'')+'"';
+  const t=await qGviz(QCFG.quotaSheet,{sheet:'QuotaShopCap'},tq);
+  const per=rule.perShop||0;
+  if(!t.rows.length)
+    return { cap:1, hist:0, why:'ร้านนี้ไม่เคยซื้อกลุ่มนี้ใน 2 เดือนหลัง - ซื้อได้สูงสุด 1 ลังทั้งรอบ' };
+  const r=t.rows[0];
+  const hist=parseFloat(r[2])||0;
+  const histCap=parseFloat(r[3])||1;
+  if(per>0) return { cap:Math.max(1,Math.min(per,histCap)), hist:hist,
+    why:'ตามสัดส่วนที่เคยซื้อ '+hist+' ลัง/2 เดือน (เพดานที่ตั้ง '+per+')' };
+  return { cap:histCap, hist:hist, why:'เคยซื้อ '+hist+' ลัง/2 เดือน - ได้ตามสัดส่วน '+histCap+' ลังทั้งรอบ' };
+}
+
+/* ── ยอดที่ใช้ไปแล้ว ──
+   ใช้ไป = บิลจริงทั้งช่วง (DS_DC) + ออเดอร์ที่คีย์ "เฉพาะวันนี้" ที่ยังไม่ออกบิล
+   บวกตรง ๆ ไม่ใช่ max : ชีทออเดอร์โดน archive เหลือ ~4 วัน ถ้าใช้ max ฝั่งคีย์จะเตี้ยกว่าบิลเสมอ
+   = ของที่คีย์วันนี้ (บิลออกพรุ่งนี้) ไม่เคยถูกหัก -> ทะลุโควต้าได้ทั้งวัน
+   ผลข้างเคียงที่ Surat รับแล้ว: ใบที่บิลออกวันเดียวกับที่คีย์ (~18-19%) นับซ้ำถึงเที่ยงคืน
+   = เผื่อฝั่ง "บล็อกเร็ว" ไม่ใช่ "ปล่อยเกิน" ข้ามวันแล้วตรงเอง */
+function qMatchesClause(col, bcs){
+  return col+" matches '"+bcs.map(b=>String(b).replace(/[^0-9A-Za-z]/g,'')).join('|')+"'";
+}
+function qSumCases(t, bcMap, cBc, cUnit, cQty){
+  let cs=0;
+  t.rows.forEach(r=>{
+    const p=bcMap[qBc(r[cBc])] || bcMap[qBc(r[cBc]).replace(/^0+/,'')];
+    if(!p) return;
+    cs += qToCases(p, qUnitLabel(r[cUnit]), r[cQty]);
+  });
+  return cs;
+}
+async function qUsedFor(rule, bcs, bcMap, shopCode, draftOid){
+  const today=qToday(), tISO=today.replace(/\//g,'-');
+  const from=rule.from||'2000/01/01', to=rule.to||'2999/12/31';
+  const mBill=qMatchesClause('H',bcs), mOrd=qMatchesClause('J',bcs);
+  const shopQ=shopCode?String(shopCode).replace(/"/g,''):'';
+  /* DS_DC : DI_DATE เป็น TEXT (เช็คแล้ว) เทียบ string ตรง ๆ ได้ */
+  const q=[
+    ['bill','pool', QCFG.erpSheet,{sheet:'DS_DC'},
+      'select H,J,sum(K) where ('+mBill+') and A >= "'+from+'" and A <= "'+to+'" group by H,J', 0,1,2],
+    ['bill','shop', QCFG.erpSheet,{sheet:'DS_DC'},
+      shopQ?('select H,J,sum(K) where ('+mBill+') and A >= "'+from+'" and A <= "'+to+'" and C = "'+shopQ+'" group by H,J'):'', 0,1,2],
+    /* Order ของ Sales App : "วัน" เป็น TEXT (เช็คแล้ว) */
+    ['sale','pool', QCFG.salesSheet,{sheet:'Order'},
+      'select J,N,sum(M) where ('+mOrd+') and A = "'+today+'" and (L is null or L = "") group by J,N', 0,1,2],
+    ['sale','shop', QCFG.salesSheet,{sheet:'Order'},
+      shopQ?('select J,N,sum(M) where ('+mOrd+') and A = "'+today+'" and (L is null or L = "") and H = "'+shopQ+'" group by J,N'):'', 0,1,2]
+  ];
+  /* แท็บออเดอร์ของ ROO เอง (2 แท็บ) - "วัน" เป็น type date ต้องใช้ date literal ไม่ใช่ string
+     ตัดแถวบิลร่างของตัวเองออก (Q != draft) กันหักซ้ำกับตะกร้าในเครื่อง */
+  [QCFG.rooOrderGid, QCFG.rooSpecialGid].forEach(gid=>{
+    const base='select J,N,sum(M) where ('+mOrd+') and A >= date "'+tISO+'" and (L is null or L = "")'
+      + ' and (U = "รออนุมัติ" or U = "อนุมัติ")' + (draftOid?(' and Q != "'+String(draftOid).replace(/"/g,'')+'"'):'');
+    q.push(['roo','pool', CFG.regSheetId,{gid:gid}, base+' group by J,N', 0,1,2]);
+    q.push(['roo','shop', CFG.regSheetId,{gid:gid}, shopQ?(base+' and H = "'+shopQ+'" group by J,N'):'', 0,1,2]);
+  });
+  const res=await Promise.all(q.map(async x=>{
+    if(!x[4]) return { src:x[0], lv:x[1], cs:0, skip:true };
+    try{
+      const t=await qGviz(x[2],x[3],x[4]);
+      return { src:x[0], lv:x[1], cs:qSumCases(t,bcMap,x[5],x[6],x[7]) };
+    }catch(e){ console.warn('[quota] '+x[0]+'/'+x[1]+' ล้ม:',e&&e.message); return { src:x[0], lv:x[1], err:String(e&&e.message||e) }; }
+  }));
+  const bad=res.filter(r=>r.err);
+  const sum=lv=>res.filter(r=>r.lv===lv&&!r.err).reduce((a,b)=>a+(b.cs||0),0);
+  return { ok:!bad.length, err:bad.map(b=>b.src).join(','), pool:sum('pool'), shop:sum('shop'),
+           detail:{ bill:res.filter(r=>r.src==='bill'&&r.lv==='shop').reduce((a,b)=>a+(b.cs||0),0),
+                    today:res.filter(r=>r.src!=='bill'&&r.lv==='shop').reduce((a,b)=>a+(b.cs||0),0) } };
+}
+
+/* ── โหลดสถานะโควต้าทั้งหมด (เรียกหลังล็อกอิน + หลังยืนยันออเดอร์) ── */
+async function quotaBoot(force){
+  /* กำลังโหลดอยู่: force = รอตัวเดิมจบก่อนแล้วค่อยดึงใหม่ (เดิมถูกทิ้งเงียบ) */
+  if(QUOTA.busy){ if(force && QUOTA.p){ try{ await QUOTA.p; }catch(e){} } else return; }
+  if(!currentCustomer || isHead(currentCustomer)) return;
+  if(!(PRODUCTS||[]).length) return;
+  if(!force && QUOTA.loaded && Date.now()-QUOTA.ts<QCFG.ttl) return;
+  QUOTA.busy=true;
+  QUOTA.p=(async()=>{
+  try{
+    const rules=await qLoadRules();
+    const st={}, draft=(typeof draftOrderId==='function')?draftOrderId():'';
+    /* ทุกแถว + ทุกคำขอ ยิงขนานกันหมด (เดิมวนทีละแถว รอ 30-60 วิกว่าป้ายจะขึ้น) */
+    await Promise.all(rules.map(async rule=>{
+      const wh=qWhState(rule);
+      if(!wh.apply) return;
+      const b=qRuleBarcodes(rule);
+      if(!b.bcs.length){ console.warn('[quota] แถว '+rule._k+' หาสินค้าไม่เจอสักตัว (MeasureBy อาจไม่ใช่ชื่อคอลัมน์จริง)'); return; }
+      if(b.bcs.length>QCFG.maxBc) console.warn('[quota] '+rule._k+' มี '+b.bcs.length+' บาร์โค้ด ตัดเหลือ '+QCFG.maxBc);
+      const bcs=b.bcs.slice(0,QCFG.maxBc);
+      const shopCode=qShopCode(b.prods[0]);
+      const [cap,used]=await Promise.all([
+        qShopCap(rule, shopCode).catch(e=>{ console.warn('[quota] shopCap ล้ม',e&&e.message); return 'ERR'; }),
+        qUsedFor(rule, bcs, b.map, shopCode, draft).catch(e=>{ console.warn('[quota] used ล้ม',e&&e.message); return null; })
+      ]);
+      const ready = !!(used && used.ok && cap!=='ERR');
+      st[rule._k]={ rule, wh, bcs, map:b.map, prods:b.prods, shopCode, cap:(cap==='ERR'?null:cap),
+        usedShop:(used?used.shop:0), usedAll:(used?used.pool:0), detail:(used?used.detail:null),
+        ready, err:(used&&used.err)||'', ts:Date.now() };
+    }));
+    QUOTA.rules=rules; QUOTA.st=st; QUOTA.loaded=true; QUOTA.ts=Date.now(); QUOTA.err='';
+    const on=Object.keys(st).filter(k=>st[k].ready).length;
+    console.log('[quota] พร้อม '+on+'/'+Object.keys(st).length+' แถว',
+      Object.keys(st).map(k=>k+' เหลือ '+quotaLeft(st[k].rule)));
+    try{ renderProducts(); renderCart(); }catch(e){}
+  }catch(e){
+    QUOTA.err=String(e&&e.message||e);
+    console.warn('[quota] โหลดกติกาไม่ได้ - ปล่อยผ่านทั้งหมด:',QUOTA.err);   /* fail-open เสมอ (กับดักข้อ 2) */
+  }finally{ QUOTA.busy=false; QUOTA.p=null; }
+  })();
+  return QUOTA.p;
+}
+
+/* ── ตัวช่วยฝั่งใช้งาน (ทั้งหมด synchronous อ่านจาก state ที่โหลดไว้แล้ว) ── */
+function quotaRuleFor(p){
+  if(!p||!QUOTA.loaded) return null;
+  for(const k in QUOTA.st){ const st=QUOTA.st[k]; if(qRuleMatch(st.rule,p)) return st.rule; }
+  return null;
+}
+function quotaState(rule){ return rule?QUOTA.st[rule._k]:null; }
+/* เหลือให้ร้านนี้ซื้อได้อีกกี่ลัง (ยังไม่หักตะกร้า) - null = ยังไม่รู้ = ปล่อยผ่าน */
+function quotaLeft(rule){
+  const st=quotaState(rule); if(!st||!st.ready) return null;
+  const shopLeft = st.cap ? Math.max(0, st.cap.cap - st.usedShop) : Infinity;
+  const poolLeft = (st.wh.usePool && st.rule.pool>0) ? Math.max(0, st.rule.pool - st.usedAll) : Infinity;
+  const v=Math.min(shopLeft, poolLeft);
+  return v===Infinity?null:v;
+}
+/* ลังที่อยู่ในตะกร้าตอนนี้ของกติกาแถวนี้ (ข้ามของแถม) */
+function quotaCartCases(rule, skipKey){
+  const st=quotaState(rule); if(!st) return 0;
+  let cs=0;
+  Object.values(cart||{}).forEach(it=>{
+    if(!it||!it.qty) return;
+    if(skipKey && it.key===skipKey) return;
+    const p=findProduct(it.name); if(!p||!qRuleMatch(rule,p)) return;
+    cs += qToCases(p, unitLabelOfCartItem(it), it.qty);
+  });
+  return cs;
+}
+/* หน่วยของรายการในตะกร้า -> label ที่ qUnitLevel อ่านออก */
+function unitLabelOfCartItem(it){
+  const d=String((it&&(it.unitDetail||it.unitName))||'');
+  if(/\((EA|PA|BP|BPA|CS)\)\s*$/i.test(d)) return d;
+  const t=String((it&&it.type)||'').toUpperCase();
+  return t==='CS'?'ลังx1(CS)':t==='PA'?'แพ็คx1(PA)':t==='BP'?'แพ็คx1(BP)':'ชิ้นx1(EA)';
+}
+/* ── ด่านจริง (§8) - คืน null = ผ่าน · คืน object = เกิน ── */
+function quotaGate(p, unitType, qty, mode, cartKey){
+  try{
+    if(!p||!currentCustomer) return null;
+    const rule=quotaRuleFor(p);            if(!rule) return null;      /* ไม่มีโควต้า = ขายได้ปกติ */
+    const st=quotaState(rule);             if(!st||!st.ready) return null;   /* ยังไม่รู้ยอด = ปล่อยผ่านเสมอ */
+    const left0=quotaLeft(rule);           if(left0==null) return null;
+    const units=unitsFor(p)||[];
+    const u=units.find(x=>x.type===unitType)||units[0];
+    const label=u?(u.detail||u.name||''):'';
+    const addCs=qToCases(p, qUnitLabel(label), qty);
+    if(addCs<=0) return null;
+    const other=quotaCartCases(rule, mode==='set'?cartKey:null);       /* set = ตั้งทับ ไม่ใช่บวกเพิ่ม */
+    const left=Math.max(0, left0-other);
+    if(addCs<=left+1e-6) return null;                                  /* ผ่าน */
+    return { rule, st,
+      lock:(!QCFG.forceWarn && String(rule.mode||'').trim()==='ล็อก'),
+      left:Math.floor(left*10)/10, add:Math.round(addCs*10)/10 };
+  }catch(e){ console.warn('[quota] gate error - ปล่อยผ่าน',e); return null; }
+}
+/* ข้อความ 1 บรรทัดที่จอ 375px · ห้ามใส่ emoji (กฎบริษัท) */
+function quotaMsg(g){
+  return 'เกินโควต้า - ร้านนี้เหลือ '+g.left+' ลัง กำลังสั่ง '+g.add+' ลัง';
+}
+/* ── ป้ายบนการ์ด/หน้าสินค้า ── */
+function quotaBadgeHtml(p, name){
+  try{
+    const rule=quotaRuleFor(p); if(!rule) return '';
+    const left=quotaLeft(rule); if(left==null) return '';
+    const inCart=quotaCartCases(rule);
+    const rest=Math.floor(Math.max(0,left-inCart)*10)/10;
+    return '<div class="q-badge'+(rest<=0?' zero':'')+'" onclick="event.stopPropagation();quotaInfo(\''+esc(name||clean(p['PRODUCT NAME']))+'\')">'
+      +'โควต้า · ร้านนี้ได้อีก '+rest+' ลัง</div>';
+  }catch(e){ return ''; }
+}
+/* แตะป้าย -> บอกที่มาให้ครบ: ช่วง · ก้อนทั้งรอบ · เพดานร้าน + เหตุผล · ส่งแล้ว · เหลือ
+   (อย่าให้เป็นกล่องดำ ลูกค้าจะโทรถาม) */
+function quotaInfo(name){
+  const p=findProduct(name); if(!p) return;
+  const rule=quotaRuleFor(p); const st=quotaState(rule);
+  const box=document.getElementById('quotaModalBody'); if(!box||!rule||!st) return;
+  const left=quotaLeft(rule), inCart=quotaCartCases(rule);
+  const num=v=>Math.round((Number(v)||0)*10)/10;
+  const rows=[];
+  rows.push(['กลุ่มสินค้า', rule.by+' = '+rule.val]);
+  rows.push(['ช่วงโควต้า', (rule.from||'ไม่กำหนด')+' ถึง '+(rule.to||'ไม่มีกำหนด')]);
+  if(st.wh.usePool && rule.pool>0) rows.push(['ก้อนรวมทั้งรอบ', num(rule.pool)+' ลัง'+(rule.wh?(' (คลัง '+rule.wh+')'):'')]);
+  if(st.cap) rows.push(['เพดานร้านนี้', num(st.cap.cap)+' ลัง']);
+  if(st.detail){
+    rows.push(['ร้านนี้ออกบิลไปแล้ว', num(st.detail.bill)+' ลัง']);
+    if(st.detail.today>0) rows.push(['สั่งวันนี้ (ยังไม่ออกบิล)', num(st.detail.today)+' ลัง']);
+  }
+  if(inCart>0) rows.push(['อยู่ในตะกร้าตอนนี้', num(inCart)+' ลัง']);
+  rows.push(['เหลือสั่งได้อีก', (left==null?'ไม่จำกัด':num(Math.max(0,left-inCart))+' ลัง')]);
+  box.innerHTML = rows.map(r=>'<div class="q-row"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>').join('')
+    + (st.cap&&st.cap.why?('<div class="q-why">'+esc(st.cap.why)+'</div>'):'')
+    + '<div class="q-why">โควต้าคือการแบ่งของที่มีจำกัดให้ทั่วถึง ไม่ใช่ของหมด สั่งเกินเพดานรอบนี้ไม่ได้ แต่รอบหน้าสั่งได้ใหม่</div>'
+    + (QCFG.forceWarn?'<div class="q-why">ตอนนี้เป็นโหมดเตือน ยังสั่งเกินได้ แต่อาจถูกตัดยอดตอนจัดของ</div>':'');
+  openModal('quotaModal');
+}
+/* ── ด่านสุดท้ายตอนกดส่งออเดอร์ - ตรวจซ้ำทั้งใบเสมอ (ตะกร้าใช้ร่วมทุกเครื่อง/ค้างข้ามวันได้) ── */
+function quotaFinalCheck(){
+  const bad=[];
+  for(const k in QUOTA.st){
+    const st=QUOTA.st[k]; if(!st||!st.ready) continue;
+    const left=quotaLeft(st.rule); if(left==null) continue;
+    const cs=quotaCartCases(st.rule);
+    if(cs>left+1e-6) bad.push({ rule:st.rule, left:Math.floor(Math.max(0,left)*10)/10, add:Math.round(cs*10)/10,
+      lock:(!QCFG.forceWarn && String(st.rule.mode||'').trim()==='ล็อก') });
+  }
+  return bad;
+}
+/* ปุ่มทุกทางเรียกตัวนี้ - true = ไปต่อได้ */
+function quotaAllow(p, unitType, qty, mode, cartKey){
+  const g=quotaGate(p, unitType, qty, mode, cartKey);
+  if(!g) return true;
+  if(g.lock){ showToast(quotaMsg(g),'error'); return false; }
+  showToast(quotaMsg(g)+' (โหมดเตือน)','warning');
+  return true;
 }
 
 /* ===================== NAV ===================== */
@@ -4248,6 +4660,19 @@ async function submitOrder(force){
   if(dealLockViolation()){ renderCart(); return; }
   const selItems=selectedItems();
   if(!selItems.length){ showToast('กรุณาติ๊กเลือกสินค้าที่จะสั่งก่อน','warning'); return; }   // ไม่ติ๊กสักชิ้น → ไม่ให้สั่ง
+  /* ⭐ v4.23 ด่านสุดท้ายของโควต้า — ตรวจซ้ำทั้งใบเสมอ ห้ามเชื่อตัวเลขที่โหลดไว้
+     ตะกร้าใช้ร่วมทุกเครื่อง + ค้างข้ามวันได้ → ยอดที่ใช้ไปอาจขยับหลังจากที่กดใส่ตะกร้า */
+  try{
+    if(QUOTA.loaded && Date.now()-QUOTA.ts>120000) await quotaBoot(true);   // ค้างเกิน 2 นาที = ดึงยอดใหม่ก่อน
+    const _qb=quotaFinalCheck();
+    if(_qb.length){
+      const _hard=_qb.filter(x=>x.lock);
+      const _x=_hard[0]||_qb[0];
+      const _m='เกินโควต้า '+_x.rule.val+' - เหลือ '+_x.left+' ลัง ในบิล '+_x.add+' ลัง';
+      if(_hard.length){ showToast(_m,'error'); goCart(); return; }
+      showToast(_m+' (โหมดเตือน)','warning');
+    }
+  }catch(e){ console.warn('[quota] ด่านสุดท้ายข้าม (fail-open)',e); }
   if(!force){ const near=computeNearPromos(), nearCase=computeNearCase(), nearDeal=computeNearDeal();
     if(near.length||nearCase.length||nearDeal){ showNearPromoDialog(near,nearCase,nearDeal); return; } }   // ใกล้ได้แถม/ใกล้ครบลัง/ใกล้ได้ราคาดีล → เตือนก่อน (กันพลาดส่วนลด)
   const orderId=draftOrderId();   // ใช้ orderId เดิมของ draft (ที่ sync รออนุมัติราคา ไว้แล้ว) → ยืนยันทับเป็นอนุมัติราคา
@@ -4272,7 +4697,8 @@ async function submitOrder(force){
     if(!remain) resetDraft();                 // สั่งครบทั้งตะกร้า → เริ่ม draft ใหม่ ; ถ้ายังเหลือ = คง orderId เดิม (ชิ้นที่เหลือยัง "รออนุมัติ" อยู่ในบิลนั้น — .gs ไม่ block draft แล้ว v1.19)
     saveCart();
     if(noteEl) noteEl.value=''; setDeliver('ส่งถึงร้านลูกค้า'); renderCart(); renderProducts(); renderCartBadge();
-    _sumTs=0; setTimeout(()=>{ try{ loadSummary({force:true}); }catch(e){} }, 1200);   // v3.78: สั่งเสร็จ → ดึงสรุปออเดอร์ใหม่ไว้เลย กดแท็บ 📋 จะเห็นบิลนี้ทันที
+    _sumTs=0; setTimeout(()=>{ try{ loadSummary({force:true}); }catch(e){} }, 1200);
+    setTimeout(()=>{ try{ quotaBoot(true); }catch(e){} }, 2500);   /* v4.23: ยอดโควต้าใหม่หลังยืนยัน */   // v3.78: สั่งเสร็จ → ดึงสรุปออเดอร์ใหม่ไว้เลย กดแท็บ 📋 จะเห็นบิลนี้ทันที
     showToast('ส่งออเดอร์สำเร็จ! เลขที่ '+orderId+(remain?(' · เหลือในตะกร้า '+remain+' รายการ (รออนุมัติ)'):''),'success');
     goShop();
     /* ⭐ v4.00 — ไม่มี LINE uid = หลังบ้านไม่มีปลายทางให้ยิงสรุปออเดอร์ → บอกลูกค้าตรงนี้เลย
