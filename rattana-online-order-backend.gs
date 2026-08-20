@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.71
+ * Rattana Online Order — Apps Script Backend  v1.72
+ *   v1.72: 🧭 back-fill ไม่เติมเซลล์/คลังมั่วอีกแล้ว — เติมเฉพาะที่หา "ตัวตน ROO" เจอจริง
+ *          (เซลล์ที่ไม่มีใน Data Center เคยถูกเติมเป็นรหัสปกติ+คลังของสายปกติ
+ *           → แอดมินกรองตามคลังแล้วไม่เห็นออเดอร์เลย) + เมนูตรวจว่าเซลล์คนไหนยังขาด
  *   v1.71: 📨 เมนู "ส่งสรุปออเดอร์ใหม่" (เลือกแถวในชีท order แล้วกด — ไม่ต้องเปิด editor)
  *          + ยิงไม่เข้าจริง (LINE 403 ยังไม่ได้แอด OA/บล็อก) ลงแท็บ "สรุปไลน์ไม่ออก" ให้เห็น
  *            เดิมเขียนแค่ Logger.log → แอดมินไม่รู้ว่าใบไหนไม่ถึงลูกค้า
@@ -329,7 +332,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.71-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.72-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2421,10 +2424,23 @@ function custRouteShipMap_(ss){
   }catch(e){ try{ Logger.log('[custRouteShipMap_] ' + e); }catch(_){} }
   return out;
 }
+/* ⭐ v1.72 — ตัวตนสำหรับ back-fill: **ต้องเป็นตัวตน ROO เท่านั้น**
+   resolveSpecialSalesman_ มี fallback ไปรหัสปกติ (Users) เมื่อหาชื่อใน Data Center ไม่เจอ
+   ซึ่งพอเอาไปหาคลังต่อ จะได้คลังของ "สายปกติ" → ออเดอร์ ROO หายจากตัวกรองของแอดมิน
+   → back-fill จึงยอม "เว้นว่าง" ดีกว่าเติมผิด · คืน reason ไว้รายงานว่าติดตรงไหน */
 function shopIdentityForBackfill_(code, name){
   var t={ shopCode:String(code||''), customerName:String(name||''), phone:'', salemanName:'', salemanCode:'', warehouse:'' };
   try{ resolveSpecialSalesman_(t); }catch(e){}
-  return { salemanName:t.salemanName||'', salemanCode:t.salemanCode||'', warehouse:t.warehouse||'' };
+  var out={ salemanName:t.salemanName||'', salemanCode:t.salemanCode||'', warehouse:t.warehouse||'', ok:true, why:'', sales:'' };
+  var cd=String(out.salemanCode||'').trim();
+  if(!cd) return { salemanName:'', salemanCode:'', warehouse:out.warehouse, ok:false, why:'ไม่มีเซลล์ผู้ดูแลในชีท Customer', sales:'' };
+  /* รหัส ROO = ขึ้นต้น RO (ROW/ROH) — อย่างอื่น (PMW/HSW/TLW/RPBC…) = ยังไม่ใช่ตัวตน ROO */
+  if(!/^RO/i.test(cd)){
+    var _dirCk=false; try{ _dirCk = specialDirectFlag_(String(code||'').trim(), ''); }catch(e){}
+    if(!_dirCk) return { salemanName:'', salemanCode:'', warehouse:'', ok:false,
+                         why:'เซลล์ "'+(t.salemanName||'')+'" ยังไม่มีใน Data Center (ไม่มีรหัส ROO)', sales:t.salemanName||'' };
+  }
+  return out;
 }
 
 // map รหัส บีพลัส → ชื่อร้านค้า (ชีท Customer) — สแกนครั้งเดียว ; ใช้ทับชื่อร้านในออเดอร์ให้ตรง B-Plus
@@ -2444,6 +2460,7 @@ function custNameByCode_(ss){
 
 // เติม "รหัสร้าน + เซลล์ + รหัสเซลล์ + คลัง + ชื่อร้าน" ให้แถวออเดอร์ที่ยังว่าง → mirror orderId ที่แก้ขึ้น Supabase
 //   รหัสร้าน: จาก email(=uid) → ไม่เจอใช้ชื่อร้าน (map ชีทลงทะเบียน) · เซลล์/คลัง: จากรหัสร้าน (Customer sheet เหมือน order จริง)
+var BACKFILL_SKIP_NOTE = '';   // v1.72: ข้อความสรุปแถวที่ back-fill เว้นไว้ (โชว์ต่อในเมนู)
 function backfillOrderCodes_(ss, byUid, byName, nameByUid){
   nameByUid = nameByUid || {};
   if((!byUid||!Object.keys(byUid).length) && (!byName||!Object.keys(byName).length)) return 0;
@@ -2462,6 +2479,7 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
   var colCode=colInit(cCode), colSalN=colInit(cSalN), colSalC=colInit(cSalC), colWh=colInit(cWh), colShop=colInit(cShop);
   var colWhS=colInit(cWhS), colRoute=colInit(cRoute), colShip=colInit(cShip);   // v1.30
   var chCode=false,chSalN=false,chSalC=false,chWh=false,chShop=false, affected={}, memo={};
+  var _bfSkip={n:0, by:{}};   // v1.72: แถวที่เว้นเซลล์/คลังไว้เพราะหาตัวตน ROO ไม่ได้
   var chWhS=false, chRoute=false, chShip=false;   // v1.30
   for(var i=0;i<V.length;i++){
     var codeCur=String(V[i][cCode]||'').trim();
@@ -2486,6 +2504,13 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
     if(!(needCode||needSalN||needSalC||needWh||needWhS||needShop||needRt||needSp)) continue;   // ครบทุกช่องแล้ว → ข้าม
     var id=null;
     if(needSalN||needSalC||needWh||needWhS){ id=memo[code]; if(id===undefined){ id=shopIdentityForBackfill_(code, official||gCur); memo[code]=id; } }
+    /* ⭐ v1.72: resolve ตัวตน ROO ไม่ได้ → ห้ามเติม เซลล์/รหัส/คลัง (เติมผิด = ออเดอร์หายจากตัวกรอง) */
+    if(id && id.ok===false){
+      _bfSkip.n++; if(id.sales) _bfSkip.by[id.sales]=(_bfSkip.by[id.sales]||0)+1;
+      needSalN=false; needSalC=false; needWh=false; needWhS=false;
+      if(!(needCode||needShop||needRt||needSp)) continue;
+      id=null;
+    }
     // v1.30: ชื่อรูท/วันส่ง — จับด้วยรหัสร้านก่อน ไม่เจอใช้ชื่อร้าน (เหมือนตอนลงออเดอร์จริง)
     var rs=null;
     if(needRt||needSp){ rs = rsMap.byCode[code] || rsMap.byName[normNameKey_(official||gCur)] || null; }
@@ -2520,6 +2545,13 @@ function backfillOrderCodes_(ss, byUid, byName, nameByUid){
   SpreadsheetApp.flush();
   var n=0; Object.keys(affected).forEach(function(oid){ try{ syncOrderIdToSupabase(sh, H, oid, 'roo_sales'); n++; }catch(e){} });
   Logger.log('back-fill: อัปเดต '+n+' ออเดอร์ (รหัสร้าน+เซลล์+คลัง+คลังส่ง+ชื่อร้าน+ชื่อรูท+วันส่ง)');
+  if(_bfSkip.n){                                  // v1.72: บอกให้รู้ว่าเว้นไว้กี่แถว เพราะเซลล์คนไหน
+    var _w=[]; Object.keys(_bfSkip.by).forEach(function(k){ _w.push(k+' ('+_bfSkip.by[k]+')'); });
+    BACKFILL_SKIP_NOTE = '⚠️ เว้นช่อง เซลล์/รหัสเซลล์/คลัง/คลังส่ง ไว้ '+_bfSkip.n+' แถว — หาตัวตน ROO ไม่ได้\n'+
+      (_w.length ? ('   เซลล์ที่ยังไม่มีใน Data Center : '+_w.join(' · ')+'\n') : '')+
+      '   👉 เติมเซลล์พวกนี้ในชีท Data Center (SLMN_NAME + Sale No ROO) แล้วกด back-fill ซ้ำ';
+    Logger.log(BACKFILL_SKIP_NOTE);
+  }
   return n;
 }
 
@@ -2695,6 +2727,9 @@ function onOpenMenu(){
       .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
       .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
       .addItem('📨 ส่งสรุปออเดอร์ใหม่ (เลือกแถวในชีท order)', 'menuRePushSelected')
+      .addSeparator()
+      /* ⭐ v1.72: เซลล์ที่ยังไม่มีใน Data Center → back-fill เติมคลังผิด/เว้นว่าง */
+      .addItem('🧭 ตรวจเซลล์ที่ยังไม่มีใน Data Center (ROO)', 'menuCheckMissingSalesmen')
       .addToUi();
   }catch(e){}
 }
@@ -2745,9 +2780,10 @@ function menuRunBackfill(){
   try{
     var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     var m=regCodeMaps_(ss);
+    BACKFILL_SKIP_NOTE='';                                   // v1.72: ล้างก่อนรันรอบใหม่
     var nOrders=backfillOrderCodes_(ss, m.byUid, m.byName, m.nameByUid);
     var nReg=syncRegNamesFromCustomer_(ss);
-    ui.alert('เสร็จแล้ว ✅', 'อัปเดตออเดอร์ '+nOrders+' แถว\nแก้ชื่อร้านในลงทะเบียน '+nReg+' ร้าน', ui.ButtonSet.OK);
+    ui.alert('เสร็จแล้ว ✅', 'อัปเดตออเดอร์ '+nOrders+' แถว\nแก้ชื่อร้านในลงทะเบียน '+nReg+' ร้าน'+ (BACKFILL_SKIP_NOTE ? ('\n\n'+BACKFILL_SKIP_NOTE) : ''), ui.ButtonSet.OK);
   }catch(e){ ui.alert('ผิดพลาด', String(e), ui.ButtonSet.OK); }
 }
 
@@ -4429,3 +4465,60 @@ function menuRePushSelected(){
   }catch(e){}
   ui.alert('📨 ส่งสรุปออเดอร์ใหม่', 'ส่งซ้ำสำเร็จ '+okN+' ใบ'+(errL.length?('\n'+errL.join('\n')):''), ui.ButtonSet.OK);
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ⭐ v1.72 — เซลล์ใน "ชีท Customer" คนไหนที่ยังไม่มีใน Data Center
+   ชื่อพวกนี้ค้นไม่เจอ → ไม่มีรหัส ROO → back-fill เติมเซลล์/คลังให้ไม่ได้
+   (ก่อน v1.72 มันเติมรหัสปกติ + คลังของสายปกติ → แอดมินกรองตามคลังแล้วไม่เห็นออเดอร์)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function checkMissingSalesmen(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID);
+  var dc   = getSheetByGid(ss, DATA_CENTER_GID);
+  if(!cust || !dc) return '❌ เปิดชีท Customer / Data Center ไม่ได้';
+
+  var dh = dc.getRange(1,1,1,dc.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+  var dNameC = dh.indexOf('SLMN_NAME'), dRooC = dh.indexOf('Sale No ROO');
+  if(dNameC < 0) return '❌ ไม่เจอคอลัมน์ SLMN_NAME ใน Data Center';
+  var dRows = dc.getRange(2,1,Math.max(0,dc.getLastRow()-1), dc.getLastColumn()).getValues();
+  var known = {}, noRoo = {};
+  for(var i=0;i<dRows.length;i++){
+    var nm = String(dRows[i][dNameC]||'').trim(); if(!nm) continue;
+    var k = normName_(nm.replace(/\(\s*roo\s*\)/ig,''));
+    known[k] = 1;
+    if(dRooC>=0 && !String(dRows[i][dRooC]||'').trim()) noRoo[k] = nm;   // มีชื่อ แต่ยังไม่ได้ใส่รหัส ROO
+  }
+
+  var ch = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+  var sC = ch.indexOf('เซลล์ผู้ดูแล'), nC = ch.indexOf('ชื่อร้านค้า');
+  if(sC < 0) return '❌ ไม่เจอคอลัมน์ เซลล์ผู้ดูแล ในชีท Customer';
+  var cRows = cust.getRange(2,1,Math.max(0,cust.getLastRow()-1), cust.getLastColumn()).getValues();
+  var missN = {}, noRooN = {}, tot = 0, ok = 0;
+  for(var j=0;j<cRows.length;j++){
+    var s2 = String(cRows[j][sC]||'').trim(); if(!s2) continue;
+    tot++;
+    var k2 = normName_(s2.replace(/\(\s*roo\s*\)/ig,''));
+    if(!known[k2]) missN[s2] = (missN[s2]||0) + 1;
+    else if(noRoo[k2]) noRooN[s2] = (noRooN[s2]||0) + 1;
+    else ok++;
+  }
+  function fmt(o){
+    var a = Object.keys(o); if(!a.length) return '   (ไม่มี) ✅';
+    a.sort(function(x,y){ return o[y]-o[x]; });
+    return a.map(function(k){ return '   · ' + k + '  → ' + o[k] + ' ร้าน'; }).join('\n');
+  }
+  var nMiss = 0; Object.keys(missN).forEach(function(k){ nMiss += missN[k]; });
+  var nNo   = 0; Object.keys(noRooN).forEach(function(k){ nNo   += noRooN[k]; });
+  var msg = '════ 🧭 ตรวจเซลล์กับ Data Center ════\n' +
+    'ชีท Customer ที่ระบุเซลล์ : ' + tot + ' ร้าน\n' +
+    '   ✅ ใช้ได้ (มีรหัส ROO) : ' + ok + ' ร้าน\n' +
+    '   ❌ ไม่มีชื่อใน Data Center : ' + nMiss + ' ร้าน\n' + fmt(missN) + '\n' +
+    '   ⚠️ มีชื่อแต่ยังไม่ใส่ Sale No ROO : ' + nNo + ' ร้าน\n' + fmt(noRooN) + '\n\n' +
+    '👉 วิธีแก้: เพิ่ม/แก้ชื่อในชีท Data Center ให้ตรงกับชีท Customer (คอลัมน์ SLMN_NAME)\n' +
+    '   แล้วใส่รหัส ROO ในคอลัมน์ "Sale No ROO" → กด back-fill อีกครั้ง ระบบจะเติมเซลล์/คลังให้เอง\n' +
+    'ℹ️ ระหว่างที่ยังไม่เติม back-fill จะ "เว้นช่องไว้" ไม่เติมคลังผิดให้ (v1.72)';
+  Logger.log(msg);
+  return msg;
+}
+function menuCheckMissingSalesmen(){ _menuRun_('ตรวจเซลล์ที่ยังไม่มีใน Data Center', function(){ return checkMissingSalesmen(); }); }
