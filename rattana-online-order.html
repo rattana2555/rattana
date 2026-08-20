@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.23</title>
+<title>Rattana Online Order v4.24</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -644,6 +644,8 @@ body.dark .seg-tab.on{background:var(--gold);color:var(--navy);border-color:var(
 .q-badge.zero{background:rgba(220,38,38,.10);color:#b91c1c;border-color:rgba(220,38,38,.40)}
 .q-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)}
 .q-row b{font-weight:700;text-align:right}
+.q-alert{display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.5;color:#b91c1c;background:rgba(220,38,38,.07);border:1px solid rgba(220,38,38,.35);border-radius:12px;padding:11px 13px;margin:0 0 10px}
+.q-alert button{align-self:flex-start}
 .q-why{font-size:12.5px;color:var(--muted);background:rgba(201,168,76,.10);border:1px dashed rgba(201,168,76,.5);border-radius:10px;padding:8px 11px;margin:10px 0 0;line-height:1.55}
 .hd-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
 .hd-chip{font-size:12.5px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:var(--card-bg);color:var(--muted);cursor:pointer;font-family:inherit}
@@ -687,7 +689,7 @@ body.head-mode .bn-badge{display:none!important}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.23</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.24</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -3693,7 +3695,7 @@ function renderCart(){
   // แสดงของแถมไว้ใต้สินค้าที่ซื้อทันที
   const allSel=items.every(i=>isSel(i.key));
   const head=`<label class="cart-selall"><input type="checkbox" class="ci-chk" ${allSel?'checked':''} onchange="setSelAll(this.checked)"> เลือกทั้งหมด <span class="muted">(${selectedItems().length}/${items.length})</span></label>`;
-  list.innerHTML=head + items.map(i=> itemHtml(i)
+  list.innerHTML=quotaCartStrip() + head + items.map(i=> itemHtml(i)
     + activeGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,false)).join('')
     + grayGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,true)).join('') ).join('');
   sum.style.display='block';
@@ -3736,9 +3738,10 @@ const QCFG={
   erpSheet:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0',        /* DS_DC = บิลจริงทุกช่องทาง */
   salesSheet:'1dAxF4Mz-zhJIVbuJ_Ql126gt08qvVS1wndJD50pqCZI',      /* Order ของ Sales App (เซลคีย์วันนี้) */
   rooOrderGid:'1594522176', rooSpecialGid:'288498548',            /* แท็บออเดอร์ของ ROO เอง */
-  /* รอบแรกบังคับเป็น "เตือน" ทุกแถว แม้ชีทจะตั้ง "ล็อก" (Surat เคาะ 20/08 - ดูตัวเลข 1-2 สัปดาห์ก่อน)
-     พร้อมล็อกจริงเมื่อไหร่ เปลี่ยนเป็น false แล้วระบบจะเชื่อคอลัมน์ "โหมด" ในชีทตามปกติ */
-  forceWarn:true,
+  /* true = บังคับ "เตือน" ทุกแถวแม้ชีทตั้ง "ล็อก" · false = เชื่อคอลัมน์ "โหมด" ในชีทตามปกติ
+     Surat เคาะ 20/08 (รอบสอง): เอาล็อกจริงเลย -> false
+     อยากกลับเป็นเตือนชั่วคราว เปลี่ยนบรรทัดนี้เป็น true อย่างเดียว ไม่ต้องแตะชีทของ Sales App */
+  forceWarn:false,
   ttl:600000,                                                     /* cache 10 นาที */
   maxBc:400                                                       /* บาร์โค้ดต่อ 1 แถวโควต้า (เกินนี้ = log เตือน) */
 };
@@ -4077,6 +4080,44 @@ function quotaInfo(name){
     + '<div class="q-why">โควต้าคือการแบ่งของที่มีจำกัดให้ทั่วถึง ไม่ใช่ของหมด สั่งเกินเพดานรอบนี้ไม่ได้ แต่รอบหน้าสั่งได้ใหม่</div>'
     + (QCFG.forceWarn?'<div class="q-why">ตอนนี้เป็นโหมดเตือน ยังสั่งเกินได้ แต่อาจถูกตัดยอดตอนจัดของ</div>':'');
   openModal('quotaModal');
+}
+/* ── เกินโควต้า: บอกให้ชัดว่าต้องปรับ "รายการไหน เป็นเท่าไหร่" (บล็อกเฉย ๆ ลูกค้าจะงงว่าต้องทำอะไร)
+   ตัดจากรายการที่กินโควต้ามากที่สุดก่อน แล้วแปลงกลับเป็นหน่วยที่ลูกค้าสั่งจริง */
+function quotaCartFix(){
+  const out=[];
+  for(const k in QUOTA.st){
+    const st=QUOTA.st[k]; if(!st||!st.ready) continue;
+    const left=quotaLeft(st.rule); if(left==null) continue;
+    const inCart=quotaCartCases(st.rule);
+    if(inCart<=left+1e-6) continue;
+    const lines=Object.values(cart).filter(it=>{ const p=findProduct(it.name); return !!(p&&it.qty>0&&qRuleMatch(st.rule,p)); })
+      .map(it=>{ const p=findProduct(it.name); return { it, p, cs:qToCases(p,unitLabelOfCartItem(it),it.qty) }; })
+      .sort((a,b)=>b.cs-a.cs);
+    const top=lines[0]; if(!top) continue;
+    const per=qToCases(top.p, unitLabelOfCartItem(top.it), 1) || 1;      /* 1 หน่วยของรายการนี้ = กี่ลัง */
+    const over=inCart-left;
+    const maxQty=Math.max(0, Math.floor(top.it.qty - over/per + 1e-6));
+    out.push({ ruleVal:st.rule.val, key:top.it.key, name:top.it.name, unit:clean(top.it.unitName||''),
+               qty:top.it.qty, maxQty, left:Math.floor(left*10)/10, inCart:Math.round(inCart*10)/10,
+               others:lines.length-1 });
+  }
+  return out;
+}
+function quotaCartStrip(){
+  const v=quotaCartFix(); if(!v.length) return '';
+  return v.map(x=>'<div class="q-alert"><div><b>เกินโควต้า '+esc(x.ruleVal)+'</b><br>'
+      +'โควต้าร้านนี้เหลือ '+x.left+' ลัง · ในตะกร้า '+x.inCart+' ลัง'
+      +(x.others>0?(' (รวม '+(x.others+1)+' รายการในกลุ่มนี้)'):'')+'</div>'
+      +'<button class="btn btn-outline btn-sm" onclick="quotaFixQty(\''+esc(x.key)+'\','+x.maxQty+')">'
+      +(x.maxQty>0?('ปรับ '+esc(x.name)+' เป็น '+x.maxQty+' '+esc(x.unit)):('เอา '+esc(x.name)+' ออก'))
+      +'</button></div>').join('');
+}
+function quotaFixQty(key,q){
+  if(!cart[key]) return;
+  if(q<=0){ cancelItem(key); renderCartHistory(); syncOrderNow(); }
+  else cart[key].qty=q;
+  saveCart(); renderProducts(); renderCart(); renderCartBadge(); renderStrips();
+  showToast('ปรับจำนวนตามโควต้าแล้ว','success');
 }
 /* ── ด่านสุดท้ายตอนกดส่งออเดอร์ - ตรวจซ้ำทั้งใบเสมอ (ตะกร้าใช้ร่วมทุกเครื่อง/ค้างข้ามวันได้) ── */
 function quotaFinalCheck(){
@@ -4669,7 +4710,7 @@ async function submitOrder(force){
       const _hard=_qb.filter(x=>x.lock);
       const _x=_hard[0]||_qb[0];
       const _m='เกินโควต้า '+_x.rule.val+' - เหลือ '+_x.left+' ลัง ในบิล '+_x.add+' ลัง';
-      if(_hard.length){ showToast(_m,'error'); goCart(); return; }
+      if(_hard.length){ showToast(_m+' กรุณาปรับจำนวนในตะกร้า','error'); goCart(); return; }
       showToast(_m+' (โหมดเตือน)','warning');
     }
   }catch(e){ console.warn('[quota] ด่านสุดท้ายข้าม (fail-open)',e); }
