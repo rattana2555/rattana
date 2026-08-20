@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.75
+ * Rattana Online Order — Apps Script Backend  v1.76
+ *   v1.76: 📋 action=shopOrders — แท็บสรุปออเดอร์ของ "ร้านตัวเอง" ทุกร้าน
+ *          🐛 เดิม getOrdersFor อ่านแค่แท็บ order -> ร้านส่งทุกร้านเปิดแท็บ 📋 มาเจอว่าง
+ *          คืนทั้ง "ยังไม่ยืนยัน" (ตะกร้าร่วม) และ "ยืนยันแล้ว 14 วัน" พร้อมรายการสินค้า
  *   v1.75: 🗑️ เมนู "ยกเลิกบิลทั้งใบ" — เปลี่ยนทุกแถวของ orderId เป็น "ไม่อนุมัติ" (ไม่ลบแถว)
  *          ใช้กับบิลทดสอบ/บิลที่ลงผิด · ข้ามแถวที่จัดของไปแล้ว · ซิงค์ Supabase ให้เอง
  *   v1.74: 🏬 "หัวร้าน" — เจ้าของดูออเดอร์ได้ทุกสาขา (ทั้งที่ยังไม่ยืนยันและยืนยันแล้ว) แต่สั่งเองไม่ได้
@@ -336,6 +339,10 @@ function doGet(e) {
     var ho = getHeadOrders_(p.phone);
     return p.callback ? jsonp(p.callback, ho) : json(ho);
   }
+  if (p.action === 'shopOrders') {                      // 📋 v1.76: ออเดอร์ของร้านตัวเอง (ยังไม่ยืนยัน + ยืนยันแล้ว)
+    var so = getShopOrders_(p.shop, p.uid, p.code, p.special, p.branch);
+    return p.callback ? jsonp(p.callback, so) : json(so);
+  }
   if (p.action === 'getOrders') {
     var ro = getOrdersFor(p.shop, p.uid, p.code);
     return p.callback ? jsonp(p.callback, ro) : json(ro);
@@ -356,7 +363,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.75-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.76-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2884,13 +2891,14 @@ function matchHeadId_(ids, name, code, note){
   return null;
 }
 
-function scanHeadSheet_(sh, ids, cutoff, acc){
+function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
   if(!sh) return;
   var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function col(nm){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(nm)) return i; } return -1; }
   var cDate=col('วัน'), cTime=col('เวลา'), cShop=col('ชื่อร้าน'), cCode=col('รหัสร้าน'),
       cType=col('รูปแบบ'), cName=col('ชื่อสินค้า'), cQty=col('จำนวน'), cUnit=col('หน่วย'),
-      cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cSt=col('สถานะอนุมัติ'), cNote=col('หมายเหตุ');
+      cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cSt=col('สถานะอนุมัติ'), cNote=col('หมายเหตุ'),
+      cUid=col('email');
   if(cOid<0 || cSt<0 || cShop<0) return;
   var last = sh.getLastRow(); if(last<2) return;
   function pd(v){
@@ -2913,9 +2921,11 @@ function scanHeadSheet_(sh, ids, cutoff, acc){
     var st = String(row[cSt]||'').trim();
     if(st!=='อนุมัติ' && st!=='รออนุมัติ') continue;          /* ไม่อนุมัติ = ลูกค้าเอาออกจากตะกร้าแล้ว */
     var oid = String(row[cOid]||'').trim(); if(!oid) continue;
-    var hit = matchHeadId_(ids, String(row[cShop]||'').trim(),
-                           cCode>=0?String(row[cCode]||'').trim():'',
-                           cNote>=0?String(row[cNote]||''):'');
+    var _nm = String(row[cShop]||'').trim(),
+        _cd = cCode>=0?String(row[cCode]||'').trim():'',
+        _nt = cNote>=0?String(row[cNote]||''):'',
+        _ud = cUid>=0?String(row[cUid]||'').trim():'';
+    var hit = matchFn ? matchFn(_nm,_cd,_nt,_ud) : matchHeadId_(ids,_nm,_cd,_nt);
     if(!hit) continue;
     var dObj = pd(row[cDate]); if(dObj && dObj<cutoff) continue;
     var key = (st==='อนุมัติ'?'A':'P') + '|' + oid;
@@ -3058,6 +3068,54 @@ function menuSetupHead(){
   L.push('หมายเหตุ: หัวร้าน = ดูอย่างเดียว สั่ง/แก้/ยืนยันแทนสาขาไม่ได้');
   Logger.log(L.join('\n'));
   ui.alert('หัวร้าน', L.join('\n'), ui.ButtonSet.OK);
+}
+
+/* ═══ 📋 v1.76 — สรุปออเดอร์ของ "ร้านตัวเอง" (ทุกร้าน ทั้งร้านส่งและลูกค้าทั่วไป) ═══
+ * เดิม getOrdersFor เปิดอ่านแค่แท็บ `order` -> ร้านส่งเปิดแท็บ 📋 มาเจอว่างเปล่ามาตลอด
+ * ตัวนี้สแกน **ทั้ง 2 แท็บ** (บิลที่หลุดผิดแท็บก็ยังเห็น) แล้วคืน 2 ก้อน
+ *   pending = ยังไม่กดยืนยัน (ตะกร้าที่ใช้ร่วมทุกเครื่อง)
+ *   days    = ยืนยันแล้ว ย้อนหลัง 14 วัน จัดกลุ่มตามวัน
+ * การจับว่า "แถวนี้ของร้านเรา":
+ *   - ร้านส่ง  : ชื่อร้าน (+ สาขา ถ้ามี) — ห้ามใช้รหัสร้าน เพราะบิลเดียวมีหลายรหัสได้ (วัชรี/จนุรักษ์)
+ *   - ทั่วไป   : รหัสร้าน เป็นหลัก (แถวที่รหัสว่างค่อยเทียบชื่อ) — กันร้านชื่อซ้ำคนละเจ้า
+ *   - uid ตรง = ของเราเสมอ
+ */
+function getShopOrders_(shop, uid, code, special, branch){
+  var out = { ok:true, pending:[], days:[] };
+  shop = String(shop||'').trim();
+  uid  = String(uid||'').trim();
+  code = String(code||'').trim();
+  branch = String(branch||'').trim();
+  special = !!(special && String(special)!=='0' && String(special)!=='false');
+  if(!shop && !uid && !code) return out;
+
+  var id = { name:shop, code:code, uid:uid, branch:branch, special:special };
+  function matchFn(nm, cd, nt, ud){
+    if(id.uid && ud && ud===id.uid) return { branch:id.branch };            // uid ตรง = ของเราแน่นอน
+    if(id.branch && normBranch_(noteBranch_(nt))!==normBranch_(id.branch)) return null;
+    if(id.special) return (nm && nm===id.name) ? { branch:id.branch } : null;
+    if(id.code) return (cd===id.code || (!cd && nm===id.name)) ? { branch:id.branch } : null;
+    return (nm && nm===id.name) ? { branch:id.branch } : null;
+  }
+
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var cutoff = new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate()-13);
+  var acc = {};
+  try{ scanHeadSheet_(specialOrderSheet_(ss), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders special] '+e); }
+  try{ scanHeadSheet_(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders order] '+e); }
+
+  var bills = Object.keys(acc).map(function(k){ return acc[k]; });
+  out.pending = bills.filter(function(b){ return b.pending; }).sort(function(a,b){ return a.orderId<b.orderId?1:-1; });
+  var byDate = {};
+  bills.filter(function(b){ return !b.pending; }).forEach(function(b){
+    if(!byDate[b.date]) byDate[b.date] = { date:b.date, dayTotal:0, billCount:0, bills:[] };
+    byDate[b.date].bills.push(b); byDate[b.date].dayTotal += b.total; byDate[b.date].billCount++;
+  });
+  function pdd(sv){ var m=String(sv||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
+  out.days = Object.keys(byDate).map(function(k){
+    var d = byDate[k]; d.bills.sort(function(a,b){ return a.orderId<b.orderId?1:-1; }); return d;
+  }).sort(function(a,b){ return (pdd(b.date)||0) - (pdd(a.date)||0); });
+  return out;
 }
 
 /* ═══ 🗑️ v1.75 — ยกเลิกบิลทั้งใบ ═══
