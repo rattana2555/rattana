@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.68
+ * Rattana Online Order — Apps Script Backend  v1.69
+ *   v1.69: 🔑 getPending กรองด้วย "รหัสร้าน" เพิ่ม (เฉพาะลูกค้าทั่วไป)
+ *          เจอจริง 2 ร้านชื่อซ้ำคนละเบอร์: พี่อรุณ (บางจะเกร็ง) · ร้านกันเอง (บ้านสิงห์)
+ *          ⚠️ ร้านส่งไม่ใช้ตัวกรองนี้ — วัชรี/จนุรักษ์ แยกรหัสร้านรายสินค้า บิลเดียวมีหลายรหัส
  *   v1.68: 🚨 ตะกร้าข้ามสาขา — ร้านชื่อ+รหัสเดียวกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้/ปากท่อ)
  *          getPending เดิมกรองด้วย "ชื่อร้าน" อย่างเดียว → คืนตะกร้าค้างของอีกสาขา
  *          → รับพารามิเตอร์ branch เพิ่ม แล้วกรองด้วยหมายเหตุ "สาขา X" ด้วย
@@ -305,7 +308,7 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, ro) : json(ro);
   }
   if (p.action === 'getPending') {                       // ตะกร้าร่วม = รายการ "รออนุมัติ" ของร้าน (ซิงค์ทุกเครื่องผ่านสถานะ)
-    var rp = getPendingFor(p.shop, p.special, p.branch);   // special=1 → อ่านจากชีท Order ร้านส่ง · branch = แยกสาขาที่ชื่อร้านซ้ำกัน (v1.68)
+    var rp = getPendingFor(p.shop, p.special, p.branch, p.code);   // branch = แยกสาขา (v1.68) · code = แยกร้านชื่อซ้ำของลูกค้าทั่วไป (v1.69)
     return p.callback ? jsonp(p.callback, rp) : json(rp);
   }
   if (p.action === 'getOrderStatus') {                   // เช็คว่า orderId นี้ถูกเขียน "อนุมัติ" ลงหลังบ้านแล้วยัง (ใช้ยืนยันการส่งออเดอร์)
@@ -320,7 +323,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.68-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.69-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -567,10 +570,11 @@ function getOrderStatus(orderId, special){
 /* ⭐ v1.68 — branch = ชื่อสาขา (มาจากคอลัมน์ `สาขา` ในชีทร้านทำราคาพิเศษ)
    ร้านที่ "ชื่อร้าน + รหัสร้าน" ซ้ำกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้ / ปากท่อ) แยกกันได้ด้วยหมายเหตุ "สาขา X"
    ⚠️ ไม่ส่ง branch มา = กรองแบบเดิมทุกอย่าง (ร้านอื่นไม่กระทบ) */
-function getPendingFor(shop, special, branch){
+function getPendingFor(shop, special, branch, code){
   var out = { ok:true, items:[], orderId:'' };
   shop = String(shop||'').trim(); if(!shop) return out;
   branch = String(branch||'').trim();
+  code   = special ? '' : String(code||'').trim();   // v1.69: ร้านส่งไม่ใช้ (บิลเดียวมีหลายรหัสร้านได้)
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = special ? specialOrderSheet_(ss)     // ร้านส่ง → ชีท Order ร้านส่ง
                    : (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID));
@@ -591,7 +595,14 @@ function getPendingFor(shop, special, branch){
     var nt = String(data[r][cNote]||'').replace(/\s+/g,'');
     return nt.indexOf('สาขา'+branch.replace(/\s+/g,'')) >= 0;
   }
-  function isPending(r){ return String(data[r][c.shop]).trim()===shop && String(data[r][c.status]||'').trim()==='รออนุมัติ' && branchOK(r); }
+  var cCode = col('รหัสร้าน');
+  /* v1.69: มีรหัสร้าน = ต้องตรงกัน · แถวที่รหัสว่าง (ข้อมูลเก่า/ยังไม่มีรหัส) ปล่อยผ่านเหมือนเดิม */
+  function codeOK(r){
+    if(!code || cCode<0) return true;
+    var rc = String(data[r][cCode]||'').trim();
+    return !rc || rc===code;
+  }
+  function isPending(r){ return String(data[r][c.shop]).trim()===shop && String(data[r][c.status]||'').trim()==='รออนุมัติ' && branchOK(r) && codeOK(r); }
   // ใหม่สุด = orderId มากสุด (ORD+เวลา ความยาวเท่ากัน เทียบสตริงได้)
   var bestOid='';
   for(var r=0;r<data.length;r++){ if(isPending(r)){ var oid=String(data[r][c.oid]||'').trim(); if(oid>bestOid) bestOid=oid; } }
