@@ -1,5 +1,10 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.73
+ * Rattana Online Order — Apps Script Backend  v1.74
+ *   v1.74: 🏬 "หัวร้าน" — เจ้าของดูออเดอร์ได้ทุกสาขา (ทั้งที่ยังไม่ยืนยันและยืนยันแล้ว) แต่สั่งเองไม่ได้
+ *          แท็บใหม่ "หัวร้าน" 1 แถว/เจ้าของ · เบอร์สาขาคั่นลูกน้ำช่องเดียว (ไม่ต้องแก้ชีทร้านส่ง)
+ *          + สำเนาสรุปไลน์เข้าหัวร้านทุกสาขา (ติดป้ายชื่อสาขา)
+ *          + "User ID เพิ่ม" ของชีทร้านส่ง = สรุปเข้าได้หลายคน
+ *          🐛 captureSpecialUid_ เลิกเขียนทับ uid เดิม (เดิมใครกดยืนยันล่าสุดได้สรุปคนเดียว)
  *   v1.73: 🧭 แก้ตัวตรวจเซลล์ — `Sale No ROO` เก็บ "ชื่อกลาง" ไม่ใช่รหัส
  *          กติกาจริง: 1 เซลล์ = 2 แถว (รหัสปกติ + รหัส ROO) → ต้องดูว่ามีแถว SLMN_CODE ขึ้นต้น RO ไหม
  *          ข้อมูลจริง: 41/64 คนไม่มีแถว ROO · กระทบ 1,005 ร้าน (สุกรี PMW105 = 234 ร้าน)
@@ -292,7 +297,8 @@ function doPost(e) {
     if (data.action === 'order')    return json(handleOrder(data));
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
     if (data.action === 'linkUid')  return json(handleLinkUid(data));
-    if (data.action === 'specialUid') return json(handleSpecialUid(data));   // ร้านส่งเข้าผ่าน LINE → เก็บ User ID
+    if (data.action === 'specialUid') return json(handleSpecialUid(data));
+    if (data.action === 'headUid')    return json(handleHeadUid(data));      // 🏬 v1.74: หัวร้านเปิดผ่านไลน์ → เก็บ User ID
     if (data.action === 'saveCart') return json(handleSaveCart(data));
     if (data.action === 'suggest')  return json(handleSuggest(data));   // ⭐ v1.47: ลูกค้าแนะนำสินค้าที่ไม่มีในระบบ
     return json({ ok:false, error:'unknown action' });
@@ -315,6 +321,19 @@ function doGet(e) {
     } catch(e){ rsg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, rsg) : json(rsg);
   }
+  if (p.action === 'headPhones') {                      // 🏬 v1.74: รายชื่อ "เบอร์หัวร้าน" (แค่เบอร์ ไม่มี uid/กลุ่ม) ให้แอปเช็คตอนล็อกอิน
+    var hp = { ok:true, phones: [] };
+    try { hp.phones = headRows_().map(function(h){ return h.phone; }); } catch(e){ hp = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, hp) : json(hp);
+  }
+  if (p.action === 'headLogin') {                       // 🏬 v1.74: เบอร์นี้เป็นหัวร้านไหม → คืนกลุ่ม+รายชื่อสาขา
+    var hl = getHeadLogin_(p.phone, p.uid);   /* uid = หัวร้านที่เบอร์ไม่อยู่ในชีทไหนเลย เข้าผ่านไลน์ */
+    return p.callback ? jsonp(p.callback, hl) : json(hl);
+  }
+  if (p.action === 'headOrders') {                      // 🏬 v1.74: ออเดอร์ทุกสาขาของหัวร้าน (รออนุมัติ + อนุมัติ)
+    var ho = getHeadOrders_(p.phone);
+    return p.callback ? jsonp(p.callback, ho) : json(ho);
+  }
   if (p.action === 'getOrders') {
     var ro = getOrdersFor(p.shop, p.uid, p.code);
     return p.callback ? jsonp(p.callback, ro) : json(ro);
@@ -335,7 +354,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.73-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.74-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1253,6 +1272,10 @@ function handleSpecialUid(d){
   try{ captureSpecialUid_(d.uid, d.phone); return { ok:true }; }
   catch(e){ return { ok:false, error:String(e) }; }
 }
+/* ⭐ v1.74 — เดิมเจอ uid ใหม่แล้ว **เขียนทับ** ช่อง User ID ทันที
+   ผลจริง: สาขาที่มีไลน์ 2 เครื่อง (เจ้าของ+ลูกน้อง) ใครกดยืนยันล่าสุด คนนั้นได้สรุปคนเดียว
+           อีกคนหลุดเงียบ ๆ ไม่มีใครรู้ · เคสจริง 20/08 แถววัดคู้เป็น uid เก่า แต่คนสั่งจริงเป็นอีก uid
+   ใหม่: ช่องหลักว่าง → เขียนช่องหลัก · ช่องหลักมีแล้ว → ต่อท้าย "User ID เพิ่ม" (ไม่มีคอลัมน์ = สร้างให้) */
 function captureSpecialUid_(uid, phone){
   uid = String(uid||'').trim(); phone = String(phone||'').replace(/\D/g,'');
   if(!uid || !phone) return;
@@ -1262,18 +1285,30 @@ function captureSpecialUid_(uid, phone){
     if(!sh) return;
     var last = sh.getLastRow(); if(last<2) return;
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
-    var phC = H.indexOf('เบอร์'), uidC = H.indexOf('User ID');
+    var phC = H.indexOf('เบอร์'), uidC = H.indexOf('User ID'), exC = H.indexOf('User ID เพิ่ม');
     if(phC<0 || uidC<0) return;
-    var vals = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    if(exC<0){                                   // ยังไม่มีคอลัมน์ → สร้างต่อท้ายให้เลย (โค้ดหาจากชื่อหัว ตำแหน่งไม่สำคัญ)
+      exC = H.length;
+      sh.getRange(1, exC+1).setValue('User ID เพิ่ม').setFontWeight('bold');
+      SpreadsheetApp.flush();
+    }
+    var w = Math.max(sh.getLastColumn(), exC+1);
+    var vals = sh.getRange(2,1,last-1,w).getValues();
     var wrote = false;
     for(var i=0;i<vals.length;i++){
-      var ph = String(vals[i][phC]||'').replace(/\D/g,'');
-      if(ph===phone && String(vals[i][uidC]||'').trim()!==uid){
-        sh.getRange(i+2, uidC+1).setNumberFormat('@').setValue(uid); wrote = true;
-      }
+      if(String(vals[i][phC]||'').replace(/\D/g,'')!==phone) continue;
+      var main = String(vals[i][uidC]||'').trim();
+      if(!main){ sh.getRange(i+2, uidC+1).setNumberFormat('@').setValue(uid); wrote = true; continue; }
+      if(main===uid) continue;
+      var ex = String(vals[i][exC]||'').trim();
+      var list = ex ? ex.split(/[,\n;]+/).map(function(x){ return x.trim(); }).filter(String) : [];
+      if(list.indexOf(uid)>=0) continue;
+      list.push(uid);
+      sh.getRange(i+2, exC+1).setNumberFormat('@').setValue(list.join(', '));
+      wrote = true;
     }
-    if(wrote){ try{ syncFollowerShops(); }catch(e){} }   // เติมชื่อร้านให้หน้าผู้ติดตามทันที
-  }catch(e){}
+    if(wrote){ try{ syncFollowerShops(); }catch(e){} }
+  }catch(e){ Logger.log('[captureSpecialUid_] '+e); }
 }
 
 /* ───────── เขียน/อัปเดตรายการออเดอร์ลงแท็บ "order" ─────────
@@ -2689,6 +2724,340 @@ function fixSpecialSalesman_(dryRun){
   return msg;
 }
 
+/* ===================================================================
+   HEAD-SHOP v1.74 - "หัวร้าน" : เจ้าของร้านที่มีหลายสาขา ดูออเดอร์ได้ทุกสาขาจากเบอร์ตัวเอง
+   -------------------------------------------------------------------
+   ทำไมต้องมี - เคสจริง เจ้ลั้ง 20/08/2026:
+     3 สาขาใช้ "ชื่อร้าน + รหัสร้าน" ซ้ำกัน แยกกันด้วยเบอร์ + หมายเหตุ "สาขา X"
+     เจ้าของอยากตรวจของก่อนให้สาขากดยืนยัน แต่ล็อกอินได้ทีละเบอร์
+     และเบอร์เจ้าของ (0888911955) ดันไปอยู่ในชีทลงทะเบียนลูกค้า "ทั่วไป"
+     -> เข้าแล้วกลายเป็นลูกค้าปกติ ออเดอร์ลงแท็บ order ผิดสเต็ปราคา (ORD1787196074998)
+   กติกา:
+     - หัวร้าน = ดูอย่างเดียว ไม่มีตะกร้า สั่ง/แก้/ยืนยันแทนสาขาไม่ได้เลย (กันตะกร้าปนกัน)
+     - ตั้งค่าที่แท็บ "หัวร้าน" แท็บเดียว ไม่ต้องไปเพิ่มคอลัมน์ในชีทร้านทำราคาพิเศษ
+     - เบอร์สาขาใส่รวมช่องเดียว คั่นลูกน้ำ ระบบไปดึงชื่อร้าน/รหัสร้าน/สาขา ให้เอง
+   =================================================================== */
+var HEAD_SHEET_NAME = 'หัวร้าน';
+var HEAD_HEAD = ['กลุ่มสาขา','เบอร์หัวร้าน','ชื่อที่แสดง','เบอร์สาขาในกลุ่ม','User ID','หมายเหตุ'];
+
+function headSheet_(ss){
+  ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(HEAD_SHEET_NAME);
+  if(!sh){
+    sh = ss.insertSheet(HEAD_SHEET_NAME);
+    sh.setFrozenRows(1);
+    sh.getRange(1,1,1,HEAD_HEAD.length).setValues([HEAD_HEAD]).setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setColumnWidth(1,120); sh.setColumnWidth(2,130); sh.setColumnWidth(3,250); sh.setColumnWidth(4,320); sh.setColumnWidth(5,270); sh.setColumnWidth(6,240);
+    sh.getRange('B2:E').setNumberFormat('@');   /* เบอร์/uid เป็นข้อความ (0 นำหน้าไม่หาย) */
+    sh.getRange(2,1,1,HEAD_HEAD.length).setValues([['เจ้ลั้ง','0888911955','เจ้ลั้ง (เจ้าของ)','0612298685, 0822536182, 0986474424','','ตัวอย่าง - แก้ได้เลย']]);
+  }
+  return sh;
+}
+
+/* อ่านทั้งแท็บ -> [{row, group, phone, name, members:[เบอร์], uid}] */
+function headRows_(){
+  var out = [];
+  try{
+    var sh = headSheet_(); var last = sh.getLastRow(); if(last<2) return out;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+    var cG=H.indexOf('กลุ่มสาขา'), cP=H.indexOf('เบอร์หัวร้าน'), cN=H.indexOf('ชื่อที่แสดง'),
+        cM=H.indexOf('เบอร์สาขาในกลุ่ม'), cU=H.indexOf('User ID');
+    if(cP<0 || cM<0) return out;
+    var v = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    for(var i=0;i<v.length;i++){
+      var ph = String(v[i][cP]||'').replace(/\D/g,''); if(ph.length<9) continue;
+      var mem = String(v[i][cM]||'').split(/[^0-9]+/).filter(function(x){ return x.length>=9; });
+      out.push({ row:i+2, group:(cG>=0?String(v[i][cG]||'').trim():''), phone:ph,
+                 name:(cN>=0?String(v[i][cN]||'').trim():''), members:mem,
+                 uid:(cU>=0?String(v[i][cU]||'').trim():'') });
+    }
+  }catch(e){ Logger.log('[headRows_] '+e); }
+  return out;
+}
+function headByPhone_(phone){
+  phone = String(phone||'').replace(/\D/g,''); if(!phone) return null;
+  var rs = headRows_();
+  for(var i=0;i<rs.length;i++) if(rs[i].phone===phone) return rs[i];
+  return null;
+}
+function headsForMemberPhone_(phone){
+  phone = String(phone||'').replace(/\D/g,''); if(!phone) return [];
+  return headRows_().filter(function(h){ return h.members.indexOf(phone)>=0; });
+}
+
+/* หัวร้านเปิดแอปผ่านไลน์ -> เก็บ uid ไว้ยิงสำเนาสรุป */
+function handleHeadUid(d){
+  var uid = String((d&&d.uid)||'').trim(), phone = String((d&&d.phone)||'').replace(/\D/g,'');
+  if(!uid || !phone) return { ok:false, error:'no uid/phone' };
+  try{
+    var sh = headSheet_();
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+    var cP=H.indexOf('เบอร์หัวร้าน'), cU=H.indexOf('User ID');
+    if(cP<0 || cU<0) return { ok:false, error:'no column' };
+    var last = sh.getLastRow(); if(last<2) return { ok:false, error:'empty' };
+    var v = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    for(var i=0;i<v.length;i++){
+      if(String(v[i][cP]||'').replace(/\D/g,'')!==phone) continue;
+      var cur = String(v[i][cU]||'').trim();
+      var list = cur ? cur.split(/[,\n;]+/).map(function(x){ return x.trim(); }).filter(String) : [];
+      if(list.indexOf(uid)>=0) return { ok:true, already:true };
+      list.push(uid);
+      sh.getRange(i+2, cU+1).setNumberFormat('@').setValue(list.join(', '));
+      return { ok:true, saved:true };
+    }
+  }catch(e){ return { ok:false, error:String(e) }; }
+  return { ok:false, error:'not head' };
+}
+
+/* เบอร์ -> ตัวตนร้าน (ชื่อร้าน/รหัสร้าน/สาขา) หาในชีทร้านส่งก่อน แล้วค่อยชีทลงทะเบียนทั่วไป */
+function shopIdsForPhones_(phones){
+  var out = [], want = {};
+  (phones||[]).forEach(function(p){ want[String(p).replace(/\D/g,'')] = 1; });
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  try{
+    var sh = getSheetByGid(ss, SPECIAL_SHEET_GID), last = sh ? sh.getLastRow() : 0;
+    if(sh && last>=2){
+      var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+      var cP=H.indexOf('เบอร์'), cC=H.indexOf('รหัสร้าน'), cN=H.indexOf('ชื่อร้าน'), cB=H.indexOf('สาขา');
+      if(cP>=0){
+        var v = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+        for(var i=0;i<v.length;i++){
+          var ph = String(v[i][cP]||'').replace(/\D/g,''); if(!want[ph]) continue;
+          var nm = cN>=0?String(v[i][cN]||'').trim():'';
+          var cd = cC>=0?String(v[i][cC]||'').trim():'';
+          var br = cB>=0?String(v[i][cB]||'').trim():'';
+          if(!nm && !cd) continue;
+          var dup = false;
+          for(var q=0;q<out.length;q++) if(out[q].name===nm && out[q].code===cd && out[q].branch===br) dup = true;
+          if(!dup) out.push({ phone:ph, special:true, name:nm, code:cd, branch:br });
+        }
+      }
+    }
+  }catch(e){ Logger.log('[shopIdsForPhones_ special] '+e); }
+  try{
+    var sh2 = getSheetByGid(ss, REG_SHEET_GID), last2 = sh2 ? sh2.getLastRow() : 0;
+    if(sh2 && last2>=2){
+      var H2 = sh2.getRange(1,1,1,sh2.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+      var pC=H2.indexOf('เบอร์โทรศัพท์'), nC=H2.indexOf('ชื่อ / ร้านค้า'), dC=H2.indexOf('รหัสร้าน');
+      if(pC>=0 && nC>=0){
+        var v2 = sh2.getRange(2,1,last2-1,sh2.getLastColumn()).getValues();
+        for(var j=0;j<v2.length;j++){
+          var ph2 = String(v2[j][pC]||'').replace(/\D/g,''); if(!want[ph2]) continue;
+          var nm2 = String(v2[j][nC]||'').trim(); if(!nm2) continue;
+          var cd2 = dC>=0?String(v2[j][dC]||'').trim():'';
+          var dup2 = false;
+          for(var q2=0;q2<out.length;q2++) if(out[q2].name===nm2 && out[q2].code===cd2) dup2 = true;
+          if(!dup2) out.push({ phone:ph2, special:false, name:nm2, code:cd2, branch:'' });
+        }
+      }
+    }
+  }catch(e){ Logger.log('[shopIdsForPhones_ reg] '+e); }
+  return out;
+}
+
+function normBranch_(x){ return String(x||'').replace(/\s+/g,'').toLowerCase(); }
+/* หมายเหตุ "สาขา วัดคู้ . โน้ตอื่น" -> "วัดคู้" */
+function noteBranch_(note){
+  var m = String(note||'').match(/สาขา\s*([^\u00b7|,\n]+)/);
+  return m ? String(m[1]).trim() : '';
+}
+/* แถวในชีทออเดอร์ = ของสมาชิกคนไหน (ยึดสาขาก่อน แล้วค่อยชื่อ/รหัส) */
+function matchHeadId_(ids, name, code, note){
+  var br = noteBranch_(note), i, x;
+  for(i=0;i<ids.length;i++){ x=ids[i];
+    if(!x.branch) continue;
+    if(br && normBranch_(br)===normBranch_(x.branch) && (name===x.name || (code && code===x.code))) return x;
+  }
+  for(i=0;i<ids.length;i++){ x=ids[i];
+    if(x.branch) continue;
+    if(!br && (name===x.name || (code && code===x.code))) return x;
+  }
+  /* ชื่อ/รหัสตรงกับสมาชิก แต่หมายเหตุไม่มีชื่อสาขา (บิลก่อน v4.17 / บิลที่หลุดแท็บ)
+     -> ไม่ทิ้ง ยกไปกอง "ไม่ระบุสาขา" ให้หัวร้านเห็นครบ */
+  if(!br){
+    for(i=0;i<ids.length;i++){ x=ids[i];
+      if(name===x.name || (code && code===x.code)) return { name:x.name, code:x.code, branch:'ไม่ระบุสาขา' };
+    }
+  }
+  return null;
+}
+
+function scanHeadSheet_(sh, ids, cutoff, acc){
+  if(!sh) return;
+  var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+  function col(nm){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(nm)) return i; } return -1; }
+  var cDate=col('วัน'), cTime=col('เวลา'), cShop=col('ชื่อร้าน'), cCode=col('รหัสร้าน'),
+      cType=col('รูปแบบ'), cName=col('ชื่อสินค้า'), cQty=col('จำนวน'), cUnit=col('หน่วย'),
+      cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cSt=col('สถานะอนุมัติ'), cNote=col('หมายเหตุ');
+  if(cOid<0 || cSt<0 || cShop<0) return;
+  var last = sh.getLastRow(); if(last<2) return;
+  function pd(v){
+    if(v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+    var m = String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    return m ? new Date(+m[3],+m[2]-1,+m[1]) : null;
+  }
+  /* อ่านเฉพาะช่วง 14 วันล่าสุด (ออเดอร์ append ตามเวลา อยู่ท้ายชีท) กันอ่านทั้งชีทช้า */
+  var startRow = 2;
+  if(cDate>=0){
+    var dcol = sh.getRange(2,cDate+1,last-1,1).getValues();
+    startRow = last+1;
+    for(var i=0;i<dcol.length;i++){ var dd=pd(dcol[i][0]); if(dd && dd>=cutoff){ startRow=2+i; break; } }
+    if(startRow>last) return;
+  }
+  var data = sh.getRange(startRow,1,last-startRow+1,H.length).getValues();
+  function fdate(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy') : String(v||'').trim(); }
+  for(var r=0;r<data.length;r++){
+    var row = data[r];
+    var st = String(row[cSt]||'').trim();
+    if(st!=='อนุมัติ' && st!=='รออนุมัติ') continue;          /* ไม่อนุมัติ = ลูกค้าเอาออกจากตะกร้าแล้ว */
+    var oid = String(row[cOid]||'').trim(); if(!oid) continue;
+    var hit = matchHeadId_(ids, String(row[cShop]||'').trim(),
+                           cCode>=0?String(row[cCode]||'').trim():'',
+                           cNote>=0?String(row[cNote]||''):'');
+    if(!hit) continue;
+    var dObj = pd(row[cDate]); if(dObj && dObj<cutoff) continue;
+    var key = (st==='อนุมัติ'?'A':'P') + '|' + oid;
+    var b = acc[key];
+    if(!b){
+      b = acc[key] = { orderId:oid, pending:(st==='รออนุมัติ'), date:fdate(row[cDate]),
+                       time:(cTime>=0?hhmm_(row[cTime]):''),
+                       branch:(hit.branch || hit.name || 'ไม่ระบุสาขา'),
+                       shop:String(row[cShop]||'').trim(), total:0, count:0, items:[] };
+    }
+    var gift = (cType>=0 && String(row[cType]||'').trim()==='แถม');
+    var amt  = cTotal>=0 ? (Number(row[cTotal])||0) : 0;
+    b.items.push({ name:(cName>=0?String(row[cName]||''):''), qty:(cQty>=0?(Number(row[cQty])||0):0),
+                   unit:(cUnit>=0?String(row[cUnit]||''):''), total:amt, gift:gift });
+    if(!gift){ b.total += amt; b.count++; }
+    if(cTime>=0){ var t=hhmm_(row[cTime]); if(t>b.time) b.time=t; }   /* เวลาแถวล่าสุดในบิล */
+  }
+}
+
+/* เบอร์นี้เป็นหัวร้านไหม -> ข้อมูลกลุ่ม + รายชื่อสาขา (ให้แอปใช้ตอนล็อกอิน) */
+function headByUid_(uid){
+  uid = String(uid||'').trim(); if(!uid) return null;
+  var rs = headRows_();
+  for(var i=0;i<rs.length;i++){
+    var list = String(rs[i].uid||'').split(/[,\n;]+/).map(function(x){ return x.trim(); });
+    if(list.indexOf(uid)>=0) return rs[i];
+  }
+  return null;
+}
+function getHeadLogin_(phone, uid){
+  var hd = headByPhone_(phone) || headByUid_(uid);
+  if(!hd) return { ok:true, head:null };
+  var ids = shopIdsForPhones_(hd.members);
+  return { ok:true, head:{
+    phone:hd.phone, group:hd.group, name:(hd.name || hd.group || 'หัวร้าน'),
+    branches: ids.map(function(x){ return { label:(x.branch||x.name), name:x.name, code:x.code, branch:x.branch, phone:x.phone }; })
+  }};
+}
+
+/* ออเดอร์ทุกสาขาของหัวร้าน - pending = ยังไม่กดยืนยัน (ตรวจก่อน) . days = ยืนยันแล้ว 14 วัน */
+function getHeadOrders_(phone){
+  var out = { ok:true, group:'', name:'', branches:[], pending:[], days:[] };
+  var hd = headByPhone_(phone);
+  if(!hd) return { ok:false, error:'ไม่ใช่เบอร์หัวร้าน' };
+  out.group = hd.group; out.name = hd.name || hd.group;
+  var ids = shopIdsForPhones_(hd.members);
+  var seen = {};
+  ids.forEach(function(x){ var b=x.branch||x.name; if(b && !seen[b]){ seen[b]=1; out.branches.push(b); } });
+  if(!ids.length) return out;
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var cutoff = new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate()-13);
+  var acc = {};
+  try{ scanHeadSheet_(specialOrderSheet_(ss), ids, cutoff, acc); }catch(e){ Logger.log('[head special] '+e); }
+  try{ scanHeadSheet_(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), ids, cutoff, acc); }catch(e){ Logger.log('[head order] '+e); }
+  var bills = Object.keys(acc).map(function(k){ return acc[k]; });
+  out.pending = bills.filter(function(b){ return b.pending; }).sort(function(a,b){ return a.orderId<b.orderId?1:-1; });
+  var byDate = {};
+  bills.filter(function(b){ return !b.pending; }).forEach(function(b){
+    if(!byDate[b.date]) byDate[b.date] = { date:b.date, dayTotal:0, billCount:0, bills:[] };
+    byDate[b.date].bills.push(b); byDate[b.date].dayTotal += b.total; byDate[b.date].billCount++;
+  });
+  function pdd(sv){ var m=String(sv||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
+  out.days = Object.keys(byDate).map(function(k){
+    var d = byDate[k]; d.bills.sort(function(a,b){ return a.orderId<b.orderId?1:-1; }); return d;
+  }).sort(function(a,b){ return (pdd(b.date)||0) - (pdd(a.date)||0); });
+  return out;
+}
+
+/* สาขาของเบอร์นี้ (จากชีทร้านทำราคาพิเศษ) ใช้ติดป้ายบนสำเนาที่ส่งหัวร้าน */
+function branchForSpecialPhone_(phone){
+  phone = String(phone||'').replace(/\D/g,''); if(!phone) return '';
+  try{
+    var sh = getSheetByGid(SpreadsheetApp.openById(REG_SPREADSHEET_ID), SPECIAL_SHEET_GID);
+    var last = sh ? sh.getLastRow() : 0; if(!sh || last<2) return '';
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+    var cP=H.indexOf('เบอร์'), cB=H.indexOf('สาขา');
+    if(cP<0 || cB<0) return '';
+    var v = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    for(var i=0;i<v.length;i++){
+      if(String(v[i][cP]||'').replace(/\D/g,'')===phone){ var b=String(v[i][cB]||'').trim(); if(b) return b; }
+    }
+  }catch(e){}
+  return '';
+}
+
+/* สำเนาสรุปออเดอร์เข้าไลน์หัวร้าน ส่งเป็นข้อความเสมอ (อ่านง่ายเวลาไล่หลายสาขา)
+   ข้าม uid ที่ได้รับจากลูปหลักไปแล้ว (เจ้าของที่ผูกไลน์ไว้กับสาขาด้วย จะได้ไม่ซ้ำ 2 ฉบับ) */
+function pushHeadCopy_(d, items, dateStr, already){
+  if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;
+  var phone = String(d.phone||'').replace(/\D/g,''); if(!phone) return;
+  var heads = headsForMemberPhone_(phone); if(!heads.length) return;
+  var br = noteBranch_(d.note||'') || branchForSpecialPhone_(phone) || '';
+  var pages = buildOrderTextChunks_(d, items, dateStr, br || String(d.customerName||''));
+  var skip = {}; (already||[]).forEach(function(u){ skip[String(u).trim()] = 1; });
+  var PUSH_URL = 'https://api.line.me/v2/bot/message/push';
+  heads.forEach(function(h){
+    String(h.uid||'').split(/[,\n;]+/).forEach(function(uid){
+      uid = uid.trim(); if(!uid || skip[uid]) return; skip[uid] = 1;
+      try{
+        var res = UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json',
+          headers:{ Authorization:'Bearer '+LINE_TOKEN },
+          payload: JSON.stringify({ to:uid, messages: pages.map(function(t){ return { type:'text', text:t }; }) }),
+          muteHttpExceptions:true });
+        if(res.getResponseCode()!==200)
+          Logger.log('pushHeadCopy_ FAIL '+res.getResponseCode()+' head='+h.phone+' : '+res.getContentText().slice(0,200));
+      }catch(e){ Logger.log('[pushHeadCopy_ send] '+e); }
+    });
+  });
+}
+
+/* เมนู: สร้างแท็บ + ตรวจว่าตั้งค่าถูกไหม (เบอร์สาขาหาเจอกี่ร้าน ใครยังไม่ผูกไลน์) */
+function menuSetupHead(){
+  var ui = SpreadsheetApp.getUi();
+  headSheet_();
+  var rs = headRows_();
+  var L = [];
+  L.push('==== ตั้งค่า "หัวร้าน" ====');
+  L.push('แท็บ: ' + HEAD_SHEET_NAME + '  (พร้อมใช้งาน)');
+  L.push('');
+  if(!rs.length){
+    L.push('ยังไม่มีข้อมูล - กรอก 1 แถวต่อเจ้าของ 1 คน:');
+    L.push('   กลุ่มสาขา = ชื่อกลุ่ม เช่น "เจ้ลั้ง"');
+    L.push('   เบอร์หัวร้าน = เบอร์ที่เจ้าของใช้ล็อกอิน');
+    L.push('   เบอร์สาขาในกลุ่ม = เบอร์ของทุกสาขา คั่นด้วยลูกน้ำ');
+  }
+  for(var i=0;i<rs.length;i++){
+    var h = rs[i];
+    var ids = shopIdsForPhones_(h.members);
+    L.push('- ' + (h.name||h.group||h.phone) + '  [เบอร์ ' + h.phone + ']');
+    L.push('   ไลน์หัวร้าน : ' + (h.uid ? ('ผูกแล้ว ' + h.uid.split(',').length + ' บัญชี') : 'ยังไม่ผูก (ให้เจ้าของเปิดแอปผ่านไลน์ 1 ครั้ง)'));
+    L.push('   เบอร์สาขาที่กรอก : ' + h.members.length + '  -> หาร้านเจอ : ' + ids.length);
+    for(var j=0;j<ids.length;j++)
+      L.push('      . ' + ids[j].phone + '  ' + ids[j].name + (ids[j].branch?('  [สาขา '+ids[j].branch+']'):'  [ไม่มีชื่อสาขา]') + (ids[j].special?'  (ร้านส่ง)':'  (ลูกค้าทั่วไป)'));
+    var miss = h.members.filter(function(p){ return !ids.some(function(x){ return x.phone===p; }); });
+    if(miss.length) L.push('      !! หาไม่เจอในชีทไหนเลย : ' + miss.join(', '));
+    if(h.members.indexOf(h.phone)>=0)
+      L.push('      !! เบอร์หัวร้านซ้ำกับเบอร์สาขา - เจ้าของจะสั่งของไม่ได้ ให้ใช้คนละเบอร์');
+    L.push('');
+  }
+  L.push('หมายเหตุ: หัวร้าน = ดูอย่างเดียว สั่ง/แก้/ยืนยันแทนสาขาไม่ได้');
+  Logger.log(L.join('\n'));
+  ui.alert('หัวร้าน', L.join('\n'), ui.ButtonSet.OK);
+}
+
 function onOpenMenu(){
   try{
     SpreadsheetApp.getUi().createMenu('🔄 Back-fill')
@@ -2719,6 +3088,9 @@ function onOpenMenu(){
       .addSeparator()
       /* ⭐ v1.62: บิลที่สรุปไลน์ยิงไม่ออก (ร้านยังไม่ผูก User ID) — ดูในแท็บ "สรุปไลน์ไม่ออก" */
       .addItem('🔎 ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', 'menuScanPushFails')
+      .addSeparator()
+      /* v1.74: หัวร้าน - เจ้าของดูออเดอร์ทุกสาขา */
+      .addItem('🏬 ตั้งค่า/ตรวจ "หัวร้าน"', 'menuSetupHead')
       .addSeparator()
       /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
       .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
@@ -2888,12 +3260,15 @@ function allUidsForShop(phone, fallbackUid){
     var shp = getSheetByGid(ssp, SPECIAL_SHEET_GID);
     if(shp){
       var HP = shp.getRange(1,1,1,shp.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
-      var pP=HP.indexOf('เบอร์'), uP=HP.indexOf('User ID');
+      var pP=HP.indexOf('เบอร์'), uP=HP.indexOf('User ID'), eP=HP.indexOf('User ID เพิ่ม');   // v1.74: ร้านส่งก็มีไลน์ได้หลายคน
       var lastP=shp.getLastRow();
       if(pP>=0 && uP>=0 && lastP>=2){
         var valsP=shp.getRange(2,1,lastP-1,shp.getLastColumn()).getValues();
         for(var k=0;k<valsP.length;k++){
-          if(String(valsP[k][pP]).replace(/\D/g,'')===phone){ var up=String(valsP[k][uP]||'').trim(); if(up) recips[up]=1; }
+          if(String(valsP[k][pP]).replace(/\D/g,'')===phone){
+            var up=String(valsP[k][uP]||'').trim(); if(up) recips[up]=1;
+            if(eP>=0) String(valsP[k][eP]||'').split(/[,\n;]+/).forEach(function(x){ x=x.trim(); if(x) recips[x]=1; });   // v1.74
+          }
         }
       }
     }
@@ -3316,7 +3691,7 @@ var LINE_MSG_MAX  = 5;      // ข้อความต่อ 1 คำขอ pus
 /* ข้อความสรุป list ครบ (ใช้กับบิล >20 รายการ — Flex ยัดไม่ไหว) : เลขลำดับ + จำนวน + หน่วยสั้น(ลัง/แพ็ค) + ราคาต่อรายการ + ของแถม + ยอดรวม
    ⭐ v1.53: คืนเป็น "อาเรย์ของหน้า" (1-5 ก้อน) แทนสตริงเดียว — บิลใหญ่แค่ไหนก็ยังเห็นรายการสินค้า
    หน้าสุดท้ายมียอดรวม/ท้ายบิลเสมอ · เกิน 5 ก้อน (ราว 400+ รายการ) → ตัดท้ายแล้วบอกให้ไปดูในแอป */
-function buildOrderTextChunks_(d, items, dateStr){
+function buildOrderTextChunks_(d, items, dateStr, branchLabel){
   function ushort(u){ var m=String(u||'').match(/^[^\dxX(]+/); return m?m[0].trim():String(u||''); }   // "ลังx50(CS)"→"ลัง"
   var oid = String(d.orderId||'-');
   var head=[];
@@ -3324,6 +3699,7 @@ function buildOrderTextChunks_(d, items, dateStr){
   head.push('เลขที่ '+oid);
   head.push('🗓️ '+dateStr);
   head.push('🏪 ร้าน '+(d.customerName||'-'));
+  if(branchLabel) head.push('🏬 สาขา '+branchLabel+'   (สำเนาถึงหัวร้าน)');   // v1.74
   if(d.salemanName) head.push('👤 ฝ่ายขาย '+d.salemanName);
   head.push('');
   var sale=items.filter(function(it){return it.type!=='แถม';}), gifts=items.filter(function(it){return it.type==='แถม';});
@@ -3551,6 +3927,9 @@ function pushLineOrder(d, sh){
      เคสจริง (Surat 20/08): ลูกค้ายังไม่เป็นเพื่อนตอนสั่ง สรุปยิงไปแล้วแต่ไม่เห็น — เดิมเงียบสนิท
      พอลูกค้าแอดแล้วกดเมนู "📤 ยิงสรุปไลน์ที่ค้าง" ก็ส่งซ้ำได้เลย */
   if(!_okN){ try{ logPushFail_(d, _lastErr || 'ยิงไลน์ไม่สำเร็จ (ไม่ถึงปลายทาง)'); }catch(e){} }
+  /* 🏬 v1.74 - สำเนาเข้าไลน์ "หัวร้าน" ของกลุ่มนี้ (ทุกสาขา · ติดป้ายชื่อสาขาให้รู้ว่าใบไหนของใคร)
+     แยกจากลูปข้างบนเพราะเนื้อความคนละชุด และต้องส่งแม้สาขาจะยิงไม่ผ่าน */
+  try{ pushHeadCopy_(d, items, dateStr, recipients); }catch(e){ Logger.log('[pushHeadCopy_] '+e); }
 }
 /* ═══════════════════════════════════════════════════════════════════
    ⏰ เตือนร้านที่ "ลืมกดยืนยันออเดอร์" — รันทุกวัน 18:00 (เวลาไทย)
