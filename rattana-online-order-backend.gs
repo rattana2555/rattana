@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.74
+ * Rattana Online Order — Apps Script Backend  v1.75
+ *   v1.75: 🗑️ เมนู "ยกเลิกบิลทั้งใบ" — เปลี่ยนทุกแถวของ orderId เป็น "ไม่อนุมัติ" (ไม่ลบแถว)
+ *          ใช้กับบิลทดสอบ/บิลที่ลงผิด · ข้ามแถวที่จัดของไปแล้ว · ซิงค์ Supabase ให้เอง
  *   v1.74: 🏬 "หัวร้าน" — เจ้าของดูออเดอร์ได้ทุกสาขา (ทั้งที่ยังไม่ยืนยันและยืนยันแล้ว) แต่สั่งเองไม่ได้
  *          แท็บใหม่ "หัวร้าน" 1 แถว/เจ้าของ · เบอร์สาขาคั่นลูกน้ำช่องเดียว (ไม่ต้องแก้ชีทร้านส่ง)
  *          + สำเนาสรุปไลน์เข้าหัวร้านทุกสาขา (ติดป้ายชื่อสาขา)
@@ -354,7 +356,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.74-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.75-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -3058,6 +3060,65 @@ function menuSetupHead(){
   ui.alert('หัวร้าน', L.join('\n'), ui.ButtonSet.OK);
 }
 
+/* ═══ 🗑️ v1.75 — ยกเลิกบิลทั้งใบ ═══
+ * เปลี่ยน "สถานะอนุมัติ" ของทุกแถวใน orderId นี้เป็น "ไม่อนุมัติ" — **ไม่ลบแถว** (เก็บร่องรอยไว้)
+ * ใช้กับบิลทดสอบ / บิลที่ลูกค้าสั่งผิด · ของที่ยกเลิกจะไม่ถูกนับในโควต้าและไม่เข้าใบจัด
+ * ⚠️ แถวที่ "สถานะจัด" มีค่าแล้ว = คลังจัดของไปแล้ว จะถูกข้ามไว้ (ส่ง {force:true} ถ้าจะยกเลิกจริง ๆ)
+ */
+function cancelOrderById(orderId, opts){
+  orderId = String(orderId||'').trim();
+  if(!orderId) return 'ใส่เลขบิลด้วย เช่น cancelOrderById("ORD1787215028012")';
+  opts = opts || {};
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var targets = [
+    { sh: (ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID)), table:'roo_sales',         name:'order' },
+    { sh: specialOrderSheet_(ss),                                                       table:'roo_special_sales', name:'Order ร้านส่ง' }
+  ];
+  var L = [], total = 0;
+  function colOf(H, nm){ for(var x=0;x<H.length;x++){ if(normHead(H[x])===normHead(nm)) return x; } return -1; }
+  for (var i=0;i<targets.length;i++){
+    var sh = targets[i].sh; if(!sh) continue;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var cOid=colOf(H,'orderId'), cSt=colOf(H,'สถานะอนุมัติ'), cPick=colOf(H,'สถานะจัด'),
+        cName=colOf(H,'ชื่อสินค้า'), cQty=colOf(H,'จำนวน');
+    if(cOid<0 || cSt<0) continue;
+    var finds = sh.createTextFinder(orderId).matchEntireCell(true).findAll();
+    var rows = [];
+    for(var f=0;f<finds.length;f++){ if(finds[f].getColumn()-1===cOid && finds[f].getRow()>=2) rows.push(finds[f].getRow()); }
+    if(!rows.length) continue;
+    L.push('แท็บ ' + targets[i].name + ' : เจอ ' + rows.length + ' แถว');
+    var hit = 0;
+    for(var r=0;r<rows.length;r++){
+      var rw = rows[r];
+      var st = String(sh.getRange(rw, cSt+1).getValue()).trim();
+      var pk = cPick>=0 ? String(sh.getRange(rw, cPick+1).getValue()).trim() : '';
+      var nm = cName>=0 ? String(sh.getRange(rw, cName+1).getValue()).trim() : '';
+      var qt = cQty>=0 ? sh.getRange(rw, cQty+1).getValue() : '';
+      if(pk && !opts.force){ L.push('   ข้าม แถว ' + rw + ' ' + nm + ' — จัดของแล้ว (' + pk + ')'); continue; }
+      if(st === 'ไม่อนุมัติ'){ L.push('   แถว ' + rw + ' ' + nm + ' ยกเลิกอยู่แล้ว'); continue; }
+      sh.getRange(rw, cSt+1).setValue('ไม่อนุมัติ');
+      L.push('   OK แถว ' + rw + ' ' + nm + ' x' + qt + '  ' + st + ' -> ไม่อนุมัติ');
+      hit++;
+    }
+    total += hit;
+    if(hit){
+      try{ if(SUPA_ALL) syncOrderIdToSupabase(sh, null, orderId, targets[i].table); L.push('   ซิงค์ Supabase แล้ว'); }
+      catch(e){ L.push('   ซิงค์ Supabase ไม่สำเร็จ: ' + e); }
+    }
+  }
+  var msg = (total ? ('ยกเลิกบิล ' + orderId + ' แล้ว ' + total + ' แถว') : ('ไม่เจอแถวที่ต้องยกเลิกของบิล ' + orderId))
+          + '\n' + L.join('\n');
+  Logger.log(msg);
+  return msg;
+}
+function menuCancelOrder(){
+  var ui = SpreadsheetApp.getUi();
+  var res = ui.prompt('ยกเลิกบิลทั้งใบ',
+    'ใส่เลขบิล (orderId) ที่จะยกเลิก\nทุกแถวจะกลายเป็น "ไม่อนุมัติ" (ไม่ลบแถว)\nแถวที่จัดของไปแล้วจะถูกข้าม', ui.ButtonSet.OK_CANCEL);
+  if(res.getSelectedButton() !== ui.Button.OK) return;
+  ui.alert('ยกเลิกบิลทั้งใบ', cancelOrderById(res.getResponseText()), ui.ButtonSet.OK);
+}
+
 function onOpenMenu(){
   try{
     SpreadsheetApp.getUi().createMenu('🔄 Back-fill')
@@ -3091,6 +3152,7 @@ function onOpenMenu(){
       .addSeparator()
       /* v1.74: หัวร้าน - เจ้าของดูออเดอร์ทุกสาขา */
       .addItem('🏬 ตั้งค่า/ตรวจ "หัวร้าน"', 'menuSetupHead')
+      .addItem('🗑️ ยกเลิกบิลทั้งใบ (ใส่เลขบิล)', 'menuCancelOrder')
       .addSeparator()
       /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
       .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
