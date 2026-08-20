@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.70
+ * Rattana Online Order — Apps Script Backend  v1.71
+ *   v1.71: 📨 เมนู "ส่งสรุปออเดอร์ใหม่" (เลือกแถวในชีท order แล้วกด — ไม่ต้องเปิด editor)
+ *          + ยิงไม่เข้าจริง (LINE 403 ยังไม่ได้แอด OA/บล็อก) ลงแท็บ "สรุปไลน์ไม่ออก" ให้เห็น
+ *            เดิมเขียนแค่ Logger.log → แอดมินไม่รู้ว่าใบไหนไม่ถึงลูกค้า
  *   v1.70: 🔒 uidsByShopCodeName_ — กัน push สรุปออเดอร์ข้ามสาขา
  *          รหัสร้านเดียวกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้/ปากท่อ 7500390343) → เดิมสาขาที่ยังไม่ผูกไลน์
  *          จะตกไปใช้ uid ของอีกสาขา = สรุปบิลไปเข้าไลน์ผิดร้าน (มีตัวกันชื่อซ้ำอยู่แล้ว แต่ยังไม่กันรหัสซ้ำ)
@@ -326,7 +329,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.70-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.71-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2691,6 +2694,7 @@ function onOpenMenu(){
       .addItem('🧾 ซ่อมแถวที่ชื่อเซลล์ลงผิดช่อง (+เติมวัน)', 'menuFixHeaderRows')
       .addItem('🔗 ผูก User ID + ยิงสรุปย้อนหลัง (แอดมินทำเอง)', 'menuLinkAndPush')
       .addItem('📤 ยิงสรุปไลน์ที่ค้าง (ร้านที่มี User ID แล้ว)', 'menuRetryPushFails')
+      .addItem('📨 ส่งสรุปออเดอร์ใหม่ (เลือกแถวในชีท order)', 'menuRePushSelected')
       .addToUi();
   }catch(e){}
 }
@@ -3482,6 +3486,7 @@ function pushLineOrder(d, sh){
   // ⭐ v1.53: แบ่งเป็นหลายก้อน (ข้อความละ ≤4600 ตัวอักษร, ≤5 ก้อน) — บิล 200+ รายการเดิมเกิน 5000 แล้ว push ล้ม
   var textPages = (items.length>20) ? buildOrderTextChunks_(d, items, dateStr) : null;
   var PUSH_URL='https://api.line.me/v2/bot/message/push';
+  var _okN=0, _lastErr='';   /* ⭐ v1.71: นับว่ามีปลายทางไหน "ถึงจริง" บ้าง */
   recipients.forEach(function(uid){
     var msg = textPages
       ? { to: uid, messages: textPages.map(function(t){ return { type:'text', text:t }; }) }
@@ -3492,13 +3497,21 @@ function pushLineOrder(d, sh){
       payload: JSON.stringify(msg), muteHttpExceptions:true
     });
     var code = res.getResponseCode();
-    if(code!==200){   // Flex ล้ม (มักเพราะบิลใหญ่/เกินลิมิต) → log ให้เห็นสาเหตุ + ส่งข้อความธรรมดาแทน กันสรุปหายเด็ดขาด
-      Logger.log('❌ pushLineOrder Flex '+code+' order='+(d.orderId||'')+' uid='+String(uid).slice(0,12)+' : '+res.getContentText().slice(0,300));
-      var txt='🧾 รับออเดอร์เรียบร้อยค่ะ\nเลขที่ '+(d.orderId||'-')+'\nร้าน '+(d.customerName||'-')+'\nยอดเงินรวม '+numFmt(d.total)+' บาท ('+items.length+' รายการ)\nขอบคุณที่อุดหนุนนะคะ 🙏💛';
-      UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN },
-        payload: JSON.stringify({ to:uid, messages:[ { type:'text', text:txt } ] }), muteHttpExceptions:true });
-    }
+    if(code===200){ _okN++; return; }
+    // Flex ล้ม (บิลใหญ่/เกินลิมิต) หรือปลายทางไม่รับ (403 = ยังไม่ได้แอด OA / บล็อก) → ลองข้อความธรรมดา
+    Logger.log('❌ pushLineOrder Flex '+code+' order='+(d.orderId||'')+' uid='+String(uid).slice(0,12)+' : '+res.getContentText().slice(0,300));
+    var txt='🧾 รับออเดอร์เรียบร้อยค่ะ\nเลขที่ '+(d.orderId||'-')+'\nร้าน '+(d.customerName||'-')+'\nยอดเงินรวม '+numFmt(d.total)+' บาท ('+items.length+' รายการ)\nขอบคุณที่อุดหนุนนะคะ 🙏💛';
+    var res2 = UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN },
+      payload: JSON.stringify({ to:uid, messages:[ { type:'text', text:txt } ] }), muteHttpExceptions:true });
+    /* ⭐ v1.71: เดิมยิงข้อความสำรองแล้ว **ไม่ดูผลเลย** → 403 ก็เงียบ */
+    if(res2.getResponseCode()===200){ _okN++; return; }
+    _lastErr = 'LINE ตอบ '+res2.getResponseCode()+
+               (res2.getResponseCode()===403 ? ' — ลูกค้ายังไม่ได้แอด LINE OA หรือบล็อกอยู่' : (' : '+res2.getContentText().slice(0,120)));
   });
+  /* ⭐ v1.71: มี uid แต่ "ไม่ถึงลูกค้าสักปลายทาง" → ลงสมุดคุมเหมือนเคสไม่มี uid
+     เคสจริง (Surat 20/08): ลูกค้ายังไม่เป็นเพื่อนตอนสั่ง สรุปยิงไปแล้วแต่ไม่เห็น — เดิมเงียบสนิท
+     พอลูกค้าแอดแล้วกดเมนู "📤 ยิงสรุปไลน์ที่ค้าง" ก็ส่งซ้ำได้เลย */
+  if(!_okN){ try{ logPushFail_(d, _lastErr || 'ยิงไลน์ไม่สำเร็จ (ไม่ถึงปลายทาง)'); }catch(e){} }
 }
 /* ═══════════════════════════════════════════════════════════════════
    ⏰ เตือนร้านที่ "ลืมกดยืนยันออเดอร์" — รันทุกวัน 18:00 (เวลาไทย)
@@ -4320,4 +4333,99 @@ function menuFixHeaderRows(){
   var A = _fixHeaderRows_(SPECIAL_ORDER_SHEET_NAME, true);
   var B = _fixHeaderRows_(ORDER_SHEET_NAME, true);
   ui.alert('🧾 ซ่อมเสร็จแล้ว', 'ซ่อม ' + (A.n||0) + ' แถว (' + A.sheet + ') · ' + (B.n||0) + ' แถว (' + B.sheet + ')', ui.ButtonSet.OK);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ⭐ v1.71 — ส่งสรุปออเดอร์ใหม่ (Surat 20/08: "ลูกค้ายังไม่เป็นเพื่อนตอนแรก
+   แต่สรุปออเดอร์ไปแล้ว ลูกค้าเลยไม่เห็น ทำไง")
+   วิธีใช้: คลิกแถวไหนก็ได้ของบิลนั้นในแท็บ order / Order ร้านส่ง → เมนู "📨 ส่งสรุปออเดอร์ใหม่"
+           (ไม่ได้เลือกแถว = พิมพ์ orderId เอง · หลายใบคั่นด้วยคอมมา)
+   ═══════════════════════════════════════════════════════════════════════════ */
+function _rePushPreview_(orderId){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sheets=[SPECIAL_ORDER_SHEET_NAME, ORDER_SHEET_NAME];
+  for(var n=0;n<sheets.length;n++){
+    var sh=ss.getSheetByName(sheets[n]); if(!sh) continue;
+    var H=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){return normHead(h);});
+    var oidC=H.indexOf(normHead('orderId')); if(oidC<0) continue;
+    function c(name){ return H.indexOf(normHead(name)); }
+    var last=sh.getLastRow(); if(last<2) continue;
+    var vals=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
+    var nItem=0, total=0, shopName='', shopCode='', uid='';
+    for(var i=0;i<vals.length;i++){
+      if(String(vals[i][oidC]).trim()!==orderId) continue;
+      if(String(vals[i][c('สถานะอนุมัติ')]||'').trim()!=='อนุมัติ') continue;
+      shopName=String(vals[i][c('ชื่อร้าน')]||''); shopCode=String(vals[i][c('รหัสร้าน')]||'');
+      if(c('email')>=0 && !uid) uid=String(vals[i][c('email')]||'').trim();
+      if(String(vals[i][c('รูปแบบ')]||'')!=='แถม') total += Number(vals[i][c('ยอดเงินรวม')])||0;
+      nItem++;
+    }
+    if(!nItem) continue;
+    var up=_shopUidPhone_(ss, shopCode);
+    var phone=up.phone || _regPhoneByCode_(ss, shopCode);
+    var rec = allUidsForShop(phone, up.uid || uid);
+    if(!rec.length) rec = uidsByShopCodeName_(shopCode, shopName);
+    return { ok:true, sheet:sheets[n], shop:shopName, code:shopCode, phone:phone, items:nItem, total:total, recips:rec.length };
+  }
+  return { ok:false };
+}
+function menuRePushSelected(){
+  var ui = SpreadsheetApp.getUi();
+  var ids = {}, order = [];
+  try{
+    var sh = SpreadsheetApp.getActiveSheet(), nm = sh.getName();
+    if(nm===ORDER_SHEET_NAME || nm===SPECIAL_ORDER_SHEET_NAME){
+      var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return normHead(h); });
+      var oidC = H.indexOf(normHead('orderId'));
+      var rg = sh.getActiveRange();
+      if(oidC>=0 && rg && rg.getLastRow()>=2){
+        var r0 = Math.max(2, rg.getRow()), nR = rg.getNumRows() - (rg.getRow()<2 ? (2-rg.getRow()) : 0);
+        if(nR>0){
+          var v = sh.getRange(r0, oidC+1, nR, 1).getValues();
+          for(var i=0;i<v.length;i++){ var x=String(v[i][0]||'').trim(); if(x && !ids[x]){ ids[x]=1; order.push(x); } }
+        }
+      }
+    }
+  }catch(e){}
+  if(!order.length){
+    var pr = ui.prompt('📨 ส่งสรุปออเดอร์ใหม่',
+      'ยังไม่ได้เลือกแถวในแท็บ "'+ORDER_SHEET_NAME+'" หรือ "'+SPECIAL_ORDER_SHEET_NAME+'"\n\n'+
+      'พิมพ์ orderId ที่จะส่งใหม่ (เช่น ORD1787134122447)\nหลายใบคั่นด้วยคอมมาหรือเว้นวรรค', ui.ButtonSet.OK_CANCEL);
+    if(pr.getSelectedButton()!==ui.Button.OK) return;
+    String(pr.getResponseText()||'').split(/[,\s]+/).forEach(function(x){ x=String(x).trim(); if(x && !ids[x]){ ids[x]=1; order.push(x); } });
+  }
+  if(!order.length){ ui.alert('📨 ส่งสรุปออเดอร์ใหม่','ไม่พบ orderId — ลองคลิกแถวของบิลในชีท order แล้วกดเมนูนี้ใหม่',ui.ButtonSet.OK); return; }
+  if(order.length>20){ ui.alert('📨 ส่งสรุปออเดอร์ใหม่','เลือกมาเกินไป ('+order.length+' ใบ) — ครั้งละไม่เกิน 20 ใบ',ui.ButtonSet.OK); return; }
+
+  var lines=[], sendable=[];
+  for(var k=0;k<order.length;k++){
+    var p=_rePushPreview_(order[k]);
+    if(!p.ok){ lines.push('   ❌ '+order[k]+' : ไม่เจอแถวที่สถานะ "อนุมัติ" ในชีท'); continue; }
+    if(!p.recips){ lines.push('   ⏳ '+order[k]+' : '+p.shop+' — ยังไม่มี User ID (ส่งไม่ได้ ต้องผูกไลน์ก่อน)'); continue; }
+    lines.push('   ✅ '+order[k]+' : '+p.shop+' · '+p.items+' รายการ · '+numFmt(p.total)+' ฿ → เข้าไลน์ '+p.recips+' ปลายทาง');
+    sendable.push(order[k]);
+  }
+  if(!sendable.length){ ui.alert('📨 ส่งสรุปออเดอร์ใหม่', lines.join('\n')+'\n\nไม่มีใบไหนส่งได้', ui.ButtonSet.OK); return; }
+  var yn = ui.alert('📨 ส่งสรุปออเดอร์ใหม่',
+    lines.join('\n')+'\n\nส่งซ้ำ '+sendable.length+' ใบเลยไหม? (ลูกค้าจะได้ข้อความสรุปอีกครั้ง)', ui.ButtonSet.YES_NO);
+  if(yn!==ui.Button.YES) return;
+
+  var okN=0, errL=[];
+  for(var j=0;j<sendable.length;j++){
+    try{ rePushOrder(sendable[j]); okN++; }
+    catch(e){ errL.push('   ❌ '+sendable[j]+' : '+e); }
+  }
+  /* ส่งซ้ำสำเร็จ → มาร์คใบนั้นในสมุดคุมว่า "ส่งแล้ว" ด้วย (ถ้าเคยลงไว้) */
+  try{
+    var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID), pf=pushFailSheet_(ss), lr=pf.getLastRow();
+    if(lr>=2){
+      var oids=pf.getRange(2,3,lr-1,1).getValues();
+      for(var z=0;z<oids.length;z++){
+        var o=String(oids[z][0]).trim();
+        if(sendable.indexOf(o)>=0) pf.getRange(z+2,9).setValue('ส่งแล้ว '+Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM HH:mm'));
+      }
+    }
+  }catch(e){}
+  ui.alert('📨 ส่งสรุปออเดอร์ใหม่', 'ส่งซ้ำสำเร็จ '+okN+' ใบ'+(errL.length?('\n'+errL.join('\n')):''), ui.ButtonSet.OK);
 }
