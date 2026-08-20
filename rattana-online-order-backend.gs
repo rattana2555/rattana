@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.69
+ * Rattana Online Order — Apps Script Backend  v1.70
+ *   v1.70: 🔒 uidsByShopCodeName_ — กัน push สรุปออเดอร์ข้ามสาขา
+ *          รหัสร้านเดียวกันแต่คนละเบอร์ (เจ้ลั้ง วัดคู้/ปากท่อ 7500390343) → เดิมสาขาที่ยังไม่ผูกไลน์
+ *          จะตกไปใช้ uid ของอีกสาขา = สรุปบิลไปเข้าไลน์ผิดร้าน (มีตัวกันชื่อซ้ำอยู่แล้ว แต่ยังไม่กันรหัสซ้ำ)
  *   v1.69: 🔑 getPending กรองด้วย "รหัสร้าน" เพิ่ม (เฉพาะลูกค้าทั่วไป)
  *          เจอจริง 2 ร้านชื่อซ้ำคนละเบอร์: พี่อรุณ (บางจะเกร็ง) · ร้านกันเอง (บ้านสิงห์)
  *          ⚠️ ร้านส่งไม่ใช้ตัวกรองนี้ — วัชรี/จนุรักษ์ แยกรหัสร้านรายสินค้า บิลเดียวมีหลายรหัส
@@ -323,7 +326,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.69-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.70-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -3203,6 +3206,31 @@ function uidsByShopCodeName_(code, name){
         }
       }catch(_e1){}
       if(_hits>1){ Logger.log('[uidsByShopCodeName_] ชื่อร้าน "'+name+'" ซ้ำ '+_hits+' แถว → ไม่ใช้ชื่อจับ uid (กันส่งผิดร้าน)'); name=''; }
+      if(!code && !name) return [];
+    }
+    /* ⭐ v1.70 — กัน push สรุปออเดอร์ข้ามสาขา
+       เคสจริง: เจ้ลั้ง วัดคู้/ปากท่อ ใช้รหัสร้านเดียวกัน (7500390343)
+       → สาขาที่ยังไม่ผูกไลน์ จะตกมาใช้ uid ของอีกสาขา = บิลไปเข้าไลน์ผิดสาขา
+       ⚠️ ตัดสินจาก "สาขา" ไม่ใช่จำนวนเบอร์ — ร้านเดียวที่จดไว้ 2 เบอร์ (เจ้าของ+ลูกน้อง)
+          ต้องยังส่งได้เหมือนเดิม (สาขาว่างทั้งคู่ = ไม่กำกวม) */
+    if(code){
+      var _br={};
+      try{
+        var _s3=getSheetByGid(ss, SPECIAL_SHEET_GID);
+        if(_s3){
+          var _h3=_s3.getRange(1,1,1,_s3.getLastColumn()).getValues()[0].map(function(x){return String(x).trim();});
+          var _ic3=_h3.indexOf('รหัสร้าน'), _ib3=_h3.indexOf('สาขา'), _l3=_s3.getLastRow();
+          if(_ic3>=0 && _l3>=2){
+            var _v3=_s3.getRange(2,1,_l3-1,_s3.getLastColumn()).getValues();
+            for(var _w3=0;_w3<_v3.length;_w3++){
+              if(String(_v3[_w3][_ic3]).replace(/\D/g,'')!==code) continue;
+              _br[ _ib3>=0 ? String(_v3[_w3][_ib3]||'').trim() : '' ] = 1;
+            }
+          }
+        }
+      }catch(_e3){}
+      var _nb=0; for(var _k3 in _br) _nb++;
+      if(_nb>1){ Logger.log('[uidsByShopCodeName_] รหัสร้าน '+code+' มีหลายสาขา ('+_nb+') → ไม่ใช้รหัสจับ uid (กันส่งผิดสาขา)'); code=''; }
       if(!code && !name) return [];
     }
     // 1) ชีทร้านทำราคาพิเศษ (รหัสร้าน / ชื่อร้าน → User ID)
