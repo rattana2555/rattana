@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.77
+ * Rattana Online Order — Apps Script Backend  v1.78
+ *   v1.78: fix HTTP 400 ตัวล้างแถวเบิ้ล - PostgREST ต้องครอบชื่อคอลัมน์ไทยด้วย " ใน select
+ *          (select=...,สถานะจัด -> PGRST100 · ต้องเป็น select=...,%22สถานะจัด%22)
  *   v1.77: 🐛 แถวเบิ้ลใน Supabase — ยืนยันบิลเดียวกัน 2 ครั้งพร้อมกัน ทำให้ mirror วิ่งซ้อน
  *          (อ่านของเดิมได้ว่างทั้งคู่ -> ลบ 0 -> insert คนละรอบ = 2 เท่า · เคสจริง วัดคู้ 109->218 แถว)
  *          แก้: LockService กันวิ่งซ้อน + ตรวจนับ lineId หลัง insert เจอซ้ำลบตัวเกินทันที
@@ -366,7 +368,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.77-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.78-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1940,7 +1942,7 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
    แถวที่ picker มาร์ค "จัดแล้ว" จะถูกเก็บไว้ก่อนเสมอ */
 function _supaDedupOrder_(base, H, HW, oid){
   try{
-    var r = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=id,lineId,%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94&limit=5000',
+    var r = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=id,lineId,%22%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94%22&limit=5000',
                               { method:'get', headers:H, muteHttpExceptions:true });
     if (r.getResponseCode() !== 200) return 0;
     var rows = JSON.parse(r.getContentText()||'[]');
@@ -3132,7 +3134,7 @@ function fixDupLinesAll(dry){
     var base = SUPABASE_URL + '/rest/v1/' + table;
     var rows = [], off = 0;
     for(var p=0;p<40;p++){
-      var r = UrlFetchApp.fetch(base + '?select=id,orderId,lineId,%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94&order=id.asc&limit=1000&offset=' + off,
+      var r = UrlFetchApp.fetch(base + '?select=id,orderId,lineId,%22%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94%22&order=id.asc&limit=1000&offset=' + off,
                                { method:'get', headers:H, muteHttpExceptions:true });
       if(r.getResponseCode()!==200){ L.push(table + ' : อ่านไม่ได้ HTTP ' + r.getResponseCode()); return; }
       var part = JSON.parse(r.getContentText()||'[]');
