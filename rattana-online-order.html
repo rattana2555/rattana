@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.27</title>
+<title>Rattana Online Order v4.28</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -253,6 +253,7 @@ body.dark .pcard .p-chip{color:var(--gold-light);background:rgba(201,168,76,.15)
 @media(min-width:1280px){.fs-card{flex-basis:19%}}
 .fs-off{position:absolute;top:0;left:0;z-index:3;background:#e2564f;color:#fff;font-size:11px;font-weight:800;padding:2px 9px;border-radius:16px 0 10px 0;box-shadow:0 2px 5px rgba(226,86,79,.4)}
 .fs-card .p-price b.fs-price{color:#e2564f}                                /* ราคาลดโชว์แดง (ทับ --text ของ .pcard) */
+.fs-best{position:absolute;top:6px;left:6px;z-index:2;background:#16a34a;color:#fff;font-size:9.5px;font-weight:700;line-height:1.25;padding:3px 7px;border-radius:8px;max-width:86%;white-space:normal;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .fs-full{font-size:11px;color:var(--muted);text-decoration:line-through;font-weight:600}
 body.dark .fs-wrap{background:var(--card-bg,#141d33)}
 body.dark .fs-card .p-price b.fs-price{color:#ff6b63}
@@ -689,7 +690,7 @@ body.head-mode .bn-badge{display:none!important}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.27</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.28</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -2086,7 +2087,10 @@ function dealLockedProduct(name){
     if(!currentCustomer) return null;                     /* v4.18: guest ยังไม่ล็อกอิน = ไม่ต้องล็อกอะไร (requireLogin กันอยู่แล้ว) */
     if(!LOCK_LIST.length || dealsOffFor(currentCustomer)) return null;
     const n=clean(name);
-    for(let i=0;i<LOCK_LIST.length;i++){ if(LOCK_LIST[i].name===n) return lockUnlocked(LOCK_LIST[i])?null:LOCK_LIST[i]; }
+    for(let i=0;i<LOCK_LIST.length;i++){ if(LOCK_LIST[i].name!==n) continue;
+      const f=LOCK_LIST[i];
+      if(!dealWorth(f)) return null;            /* v4.28: ลูกค้ารายนี้ได้ราคานี้อยู่แล้ว = ไม่มีอะไรให้ปลด ไม่ต้องล็อก */
+      return lockUnlocked(f)?null:f; }
   }catch(e){}
   return null;
 }
@@ -3287,24 +3291,23 @@ function renderDealLock(){
   if(!currentCustomer || !LOCK_LIST.length || dealsOffFor(currentCustomer)){ box.style.display='none'; box.innerHTML=''; return; }
   if(!lockOn()){ box.style.display='none'; return; }
   const have=dealSkuCount(), need=lockNeed(), pct=Math.min(100,Math.round(have/need*100)), open=have>=need;
-  /* v4.27: ตัวที่ลูกค้ารายนี้ประหยัด 0 บาท (ร้านส่ง/ซื้อเยอะจนสเต็ปถึงราคาดีลแล้ว) ไม่ต้องโชว์ */
-  const _dl=LOCK_LIST.filter(dealWorth);
-  if(!_dl.length){ box.style.display='none'; box.innerHTML=''; return; }
-  const cards=_dl.map(f=>{
-    const p=f.p, name=f.name, unlocked=lockUnlocked(f);
+  /* v4.28: โชว์ครบทุกใบ — ตัวที่ลูกค้ารายนี้ประหยัด 0 บาท ติดป้ายบอกตรง ๆ ว่าได้ราคานี้อยู่แล้ว */
+  const cards=LOCK_LIST.map(f=>{
+    const p=f.p, name=f.name, worth=dealWorth(f), unlocked=(!worth)||lockUnlocked(f);
     const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER, tint=cardTint(p);
     const uObj=(unitsFor(p).find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
     const dkey=name+'__'+f.unit, dqty=cart[dkey]?cart[dkey].qty:0;
     return `<div class="pcard fs-card dl-card ${unlocked?'':'locked'} ${dqty>0?'in-cart':''}" onclick="${unlocked?`openProduct('${esc(name)}','${f.unit}')`:`dealLockBlock('${esc(name)}')`}">
       <div class="p-thumb" style="background:${tint}">
         <img class="p-img" src="${img}" onerror="this.src='${PLACEHOLDER}'" loading="lazy">
-        ${unlocked?`<span class="fs-off">ลด ${baht(dealSave(f))}</span>`:`<span class="dl-lockbadge">🔒 ลด ${baht(dealSave(f))}</span>`}
+        ${!worth?`<span class="fs-best">😊 คุณได้ราคานี้อยู่แล้ว</span>`
+          :(unlocked?`<span class="fs-off">ลด ${baht(dealSave(f))}</span>`:`<span class="dl-lockbadge">🔒 ลด ${baht(dealSave(f))}</span>`)}
         ${stockBandHtml(p)}
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
         ${quotaBadgeHtml(p,name)}
-        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(dealMyBase(f))}</s><small>/${esc(unitLbl)}</small></div>
+        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b>${worth?`<s class="fs-full">${baht(dealMyBase(f))}</s>`:''}<small>/${esc(unitLbl)}</small></div>
           ${dqty>0
             ? `<div class="p-step" onclick="event.stopPropagation()"><button onclick="event.stopPropagation();changeQty('${esc(dkey)}',-1)">−</button><span>${dqty}</span><button onclick="event.stopPropagation();quickAddUnit('${esc(name)}','${f.unit}',event)">+</button></div>`
             : `<button class="p-add" onclick="quickAddUnit('${esc(name)}','${f.unit}',event)" title="เพิ่มลงตะกร้า"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>`}
@@ -3351,13 +3354,13 @@ function renderFlashSale(){
     return `<div class="pcard fs-card ${dqty>0?'in-cart':''}" onclick="openProduct('${esc(name)}','${f.unit}')">
       <div class="p-thumb" style="background:${tint}">
         <img class="p-img" src="${img}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="event.stopPropagation();openImgZoom(this.src)">
-        <span class="fs-off">ลด ${baht(dealSave(f))}</span>
+        ${dealWorth(f)?`<span class="fs-off">ลด ${baht(dealSave(f))}</span>`:`<span class="fs-best">😊 คุณได้ราคานี้อยู่แล้ว</span>`}
         ${stockBandHtml(p)}
       </div>
       <div class="p-body">
         <div class="p-name">${name}</div>
         ${quotaBadgeHtml(p,name)}
-        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b><s class="fs-full">${baht(dealMyBase(f))}</s><small>/${esc(unitLbl)}</small></div></div>
+        <div class="p-priceRow"><div class="p-price"><b class="fs-price">${baht(f.flashPrice)}</b>${dealWorth(f)?`<s class="fs-full">${baht(dealMyBase(f))}</s>`:''}<small>/${esc(unitLbl)}</small></div></div>
         <div class="p-botrow">
           ${showPack?`<button class="p-chip" onclick="quickAddPack('${esc(name)}',event)"><span class="pf" aria-hidden="true">👉</span>${baht(paU.price)}<span class="pu">/แพ็ค</span></button>`:`<span></span>`}
           ${dqty>0
