@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.29</title>
+<title>Rattana Online Order v4.30</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -691,7 +691,7 @@ body.head-mode .bn-badge{display:none!important}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.29</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.30</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -2381,6 +2381,7 @@ function stockBadge(p){
   return '';
 }
 function stockBandHtml(p){
+  if(skucBlocked(p)) return '<div class="stock-band out">🚫 สินค้าหมด</div>';   /* v4.30: ปิดสินค้า - ลูกค้าเห็นเป็น "หมด" (Surat 21/08) ป้ายนี้ชนะป้ายอื่น */
   const s=stockBadge(p);
   if(s==='out') return '<div class="stock-band out">🚫 สินค้าหมดชั่วคราว</div>';
   if(s==='low') return '<div class="stock-band low">⚠️ สินค้าเหลือน้อย</div>';
@@ -2474,11 +2475,12 @@ function cmpSortKey(a,b){
 function visibleProducts(){
   const wh=displayWarehouse(currentCustomer);
   const alOK=alcoholOK(wh,currentCustomer);          // v3.84: ร้านนี้ซื้อเหล้าจากคลังนี้ได้ไหม (ข้ามเขตไม่ได้)
-  const vkey=wh+'|'+(alOK?'1':'0');                  // ← ต้องอยู่ในคีย์แคชด้วย ไม่งั้นสลับร้านแล้วยังเห็นของร้านก่อน
+  const vkey=wh+'|'+(alOK?'1':'0')+'|'+SKUC.ver;     // ← ต้องอยู่ในคีย์แคชด้วย ไม่งั้นสลับร้านแล้วยังเห็นของร้านก่อน · v4.30: +เวอร์ชันตารางปิดสินค้า
   if(_visCache && _visKey===vkey) return _visCache;   // ⚡ cache: กันเรียงสินค้าซ้ำทุกครั้งที่กด (renderCart/reco/grid เรียกหลายรอบ)
   const base=PRODUCTS.filter(p=>clean(p['PRODUCT NAME']) && hasPrice(p) && isSellable(p,wh) && (alOK || !isAlcohol(p)) && !isPremiumOnly(p));   // ร้านพิเศษ = กรองตามคลังจริงเหมือน ROO · v4.03: ตัดของพรีเมียม (แถมได้ ขายไม่ได้)
   const cr=catSalesRank(wh);
-  const keyed=base.map(p=>({p,out:stockBadge(p)==='out',s:salesForWh(p,wh),k:sortKeyOf(p,wh,cr)}));
+  // v4.30: สินค้าที่จัดซื้อสั่งปิด = แสดงแบบ "หมดชั่วคราว" (ซ่อนตอนเดินดู เสิร์ชเจอพร้อมป้าย) - Surat เคาะ 21/08
+  const keyed=base.map(p=>({p,out:stockBadge(p)==='out'||skucBlocked(p),s:salesForWh(p,wh),k:sortKeyOf(p,wh,cr)}));
   // ⭐ v4.06: เรียง RANK สินค้า → หมวดที่ขายดี → ขนาด (เดิมเรียงยอดขายรายตัวล้วน ๆ)
   const avail=keyed.filter(x=>!x.out).sort(cmpSortKey);
   // หมดชั่วคราว → เรียงเกณฑ์เดียวกัน แล้ว "แทรกกระจายสม่ำเสมอทั่วทั้งลิสต์" (ไม่กองท้าย ลูกค้าจะได้ไม่เจอหน้าหมดติดกันยาวๆ)
@@ -2506,7 +2508,8 @@ function filteredProducts(){
   if(specialFilter==='promo') list=list.filter(p=>promosFor(p).length);
   if(activeCat!=='ทั้งหมด') list=list.filter(p=>clean(p['CAT GROUP'])===activeCat);
   if(searchTerm){ const q=searchTerm.toLowerCase();
-    list=list.filter(p=>(clean(p['PRODUCT NAME'])+clean(p['SHORT NAME'])+clean(p['CAT BRAND'])+clean(p['CAT GROUP'])).toLowerCase().includes(q));
+    // v4.30: +alias ของ skuแทน - พิมพ์ชื่อ/รหัสตัวเก่าแล้วเจอตัวแทน
+    list=list.filter(p=>(clean(p['PRODUCT NAME'])+clean(p['SHORT NAME'])+clean(p['CAT BRAND'])+clean(p['CAT GROUP'])+skucAliasOf(p)).toLowerCase().includes(q));
   } else if(_outSet && _outSet.size){
     /* ⭐ v3.80: เดินดูเฉยๆ (หน้ารวม/หมวดหมู่/โปร&ใหม่) → ไม่โชว์สินค้าที่ "หมดชั่วคราว"
        แต่ถ้า "ค้นหา" ยังเจอเหมือนเดิม พร้อมป้าย 🚫 สินค้าหมดชั่วคราว → ลูกค้าที่ตามหาของตัวนั้นรู้ว่าหมด
@@ -2540,13 +2543,13 @@ function scrollCard(p,tag,isNew){
     </div></div>`;
 }
 function renderPromoScroll(){
-  const feat=visibleProducts().map(p=>({p,promo:promosFor(p)})).filter(x=>x.promo.length).slice(0,20);
+  const feat=visibleProducts().map(p=>({p,promo:promosFor(p)})).filter(x=>x.promo.length&&!skucBlocked(x.p)).slice(0,20);   // v4.30: ตัวที่ปิดไม่เข้าแถบแนะนำ (แนะนำของที่สั่งไม่ได้ = กวนลูกค้าเปล่า ๆ)
   const sec=document.getElementById('promoSection'), box=document.getElementById('promoScroll');
   if(!feat.length){ sec.style.display='none'; return; } sec.style.display='block';
   box.innerHTML=feat.map(({p,promo})=>scrollCard(p,'🎁 '+promo[0],false)).join('');
 }
 function renderNewScroll(){
-  const list=newestProducts().slice(0,20);
+  const list=newestProducts().filter(p=>!skucBlocked(p)).slice(0,20);   // v4.30: ตัวที่ปิดไม่เข้าแถบสินค้าใหม่
   const sec=document.getElementById('newSection'), box=document.getElementById('newScroll');
   if(!list.length){ sec.style.display='none'; return; } sec.style.display='block';
   box.innerHTML=list.map(p=>scrollCard(p,'🆕 สินค้าใหม่',true)).join('');
@@ -2810,10 +2813,26 @@ function onScanHit(text){
   }
   /* v4.03: สแกนเจอของพรีเมียม (ของแถม) → ไม่เปิดหน้าสินค้า กันเลี่ยงการซ่อนด้วยการสแกนบาร์โค้ด */
   if(e && isPremiumOnly(e.p)){ setScanHint('🎁 สินค้านี้เป็น <b>ของแถม</b> ไม่มีจำหน่าย<small>จะได้รับเมื่อซื้อสินค้าที่เข้าเงื่อนไขโปรโมชั่นค่ะ</small>','bad'); return false; }
+  /* v4.30: สแกนเจอตัวที่จัดซื้อสั่งปิด → เตือนแล้วพาไปที่การ์ด (ไม่เงียบ ไม่เด้งกลับ) · มีตัวแทน = เปิดตัวแทนให้เลย */
+  if(e && skucBlocked(e.p)){
+    _scanBusy=true;
+    const _cp=e.p, _cn=clean(_cp['PRODUCT NAME']);
+    closeScan().then(()=>{ if(skucReplFor(_cp)) skucDeny(_cp); else skucJumpToCard(_cn); });
+    return true;
+  }
   if(e){
     _scanBusy=true;
     const nm=clean(e.p['PRODUCT NAME']);
     closeScan().then(()=>{ openProduct(nm, e.type); showToast('พบสินค้า: '+nm,'success'); });
+    return true;
+  }
+  /* v4.30: บาร์โค้ดไม่อยู่ในระบบแล้ว แต่จัดซื้อทำคู่ skuแทน ไว้ → เปิดตัวใหม่ให้ (ค้นรหัสเก่าต้องเจอตัวใหม่) */
+  const _rc=clCode(text);
+  const _rq=skucResolve(SKUC.replByCode && (SKUC.replByCode.get(_rc)||SKUC.replByCode.get(_rc.replace(/^0+/,''))));
+  if(_rq && !skucBlocked(_rq) && !isPremiumOnly(_rq)){
+    _scanBusy=true;
+    const _rn=clean(_rq['PRODUCT NAME']);
+    closeScan().then(()=>{ openProduct(_rn); showToast('สินค้าเปลี่ยนรุ่น เปิดตัวใหม่ให้ - เช็คหน่วยก่อนสั่งค่ะ','warning'); });
     return true;
   }
   /* ⭐ v3.86: ไม่มีบาร์โค้ดนี้ในระบบ → เตือนให้ชัด · v3.87: มีปุ่มแนะนำสินค้าให้กดต่อได้เลย */
@@ -2923,15 +2942,22 @@ async function sgSend(){
 /* สินค้าแนะนำ (ทดแทนตัวที่หมด): หมวด (CAT GROUP) เดียวกัน + ยังมีสต๊อก (ไม่หมด) + แบรนด์เดียวกันก่อน, ของเต็มก่อนของใกล้หมด */
 function recommendFor(p, limit){
   const grp=clean(p['CAT GROUP']), brand=clean(p['CAT BRAND']), name=clean(p['PRODUCT NAME']);
-  if(!grp) return [];
-  const cands=visibleProducts().filter(x=> clean(x['PRODUCT NAME'])!==name
-    && clean(x['CAT GROUP'])===grp && stockBadge(x)!=='out');
+  const cands=!grp?[]:visibleProducts().filter(x=> clean(x['PRODUCT NAME'])!==name
+    && clean(x['CAT GROUP'])===grp && stockBadge(x)!=='out' && !skucBlocked(x));   // v4.30: ห้ามแนะนำตัวที่ปิดเป็นตัวทดแทน
   cands.sort((a,b)=>{
     const sb=(clean(b['CAT BRAND'])===brand?1:0)-(clean(a['CAT BRAND'])===brand?1:0);
     if(sb) return sb;
     return (stockBadge(a)==='low'?1:0)-(stockBadge(b)==='low'?1:0);
   });
-  return cands.slice(0, limit||8);
+  let out=cands.slice(0, limit||8);
+  /* v4.30: ตัวนี้หมด/ถูกปิด + จัดซื้อกำหนดตัวแทนไว้ (skuแทน) -> ตัวแทนขึ้นการ์ดแรกเสมอ */
+  try{
+    if(stockBadge(p)==='out'||skucBlocked(p)){
+      const q=skucReplFor(p);
+      if(q && stockBadge(q)!=='out') out=[q].concat(out.filter(x=>x!==q)).slice(0, limit||8);
+    }
+  }catch(e){}
+  return out;
 }
 function recommendHtml(p){
   const recs=recommendFor(p,8); if(!recs.length) return '';
@@ -2964,6 +2990,7 @@ function openProduct(name,preferType,hideRec,keepStack){
   if(!requireLogin()) return;            // ยังไม่ลงทะเบียน → ดูรายละเอียดไม่ได้
   const p=findProduct(name); if(!p) return;
   if(isPremiumOnly(p)){ showToast('🎁 สินค้านี้เป็นของแถม ไม่มีจำหน่ายค่ะ','warning'); return; }   // v4.03
+  if(skucBlocked(p)){ skucDeny(p); return; }   // v4.30: จัดซื้อสั่งปิดขาย - นี่คือด่านจริง (มีตัวแทน = เปิดตัวแทนให้)
   if(!keepStack) pdStack=[];             // entry ปกติ (คลิกการ์ด/สแกน/ประวัติ) → เริ่ม breadcrumb ใหม่
   const units=unitsFor(p); const promo=promosFor(p);
   const _inCartU=(cart[name+'__PA']?'PA':(cart[name+'__CS']?'CS':''));   // สินค้านี้อยู่ในตะกร้าหน่วยไหน (แพ็คมาก่อน ให้ตรงกับการ์ด)
@@ -3066,6 +3093,7 @@ function confirmAddToCart(){
   const key=pd.name+'__'+u.type;
   if(removedItems[key]){ delete removedItems[key]; saveRemoved(); }   // กดเพิ่มใหม่ = ยกเลิกสถานะ "ไม่อนุมัติ" เดิม
   const existed=!!cart[key];
+  if(!existed && skucBlocked(p)){ showToast(SKUC_MSG,'warning'); return; }   /* v4.30: กันเพิ่มใหม่ - ของเดิมในตะกร้ายังแก้/ลบได้ (ตั้งใจ) */
   if(!quotaAllow(p, u.type, pd.qty, existed?'set':'add', key)) return;   /* v4.23: ด่านโควต้า */
   if(!cart[key]) cart[key]={key,name:pd.name,type:u.type,unitName:u.name,unitDetail:u.detail,price:u.price,tiers:u.tiers||null,barcode:u.barcode,img:imgUrl(p['SKU_USAGE']),promo:promosFor(p),qty:0};
   // ⭐ v3.95: ติดที่มาเฉพาะตอน "เข้าตะกร้าครั้งแรก" — ของที่อยู่ในตะกร้าอยู่แล้วถือว่าลูกค้าตั้งใจซื้อเอง ไม่ใช่ผลของการ์ด
@@ -3084,6 +3112,7 @@ function quickAdd(name,ev){
   if(!requireLogin()) return;
   const p=findProduct(name); if(!p) return;
   if(isPremiumOnly(p)){ showToast('🎁 สินค้านี้เป็นของแถม ไม่มีจำหน่ายค่ะ','warning'); return; }   // v4.03
+  if(skucBlocked(p)){ showToast(SKUC_MSG,'warning'); return; }   // v4.30: ปิดสินค้า
   const u=unitsFor(p)[0];   // หน่วยเริ่มต้น = ลัง(CS) ถ้ามี ไม่งั้นตัวแรกที่ขายได้ (เหมือน default หน้ารายละเอียด)
   const key=name+'__'+u.type;
   if(!quotaAllow(p, u.type, 1, 'add')) return;                          /* v4.23 */
@@ -3098,6 +3127,7 @@ function quickAddPack(name,ev){
   if(ev) ev.stopPropagation();
   if(!requireLogin()) return;
   const p=findProduct(name); if(!p) return;
+  if(skucBlocked(p)){ showToast(SKUC_MSG,'warning'); return; }   // v4.30: ปิดสินค้า
   const u=unitsFor(p).find(x=>x.type==='PA'); if(!u) return;
   const key=name+'__PA';
   if(!quotaAllow(p, 'PA', 1, 'add')) return;                            /* v4.23 */
@@ -3272,6 +3302,7 @@ function quickAddUnit(name,type,ev){   // เพิ่ม 1 ชิ้นหน�
   if(!requireLogin()) return;
   const p=findProduct(name); if(!p) return;
   if(isPremiumOnly(p)){ showToast('🎁 สินค้านี้เป็นของแถม ไม่มีจำหน่ายค่ะ','warning'); return; }   // v4.03
+  if(skucBlocked(p)){ showToast(SKUC_MSG,'warning'); return; }   // v4.30: ปิดสินค้า
   if(type===((FLASH_MAP[name+'__'+type]||{}).unit) && dealLockBlock(name)) return;   /* 🔒 กันเฉพาะปุ่ม + ในแถบดีล */
   const u=unitsFor(p).find(x=>x.type===type)||unitsFor(p)[0]; if(!u) return;
   const key=name+'__'+u.type;
@@ -3293,7 +3324,7 @@ function renderDealLock(){
   if(!lockOn()){ box.style.display='none'; return; }
   const have=dealSkuCount(), need=lockNeed(), pct=Math.min(100,Math.round(have/need*100)), open=have>=need;
   /* v4.28: โชว์ครบทุกใบ — ตัวที่ลูกค้ารายนี้ประหยัด 0 บาท ติดป้ายบอกตรง ๆ ว่าได้ราคานี้อยู่แล้ว */
-  const cards=LOCK_LIST.map(f=>{
+  const cards=LOCK_LIST.filter(f=>{ try{ return !skucBlocked(f.p); }catch(e){ return true; } }).map(f=>{   /* v4.30: ตัวที่จัดซื้อสั่งปิด ไม่ขึ้นแถบดีล */
     const p=f.p, name=f.name, worth=dealWorth(f), unlocked=(!worth)||lockUnlocked(f);
     const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER, tint=cardTint(p);
     const uObj=(unitsFor(p).find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
@@ -3341,7 +3372,7 @@ function renderFlashSale(){
   const box=document.getElementById('flashSale'); if(!box) return;
   if(!currentCustomer || !FLASH_LIST.length){ box.style.display='none'; box.innerHTML=''; if(_flashTimer){clearInterval(_flashTimer);_flashTimer=null;} return; }
   if(!flashOn()){ box.style.display='none'; return; }   // มีแฟลชแต่กำลังค้นหา/เลือกหมวด/หน้าโปร → ซ่อน (โชว์เฉพาะหน้าแรก) — คงเนื้อหาไว้ กลับมาโชว์ได้
-  const cards=FLASH_LIST.map(f=>{
+  const cards=FLASH_LIST.filter(f=>{ try{ return !skucBlocked(f.p); }catch(e){ return true; } }).map(f=>{   /* v4.30: ตัวที่จัดซื้อสั่งปิด ไม่ขึ้นแถบแฟลช */
     const p=f.p, name=f.name;
     const img=imgUrl(p['SKU_USAGE'])||PLACEHOLDER; const tint=cardTint(p);
     const _u=unitsFor(p); const uObj=(_u.find(x=>x.type===f.unit))||{}; const unitLbl=uObj.detail||uObj.name||(f.unit==='PA'?'แพ็ค':'ลัง');
@@ -3519,21 +3550,27 @@ function renderCartHistory(){
   if(!currentCustomer){ box.innerHTML=''; return; }
   if(_history===null){ box.innerHTML='<div class="hist-load">⏳ กำลังโหลดสินค้าที่เคยสั่ง...</div>'; return; }
   const visSet=new Set(visibleProducts());
-  const sugg=[];
+  const sugg=[], _sgSeen=new Set();
   for(const x of _history){
     const name=clean(x.product_name); if(!name||inCartByName(name)) continue;   // รอบนี้สั่งแล้ว → ข้าม
-    const p=findProduct(name)||((barcodeEntry(x.barcode)||{}).p);
-    if(!p||!visSet.has(p)) continue;                                            // ต้องยังขายได้ในคลังร้าน
-    sugg.push({x,p});                                                           // (เรียงตามซื้อบ่อยมาแล้วจาก fetchHistory)
+    let p=findProduct(name)||((barcodeEntry(x.barcode)||{}).p), rp=false;
+    /* v4.30: ตัวที่เคยซื้อถูกปิดขาย → เสนอ "ตัวแทนจากจัดซื้อ" (skuแทน) แทน · ไม่มีตัวแทน = ไม่ขึ้น (ไม่แนะนำของที่สั่งไม่ได้) */
+    if(p && skucBlocked(p)){
+      const q=skucReplFor(p);
+      p=(q && !inCartByName(clean(q['PRODUCT NAME'])))?q:null; rp=!!p;
+    }
+    if(!p||!visSet.has(p)||_sgSeen.has(p)) continue;                            // ต้องยังขายได้ในคลังร้าน
+    _sgSeen.add(p);
+    sugg.push({x,p,rp});                                                        // (เรียงตามซื้อบ่อยมาแล้วจาก fetchHistory)
   }
   if(!sugg.length){ box.innerHTML=''; return; }
   const DEFAULT=5, PER=20;   // ย่อ=5 · กางดูเพิ่ม=หน้าละ 20 (ไม่ยาวรวดเดียว ลูกค้าไม่ต้องเลื่อนสุด)
-  const card=({x,p})=>{
+  const card=({x,p,rp})=>{
     const nm=clean(p['PRODUCT NAME']); const pr=priceOf(p); const word=unitWord(pr.unit,pr.unit);
     return `<div class="hist-card">
       <img class="hist-img" src="${imgUrl(p['SKU_USAGE'])||PLACEHOLDER}" onerror="this.src='${PLACEHOLDER}'" loading="lazy" onclick="openImgZoom(this.src)">
-      <div class="hist-info"><div class="hist-name">${nm}</div><div class="hist-price">${baht(pr.value)} <small>/${word}</small></div></div>
-      <button class="hist-add" onclick="addFromHistory('${esc(nm)}','${esc(x.barcode||'')}','${esc(x.unit||'')}',RECO_HIST)">+ สั่ง</button>
+      <div class="hist-info"><div class="hist-name">${nm}</div>${rp?`<div class="muted" style="font-size:11px">ตัวแทนของ ${clean(x.product_name)} (หมด)</div>`:''}<div class="hist-price">${baht(pr.value)} <small>/${word}</small></div></div>
+      <button class="hist-add" onclick="addFromHistory('${esc(nm)}','${rp?'':esc(x.barcode||'')}','${rp?'':esc(x.unit||'')}',RECO_HIST)">+ สั่ง</button>
     </div>`;
   };
   let shown, foot='', top='';
@@ -3606,6 +3643,7 @@ async function loadDistrictReco(){
 function preloadCartData(){
   if(isHead(currentCustomer)) return;      /* v4.22 */
   try{ quotaBoot(); }catch(e){}            /* v4.23: โหลดกติกาโควต้าเบื้องหลัง (ไม่บล็อกหน้าจอ) */
+  try{ skucBoot(); }catch(e){}             /* v4.30: รีเฟรชตารางปิดสินค้า/skuแทน (ttl เช็คข้างใน) */
   if(!currentCustomer) return;
   const paint=()=>{ try{ const v=document.getElementById('viewCart'); if(v&&v.classList.contains('active')){ renderCartHistory(); renderDistrictReco(); } }catch(e){} };
   try{ loadHistory().then(paint,()=>{}); }catch(e){}
@@ -3649,7 +3687,7 @@ function renderDistrictReco(){
   if(_bought) _bought.forEach(bc=>{ const e=barcodeEntry(bc); if(e&&e.p) exclP.add(e.p); });   // ★ บาร์โค้ดเคยซื้อทั้งหมด → resolve เป็น product แล้วตัด (แก้เคสองุ่นหลุด top 60)
   Object.values(cart).forEach(i=>{ const p=findProduct(clean(i.name))||((barcodeEntry(clean(i.barcode))||{}).p); if(p) exclP.add(p); });
   const seen=new Set(), picks=[];
-  const take=(bc,name,buyers,pct,scope)=>{ if(picks.length>=5) return; const p=(bc?(barcodeEntry(bc)||{}).p:null)||findProduct(clean(name)); if(!p||!visSet.has(p)||exclP.has(p)||seen.has(p)) return; seen.add(p); picks.push({p, nm:clean(p['PRODUCT NAME']), bc, buyers, pct, scope}); };
+  const take=(bc,name,buyers,pct,scope)=>{ if(picks.length>=5) return; const p=(bc?(barcodeEntry(bc)||{}).p:null)||findProduct(clean(name)); if(!p||!visSet.has(p)||exclP.has(p)||seen.has(p)||skucBlocked(p)) return; seen.add(p); picks.push({p, nm:clean(p['PRODUCT NAME']), bc, buyers, pct, scope}); };   /* v4.30: ตัวที่ปิดไม่เข้าลิสต์แนะนำ */
   // 1) อำเภอก่อน — ไล่ยอดลงลึก (ข้ามของที่เคยซื้อไปเรื่อยๆ ไม่ใช่แค่ท็อป) จนได้ 5 หรือหมดอำเภอ
   _dreco.filter(r=>!String(r['ประเภทร้าน']||'').trim())
     .map(r=>({ bc:String(r['รหัสสินค้า']||'').replace(/^BC-/i,'').trim(), name:r['ชื่อสินค้า'], buyers:_drecoNum(r['ร้านที่ซื้อ']), pct:_drecoNum(r['%เข้าถึง']), baht:_drecoNum(r['ยอดขายบาท']) }))
@@ -3716,7 +3754,7 @@ function renderCart(){
   // แสดงของแถมไว้ใต้สินค้าที่ซื้อทันที
   const allSel=items.every(i=>isSel(i.key));
   const head=`<label class="cart-selall"><input type="checkbox" class="ci-chk" ${allSel?'checked':''} onchange="setSelAll(this.checked)"> เลือกทั้งหมด <span class="muted">(${selectedItems().length}/${items.length})</span></label>`;
-  list.innerHTML=quotaCartStrip() + head + items.map(i=> itemHtml(i)
+  list.innerHTML=skucCartStrip() + quotaCartStrip() + head + items.map(i=> itemHtml(i)   /* v4.30: แถบสินค้าที่ถูกปิดค้างในตะกร้า มาก่อนแถบโควต้า */
     + activeGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,false)).join('')
     + grayGifts.filter(g=>g.fromKey===i.key).map(g=>giftHtml(g,true)).join('') ).join('');
   sum.style.display='block';
@@ -4155,6 +4193,212 @@ function quotaAllow(p, unitType, qty, mode, cartKey){
   if(g.lock){ showToast(quotaMsg(g),'error'); return false; }
   showToast(quotaMsg(g)+' (โหมดเตือน)','warning');
   return true;
+}
+
+/* ==================================================================================
+   ⛔ ปิดสินค้า + 🔁 skuแทน (v4.30) - ใช้ชีทเดียวกับ Sales App (v8.522-8.525)
+   ----------------------------------------------------------------------------------
+   จัดซื้อสั่ง "ปิดการขาย" สินค้าบางตัว = ห้ามขายใหม่ทุกทาง ไม่มีโหมดเตือน ไม่มีขออนุมัติ
+   (คนละเรื่องกับโควต้าที่ "ขายได้แต่จำกัดจำนวน" - อย่าเอากฎ fail ของสองเรื่องนี้มาปนกัน)
+   แหล่ง: ไฟล์ Purchase Actions (QCFG.quotaSheet) แท็บ `ปิดสินค้า` - อ่านอย่างเดียว ห้ามเขียน
+     `รหัสสินค้า` = บาร์โค้ดหน่วยไหนก็ได้ -> ปิดสินค้าตัวนั้นทั้งตัวทุกหน่วย (เทียบครบ EA/PA/BP/CS)
+     `ชื่อสินค้า` = ป้ายให้คนอ่าน มี prefix แปลก ๆ (1113227@...) ห้าม match ด้วยชื่อ
+     `Warehouses` ว่าง / * / ALL = ปิดทุกคลัง · `W1,W4` = เฉพาะคลังนั้น
+     หลายแถวรหัสเดียวกัน = รวมคลัง · มีแถวไหนว่าง = ชนะ ปิดหมดทุกคลัง
+   ⚠️ คอลัมน์รหัสเป็น type "number" จริง (ตรวจ 20-21/08) gviz คืน 8.851012632587E12
+      -> ทุกรหัสต้องผ่าน clCode() ก่อนเทียบเสมอ ห้ามเทียบ raw string
+   Surat เคาะ 21/08: ลูกค้าเห็นเป็น "สินค้าหมด" เหมือนของหมดชั่วคราว (v3.80)
+     = ซ่อนตอนเดินดูหน้ารวม/หมวด · ค้นหา/สแกนเจอพร้อมป้ายหมด · ไม่ใช้คำว่า "ปิดการขาย" กับลูกค้า
+
+   แท็บ `skuแทน` (จัดซื้อ): คู่สินค้าตัวแทน - Surat เคาะ 21/08 "ทำเลยรอบนี้"
+   ⚠️ ข้อมูลจริงไม่ใช่ old->new ทางเดียวแบบที่ Sales App เขียนไว้:
+      47/53 แถวไม่มีรหัส (มีแต่ชื่อ) · หลายคู่เป็นคู่สลับสองทาง (สามแม่ครัว ซาร์ดีน<->แมกเคอเรล)
+      และมีแถวชี้ตัวเอง -> ห้ามซ่อนตัวเก่า/สลับเงียบ ๆ เด็ดขาด ใช้เป็น "ตัวเสนอ" เท่านั้น:
+      ① กด/สแกนตัวที่ปิด -> เปิดตัวแทนให้ (บอกก่อน + เตือนถ้าหน่วยต่าง เช่น แพ็ก6 -> เดี่ยว)
+      ② ตัวที่หมด -> ตัวแทนขึ้นเป็นการ์ดแรกใน "สินค้าแนะนำ" หน้ารายละเอียด
+      ③ เคยซื้อ (หน้าตะกร้า): ตัวที่ปิดสลับเป็นการ์ดตัวแทน (ติดป้ายบอก)
+      ④ ค้นชื่อตัวเก่า/สแกนรหัสเก่าที่หลุดระบบแล้ว -> เจอตัวแทน
+      จับคู่ด้วยรหัส (clCode) ก่อน · ไม่มีรหัส = ชื่อตรงเป๊ะเท่านั้น (จับไม่ได้ = แถวนั้นเฉย ๆ ห้ามเดา)
+
+   กฎ fail 2 ทางไม่เหมือนกัน (จุดที่ผิดบ่อย):
+     โหลดชีทไม่ได้/ไม่มีแท็บ = ไม่ปิดอะไรเลย ขายปกติ (ชีทล่มแล้วปิดทั้งแคตตาล็อก = ทั้งบริษัทขายไม่ได้)
+     เจอแถวปิดแล้ว แต่ไม่รู้คลังของออเดอร์ = ปิดไว้ก่อน (จัดซื้อสั่งชัดแล้ว ปล่อยหลุด = ต้องยกเลิกออเดอร์ทีหลัง)
+   ห้าม: บล็อกของที่อยู่ในตะกร้าจนแก้/ลบไม่ได้ (changeQty/setQty ไม่มีด่าน - ตั้งใจ) ·
+         บล็อกประวัติ/สรุปออเดอร์ · แตะของแถม (computeGifts) · ลบของออกจากตะกร้าเอง (ลูกค้ากดเอง)
+   ================================================================================== */
+const SKUC={ idx:null, hitByName:null, repl:null, replByCode:null, alias:null,
+             ts:0, ttl:300000, busy:false, p:null, ver:0 };   /* ttl 5 นาที - จัดซื้อสั่งปิดต้องมีผลเร็ว ไม่ใช่รอครึ่งชั่วโมง */
+const SKUC_MSG='สินค้าหมดค่ะ';   /* คำที่ลูกค้าเห็น (Surat 21/08: "ขึ้นว่า สินค้าหมด") */
+/* ล้างรหัสจากชีท - กัน 8.851012632587E12 / 8,851,012,632,587 / 8851012632587.0 */
+function clCode(v){
+  let s=String(v==null?'':v).trim();
+  if(!s) return '';
+  s=s.replace(/[,\s]/g,'');
+  if(/e\+?\d+$/i.test(s)){ const n=Number(s); if(isFinite(n)) s=n.toFixed(0); }
+  return s.replace(/\.0+$/,'');
+}
+function skucRows(t){ const ix=qIdx(t.cols); return t.rows.map(r=>{ const o={}; for(const k in ix){ if(k) o[k]=r[ix[k]]; } return o; }); }
+async function skucBoot(force){
+  if(SKUC.busy) return SKUC.p;
+  if(!force && SKUC.ts && Date.now()-SKUC.ts<SKUC.ttl) return;
+  SKUC.busy=true;
+  SKUC.p=(async()=>{
+  try{
+    const [closed,repl]=await Promise.all([
+      qGviz(QCFG.quotaSheet,{sheet:'ปิดสินค้า'}).then(skucRows),
+      qGviz(QCFG.quotaSheet,{sheet:'skuแทน'}).then(skucRows)
+        .catch(e=>{ console.warn('[skuc] skuแทน:',e&&e.message); return null; })   /* แท็บแทนล้ม = ข้ามเฉพาะส่วนเสนอ */
+    ]);
+    const idx=new Map();
+    (closed||[]).forEach(r=>{
+      const code=clCode(r['รหัสสินค้า']); if(!code) return;
+      const wh=String(r['Warehouses']||'').trim();
+      const whs=(!wh||wh==='*'||wh.toUpperCase()==='ALL')?null
+        :wh.split(/[,|\/]/).map(x=>x.trim().toUpperCase()).filter(Boolean);
+      const prev=idx.get(code);
+      if(!prev){ idx.set(code,{whs:whs,name:String(r['ชื่อสินค้า']||'').trim()}); return; }
+      if(!prev.whs||!whs){ prev.whs=null; return; }                          /* แถวไหนสั่งปิดทุกคลัง = ชนะ */
+      whs.forEach(w=>{ if(prev.whs.indexOf(w)<0) prev.whs.push(w); });
+    });
+    SKUC.idx=idx;
+    if(repl){
+      const m=new Map(), byCode=new Map();
+      repl.forEach(r=>{
+        const oName=clean(r['ชื่อสินค้า']), oCode=clCode(r['รหัสสินค้า']);
+        const tName=clean(r['ชื่อสินค้าทดแทน']), tCode=clCode(r['รหัสสินค้าทดแทน']);
+        if((!tName&&!tCode)||(!oName&&!oCode)) return;
+        if(oName && oName===tName) return;                                   /* แถวชี้ตัวเอง (เจอจริง: แม็กกี้รุ่นตัวแถม) */
+        const tgt={code:tCode,name:tName};
+        if(oCode) byCode.set(oCode,tgt);
+        if(oName){ m.set(oName,tgt); const s=oName.replace(/^\d+@/,''); if(s&&s!==oName) m.set(s,tgt); }
+      });
+      SKUC.repl=m; SKUC.replByCode=byCode;
+    }
+    SKUC.ts=Date.now(); SKUC.ver++;
+    skucIndexProducts();
+    _visCache=null;                                    /* ลิสต์เปลี่ยน (ซ่อน/เลิกซ่อน) - ล้าง memo แล้ววาดใหม่ */
+    try{ renderProducts(); renderStrips(); }catch(e){}
+    try{ const v=document.getElementById('viewCart'); if(v&&v.classList.contains('active')){ renderCart(); renderCartHistory(); } }catch(e){}
+    if(idx.size) console.log('[skuc] ปิดสินค้า '+idx.size+' รหัส · skuแทน '+((SKUC.repl&&SKUC.repl.size)||0)+' คู่');
+  }catch(e){
+    /* โหลดครั้งแรกไม่ได้ = ไม่ปิดอะไรเลย (fail-open) · รีเฟรชไม่ได้ = ใช้ข้อมูลเดิมไปก่อน
+       (ต่างจากสเปคที่ล้างเป็น index ว่าง - เน็ตสะดุดแป๊บเดียวแล้วของที่ปิดกลับมาขายได้ อันตรายกว่าข้อมูลเก่า 5 นาที) */
+    console.warn('[skuc] โหลดไม่ได้ - '+(SKUC.idx?'ใช้ข้อมูลเดิมไปก่อน':'ไม่ปิดอะไรเลย (fail-open)'),e&&e.message);
+  }finally{ SKUC.busy=false; SKUC.p=null; }
+  })();
+  return SKUC.p;
+}
+/* แปลง "รหัสที่ปิด" -> "ชื่อสินค้าที่ปิด" ผ่าน BARCODE_INDEX (รหัสหน่วยเดียวปิดทั้งตัวทุกหน่วย)
+   + สร้าง alias ค้นหาของ skuแทน · เรียกซ้ำหลัง skucBoot และหลัง applyData (BARCODE_INDEX สร้างใหม่) */
+function skucIndexProducts(){
+  const m=new Map();
+  try{
+    if(SKUC.idx && SKUC.idx.size && (PRODUCTS||[]).length){
+      SKUC.idx.forEach((hit,code)=>{
+        const e=findByScan(code); if(!e||!e.p) return;            /* รหัสไม่อยู่ในระบบแล้ว = ไม่มีอะไรให้ปิด */
+        const nm=clean(e.p['PRODUCT NAME']); if(!nm) return;
+        const prev=m.get(nm);
+        if(!prev){ m.set(nm,{whs:hit.whs?hit.whs.slice():null,name:hit.name}); return; }
+        if(!prev.whs||!hit.whs){ prev.whs=null; return; }
+        hit.whs.forEach(w=>{ if(prev.whs.indexOf(w)<0) prev.whs.push(w); });
+      });
+    }
+  }catch(e){}
+  SKUC.hitByName=m;
+  const al=new Map();                                             /* ชื่อตัวแทน -> ข้อความชื่อ/รหัสตัวเก่า (ต่อเข้า search text) */
+  try{
+    const put=(tgt,extra)=>{ const q=skucResolve(tgt); if(!q) return;
+      const k=clean(q['PRODUCT NAME']); al.set(k,(al.get(k)||'')+' '+extra); };
+    if(SKUC.repl) SKUC.repl.forEach((tgt,oName)=>put(tgt,oName));
+    if(SKUC.replByCode) SKUC.replByCode.forEach((tgt,oCode)=>put(tgt,oCode));
+  }catch(e){}
+  SKUC.alias=al;
+}
+function skucAliasOf(p){ return (SKUC.alias && SKUC.alias.get(clean(p['PRODUCT NAME'])))||''; }
+/* target {code,name} -> แถวสินค้าจริง (จับด้วยรหัสก่อน ชื่อตรงเป๊ะเป็นรอง - ห้าม fuzzy) */
+function skucResolve(tgt){
+  if(!tgt) return null;
+  let q=null;
+  if(tgt.code){ const e=findByScan(tgt.code); if(e) q=e.p; }
+  if(!q && tgt.name) q=findProduct(tgt.name)||findProduct(String(tgt.name).replace(/^\d+@/,''));
+  return q||null;
+}
+/* แถวปิดของสินค้านี้ (null = ไม่ปิด/ยังไม่โหลด = ปล่อยผ่าน) */
+function skucHit(p){
+  if(!p||!SKUC.hitByName||!SKUC.hitByName.size) return null;
+  return SKUC.hitByName.get(clean(p['PRODUCT NAME']))||null;
+}
+/* ด่านจริง: สินค้านี้ถูกปิดขายสำหรับคลังที่จะส่งออเดอร์นี้ไหม */
+function skucBlocked(p){
+  const hit=skucHit(p); if(!hit) return false;
+  if(!hit.whs||!hit.whs.length) return true;                      /* ไม่ระบุคลัง = ปิดทุกคลัง */
+  let my=''; try{ my=String(displayWarehouse(currentCustomer)||'').toUpperCase(); }catch(e){}
+  if(!my) return true;                                            /* เจอแถวปิดแต่ไม่รู้คลัง = ปิดไว้ก่อน (§5) */
+  return hit.whs.indexOf(my)>=0;
+}
+/* ตัวแทนที่ใช้ได้จริงของสินค้าตัวนี้ (null = ไม่มี/ตัวแทนเองก็ปิด-เป็นของแถม-ไม่มีราคา) */
+function skucReplFor(p){
+  if(!p||!SKUC.repl) return null;
+  const nm=clean(p['PRODUCT NAME']);
+  let tgt=SKUC.repl.get(nm)||null;
+  if(!tgt && SKUC.replByCode && SKUC.replByCode.size){
+    for(const k of ['CODE EA','CODE PA','CODE BP','CODE CS']){
+      const c=clCode(p[k]); if(!c) continue;
+      tgt=SKUC.replByCode.get(c)||SKUC.replByCode.get(c.replace(/^0+/,''))||null;
+      if(tgt) break;
+    }
+  }
+  const q=skucResolve(tgt);
+  if(!q||q===p||clean(q['PRODUCT NAME'])===nm) return null;
+  if(isPremiumOnly(q)||skucBlocked(q)) return null;
+  try{ if(!hasPrice(q)) return null; }catch(e){}
+  return q;
+}
+/* หน่วยตัวแทนต่างจากตัวเดิมไหม (คู่จริงมีเปลี่ยนหน่วย: เบอร์ดี้ แพ็ก6 -> เดี่ยว = ราคาต่าง 6 เท่า) */
+function skucUnitDiff(p,q){
+  try{ return clean(p['UNIT CS'])!==clean(q['UNIT CS']) || numOr0(p['QTY CS'])!==numOr0(q['QTY CS']); }
+  catch(e){ return true; }
+}
+/* กดสินค้าที่ปิด: มีตัวแทน = เปิดตัวแทนให้เลย · ไม่มี = บอกว่าหมด (ไม่เงียบ) */
+function skucDeny(p){
+  const q=skucReplFor(p);
+  if(q){
+    showToast(skucUnitDiff(p,q)?'สินค้าหมด เปิดตัวแทนให้ - หน่วยต่างจากตัวเดิม เช็คก่อนสั่งค่ะ'
+                               :'สินค้าหมด เปิดสินค้าตัวแทนให้แล้วค่ะ','warning');
+    openProduct(clean(q['PRODUCT NAME']));
+    return;
+  }
+  showToast(SKUC_MSG,'warning');
+}
+/* สแกน/ลิงก์เจอตัวที่ปิดแต่ไม่มีตัวแทน -> พาไปที่การ์ดผ่านช่องค้นหา (ลูกค้าเห็นว่าเป็นตัวที่ตั้งใจหา แต่หมด) */
+function skucJumpToCard(name){
+  try{
+    goShop();
+    const si=document.getElementById('searchInput'); if(si) si.value=name;
+    onSearch();
+  }catch(e){}
+  showToast(SKUC_MSG,'warning');
+}
+/* แถบแดงในตะกร้า: มีของที่ถูกปิดค้างอยู่ (ใส่ไว้ก่อนจัดซื้อสั่งปิด) - ให้ลูกค้าจัดการเอง ห้ามลบให้อัตโนมัติ */
+function skucCartStrip(){
+  let bad=[];
+  try{ bad=Object.values(cart).filter(i=>{ const p=findProduct(i.name); return p&&skucBlocked(p); }); }catch(e){}
+  if(!bad.length) return '';
+  return bad.map(i=>'<div class="q-alert"><div><b>สินค้าหมด - ส่งบิลไม่ได้</b><br>'+esc(i.name)
+      +'<br><span class="muted">'+(isSel(i.key)?'เอาออกจากบิล หรือเอาติ๊กออกเพื่อเก็บไว้ก่อน':'เอาติ๊กออกแล้ว - ส่งบิลที่เหลือได้')+'</span></div>'
+      +(isSel(i.key)?('<button class="btn btn-outline btn-sm" onclick="skucDropItem(\''+esc(i.key)+'\')">เอาออกจากบิล</button>'):'')
+      +'</div>').join('');
+}
+function skucDropItem(key){
+  if(!cart[key]) return;
+  cancelItem(key); saveCart(); syncOrderNow();                    /* ทางเดียวกับลูกค้ากดลบเอง -> ชีทขึ้น "ไม่อนุมัติ" */
+  renderProducts(); renderCart(); renderCartBadge(); renderCartHistory(); renderStrips();
+  showToast('เอาสินค้าออกจากบิลแล้วค่ะ','success');
+}
+/* ด่านสุดท้ายตอนกดส่ง - เช็คเฉพาะที่ติ๊ก (เอาติ๊กออก = ไม่ส่ง = รายการอื่นไปต่อได้) */
+function skucFinalCheck(){
+  try{ return selectedItems().filter(i=>{ const p=findProduct(i.name); return p&&skucBlocked(p); }); }
+  catch(e){ return []; }
 }
 
 /* ===================== NAV ===================== */
@@ -4752,6 +4996,14 @@ async function submitOrder(force){
       showToast(_m+' (โหมดเตือน)','warning');
     }
   }catch(e){ console.warn('[quota] ด่านสุดท้ายข้าม (fail-open)',e); }
+  /* ⛔ v4.30 ด่านสุดท้ายปิดสินค้า - ตรวจซ้ำทั้งใบเสมอ (ตะกร้าค้างข้ามวันได้ จัดซื้ออาจสั่งปิดหลังลูกค้าใส่ตะกร้า)
+     ยังไม่เคยโหลด/ข้อมูลเก่าเกิน ttl → รอโหลดก่อนตัดสิน · โหลดไม่ได้จริง ๆ = fail-open ตามกฎ (ไม่บล็อก) */
+  try{ if(!SKUC.ts || Date.now()-SKUC.ts>SKUC.ttl) await skucBoot(true); }catch(e){}
+  const _cb=skucFinalCheck();
+  if(_cb.length){
+    showToast('มีสินค้าหมด '+_cb.length+' รายการในบิล - เอาออกหรือเอาติ๊กออกก่อนค่ะ','error');
+    goCart(); renderCart(); return;
+  }
   if(!force){ const near=computeNearPromos(), nearCase=computeNearCase(), nearDeal=computeNearDeal();
     if(near.length||nearCase.length||nearDeal){ showNearPromoDialog(near,nearCase,nearDeal); return; } }   // ใกล้ได้แถม/ใกล้ครบลัง/ใกล้ได้ราคาดีล → เตือนก่อน (กันพลาดส่วนลด)
   const orderId=draftOrderId();   // ใช้ orderId เดิมของ draft (ที่ sync รออนุมัติราคา ไว้แล้ว) → ยืนยันทับเป็นอนุมัติราคา
@@ -5039,6 +5291,7 @@ async function postGAS(payload,opts){
 /* ===================== REFRESH / BOOT ===================== */
 async function refreshData(){
   const b=document.getElementById('btnRefresh'); b.disabled=true; b.style.transition='transform .6s'; b.style.transform='rotate(360deg)';
+  SKUC.ts=0; try{ skucBoot(true); }catch(e){}   /* v4.30: กดโหลดใหม่ต้องดึงตารางปิดสินค้าใหม่ด้วย (ไม่งั้นค่าเก่าค้างทั้ง session - Sales App เจอบั๊กนี้มาแล้ว) */
   await loadAll(true);
   b.disabled=false; setTimeout(()=>{b.style.transform='';b.style.transition='';},600);
   showToast('อัพเดทข้อมูลแล้ว ✓','success');
@@ -5130,6 +5383,7 @@ function applyData(prod,promo,users,cust,ea,whmap,special,rubclaim,override,spec
   if(whmap) WH_BY_AREA=whmap;   // map พื้นที่→WH ส่วนใหญ่ (โชว์สินค้าตามคลังของพื้นที่ร้าน)
   if(dcwh && Object.keys(dcwh).length) DC_WH=dcwh;   // ⭐ v3.91: รหัสเซลล์ → คลังส่ง (Data Center) — ต้องมาก่อน renderAll ไม่งั้นกรองสินค้าผิดคลัง
   buildBarcodeIndex(); buildPromoIndex(); buildSpecialPriceIndex(); buildFlashIndex();
+  try{ skucIndexProducts(); }catch(e){}   // v4.30: BARCODE_INDEX สร้างใหม่ → แปลงรหัสที่ปิดเป็นชื่อสินค้าใหม่ด้วย
   refreshCurrentCustomer();   // ดึงข้อมูลร้านล่าสุดจากชีท (ที่อยู่/เซลล์/คลัง/สถานะ)
   try{ dropBlockedFromCart(); }catch(e){}   // ⭐ v3.92: ตะกร้าในเครื่องมีเหล้าข้ามเขตค้าง (ใส่ไว้ก่อนมีกฎ) → เอาออกทันทีที่รู้จังหวัดร้าน
   try{ dropPremiumFromCart(); }catch(e){}   // v4.03: ของพรีเมียมค้างในตะกร้าเครื่องนี้
@@ -5183,6 +5437,10 @@ async function boot(){
   try{ fillLoginHelp(); }catch(e){}   // v3.90: เติมปุ่มทักแชท/โทร ในกล่องช่วยเหลือหน้าเข้าสู่ระบบ
   try{ initTweakGate(); }catch(e){}   // v4.05: ประตูเข้าแผงปรับหน้าตา (แอดมินเท่านั้น)
   try{ await loadUiTweak(); }catch(e){}   // v4.05: โหลด+ใช้ค่าหน้าตาที่บันทึกไว้ (พังก็ใช้ค่าเริ่มต้น)
+  /* v4.30: ยิงโหลดตารางปิดสินค้าก่อนโหลดสินค้า (ตารางจิ๋ว ~3 แถว เสร็จก่อนแคตตาล็อกเปิดให้ค้นแน่)
+     + เช็คทุก 1 นาที (ttl 5 นาทีเช็คใน skucBoot เอง) → จัดซื้อลบแถว/เพิ่มแถว มีผลใน ≤5 นาทีโดยลูกค้าไม่ต้องทำอะไร */
+  try{ skucBoot(); }catch(e){}
+  try{ setInterval(()=>{ try{ if(!document.hidden) skucBoot(); }catch(e){} },60000); }catch(e){}
   await loadAll(false);
 }
 boot();
