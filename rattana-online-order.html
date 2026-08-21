@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.30</title>
+<title>Rattana Online Order v4.31</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -691,7 +691,7 @@ body.head-mode .bn-badge{display:none!important}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.30</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.31</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -1163,15 +1163,19 @@ function isSpecial(c){ return !!(c && c._special); }
    ก่อนให้สาขากดยืนยัน แต่ล็อกอินได้ทีละเบอร์ · และเบอร์เจ้าของ (0888911955) ดันอยู่ใน
    ชีทลงทะเบียนลูกค้า "ทั่วไป" → เข้าแล้วสั่งของลงแท็บ order ผิดสเต็ป (ORD1787196074998)
    🔒 หัวร้าน = ดูอย่างเดียว ไม่มีตะกร้า สั่ง/แก้/ยืนยันแทนสาขาไม่ได้ (กันตะกร้าปนกันเด็ดขาด) */
+/* ⛔ v4.31 (Surat 21/08): "เอาหัวร้านออกก่อน ยังไม่ทำ" — ปิดทางเข้าโหมดหัวร้านทุกทาง
+   โค้ดทั้งฟีเจอร์ยังอยู่ครบ (ผ่านเทสแล้ว) · จะเปิดใช้ = เปลี่ยนบรรทัดนี้เป็น true บรรทัดเดียว */
+const HEAD_ON=false;
 let HEAD_PHONES=[], _headPhP=null;
 function isHead(c){ return !!(c && c._head); }
 function loadHeadPhones(){            /* ยิงครั้งเดียวต่อ session · คืนแค่ "เบอร์" ไม่มี uid/กลุ่ม */
+  if(!HEAD_ON) return Promise.resolve(HEAD_PHONES);   /* v4.31: ปิดอยู่ = ลิสต์ว่างเสมอ ไม่ยิง backend */
   if(_headPhP) return _headPhP;
   _headPhP=(async()=>{ try{ const r=await jsonpGet({action:'headPhones'},9000);
       if(r&&r.ok&&Array.isArray(r.phones)) HEAD_PHONES=r.phones.map(digits).filter(Boolean); }catch(e){} return HEAD_PHONES; })();
   return _headPhP;
 }
-function isHeadPhone(ph){ ph=digits(ph); return !!ph && HEAD_PHONES.indexOf(ph)>=0; }
+function isHeadPhone(ph){ ph=digits(ph); return HEAD_ON && !!ph && HEAD_PHONES.indexOf(ph)>=0; }
 async function headLoginByPhone(ph){
   ph=digits(ph); if(!ph) return null;
   const r=await jsonpGet({action:'headLogin', phone:ph}, 15000);
@@ -1181,6 +1185,7 @@ async function headLoginByPhone(ph){
            branches:(h.branches||[]), shopCode:'', uid:clean(window._lineUid||'') };
 }
 async function headLoginByUid(uid){
+  if(!HEAD_ON) return null;   /* v4.31: ปิดหัวร้าน */
   uid=clean(uid); if(!uid) return null;
   const r=await jsonpGet({action:'headLogin', uid:uid}, 15000);
   if(!(r&&r.ok&&r.head)) return null;
@@ -1729,8 +1734,11 @@ async function resolveLogin(){
   let uid = await tryLiff(); if(!uid) uid=getUrlUid();
   if(uid) window._lineUid=uid;
   if(currentCustomer){
-    if(isHead(currentCustomer)){ applyHeadUI(); goSummary(); startHeadRefresh(); return; }   /* v4.22: session หัวร้าน */
-    ensureUidLinked(currentCustomer); return;   // มี session อยู่แล้ว → แค่ผูก uid ใหม่ถ้ามี
+    if(isHead(currentCustomer)){
+      if(HEAD_ON){ applyHeadUI(); goSummary(); startHeadRefresh(); return; }   /* v4.22: session หัวร้าน */
+      currentCustomer=null; try{ localStorage.removeItem('rop_customer'); }catch(e){}   /* v4.31: ปิดหัวร้านแล้ว - session หัวร้านเก่าถือว่าออกจากระบบ (ไปเข้าเบอร์สาขาแทน) */
+    }
+    if(currentCustomer){ ensureUidLinked(currentCustomer); return; }   // มี session อยู่แล้ว → แค่ผูก uid ใหม่ถ้ามี
   }
   if(uid){
     const spU=specialByUid(uid);                                           // v4.21
