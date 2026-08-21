@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.76
+ * Rattana Online Order — Apps Script Backend  v1.77
+ *   v1.77: 🐛 แถวเบิ้ลใน Supabase — ยืนยันบิลเดียวกัน 2 ครั้งพร้อมกัน ทำให้ mirror วิ่งซ้อน
+ *          (อ่านของเดิมได้ว่างทั้งคู่ -> ลบ 0 -> insert คนละรอบ = 2 เท่า · เคสจริง วัดคู้ 109->218 แถว)
+ *          แก้: LockService กันวิ่งซ้อน + ตรวจนับ lineId หลัง insert เจอซ้ำลบตัวเกินทันที
  *   v1.76: 📋 action=shopOrders — แท็บสรุปออเดอร์ของ "ร้านตัวเอง" ทุกร้าน
  *          🐛 เดิม getOrdersFor อ่านแค่แท็บ order -> ร้านส่งทุกร้านเปิดแท็บ 📋 มาเจอว่าง
  *          คืนทั้ง "ยังไม่ยืนยัน" (ตะกร้าร่วม) และ "ยืนยันแล้ว 14 วัน" พร้อมรายการสินค้า
@@ -363,7 +366,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.76-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.77-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1735,7 +1738,17 @@ function onOrderEdit(e) {
 }
 
 // อ่านทุกแถวของ orderId จากชีท → มิเรอร์ลง Supabase 1:1 (ลบทุกแถว orderId นี้ + insert ชุดล่าสุดจากชีท)
+/* 🔐 v1.77 — mirror ต้องวิ่งทีละตัว
+   ตัวนี้เป็น delete-then-insert ซึ่ง "ไม่ปลอดภัยเมื่อวิ่งซ้อน": ถ้า 2 คำขอของบิลเดียวกันมาพร้อมกัน
+   ทั้งคู่จะอ่านของเดิมได้ว่าง -> ลบ 0 แถว -> insert คนละรอบ = แถวเบิ้ล 2 เท่า
+   (เคสจริง 20/08 วัดคู้ ORD1787197900840 : ชีท 109 แถว -> Supabase 218 แถว ยอดเงินเบิ้ล) */
 function syncOrderIdToSupabase(sh, headers, orderId, table) {
+  var _lk = null;
+  try { _lk = LockService.getScriptLock(); if (!_lk.tryLock(45000)) { _lk = null; Logger.log('[supaSync] รอคิวไม่ทัน ข้ามรอบนี้ · บิล '+orderId); return; } } catch(_eL){ _lk = null; }
+  try { return _syncOrderIdToSupabase_(sh, headers, orderId, table); }
+  finally { if (_lk) { try{ _lk.releaseLock(); }catch(_e2){} } }
+}
+function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   if (!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0) return;
   if (!orderId) return;
   table = table || 'roo_sales';
@@ -1904,6 +1917,8 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
     }
     okIns = (code >= 200 && code < 300);
   }
+  /* v1.77: insert ผ่านแล้ว ตรวจซ้ำอีกชั้น - 1 รหัสบรรทัดต้องมีแถวเดียว (ซ่อมตัวเองแม้ล็อกหลุด) */
+  if (okIns) { try{ _supaDedupOrder_(base, H, HW, _oid); }catch(_eD){} }
   if (!okIns) {
     // กู้คืนของเดิมกลับ ดีกว่าปล่อยให้บิลหายไปเฉยๆ (ชีทยังเป็นแหล่งจริง — sync รอบหน้าจะทับให้ถูกเอง)
     var restored = 0;
@@ -1920,6 +1935,37 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
 
 /* ⭐ v1.25 — แจ้งเตือนเมื่อมิเรอร์ Supabase ล้ม (เดิมล้มเงียบสนิท ไม่มีใครรู้จนกว่าจะมีคนทัก)
    เข้า Logger เสมอ + เด้ง Discord ห้องออเดอร์ (จำกัด 10 นาที/ครั้ง กันสแปมตอนล่มยาว) */
+/* 🩹 v1.77 — ตรวจซ้ำหลัง insert: 1 รหัสบรรทัด (lineId) ต้องมีแถวเดียว
+   ถ้าเจอซ้ำ (ล็อกหลุด / คำขอเก่าที่ค้างมา) ลบตัวเกินทิ้งทันที เก็บ id น้อยสุดไว้
+   แถวที่ picker มาร์ค "จัดแล้ว" จะถูกเก็บไว้ก่อนเสมอ */
+function _supaDedupOrder_(base, H, HW, oid){
+  try{
+    var r = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=id,lineId,%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94&limit=5000',
+                              { method:'get', headers:H, muteHttpExceptions:true });
+    if (r.getResponseCode() !== 200) return 0;
+    var rows = JSON.parse(r.getContentText()||'[]');
+    var by = {}, extra = [];
+    for (var i=0;i<rows.length;i++){
+      var lid = String(rows[i]['lineId']||'');
+      if (!/^ORD\d+-\d+$/.test(lid)) continue;          /* แถวเก่าที่ lineId เป็น uid = ไม่ใช่รหัสบรรทัด ห้ามแตะ */
+      (by[lid] || (by[lid]=[])).push(rows[i]);
+    }
+    for (var k in by){
+      var g = by[k]; if (g.length < 2) continue;
+      var keep = null;
+      for (var j=0;j<g.length;j++) if (String(g[j]['สถานะจัด']||'').trim()) { keep = g[j]; break; }
+      if (!keep){ keep = g[0]; for (var j2=1;j2<g.length;j2++) if (Number(g[j2].id) < Number(keep.id)) keep = g[j2]; }
+      for (var j3=0;j3<g.length;j3++) if (g[j3].id !== keep.id) extra.push(g[j3].id);
+    }
+    if (!extra.length) return 0;
+    for (var c=0;c<extra.length;c+=120){
+      var part = extra.slice(c, c+120);
+      UrlFetchApp.fetch(base + '?id=in.(' + part.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+    }
+    Logger.log('[supaSync] 🩹 ลบแถวเบิ้ล ' + extra.length + ' แถว · บิล ' + oid);
+    return extra.length;
+  }catch(e){ Logger.log('[supaDedup] '+e); return 0; }
+}
 function _supaAlert_(msg, detail) {
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
   /* ⭐ v1.41: กันสแปม — เดิมใช้ ScriptProperties (อ่านแล้วค่อยเขียน) พอหลาย execution ยิงพร้อมกัน
@@ -3070,6 +3116,72 @@ function menuSetupHead(){
   ui.alert('หัวร้าน', L.join('\n'), ui.ButtonSet.OK);
 }
 
+/* ═══ 🩹 v1.77 — ล้างแถวเบิ้ลใน Supabase ทั้งตาราง (สแกนเอง ไม่ต้องใส่เลขบิล) ═══
+ * กติกา: 1 รหัสบรรทัด (lineId แบบ ORD...-001) = 1 แถว
+ *   - กลุ่มไหนมีแถวที่ picker มาร์ค "จัดแล้ว" -> เก็บแถวนั้น
+ *   - ไม่งั้นเก็บ id น้อยสุด (แถวแรกที่เข้าไป)
+ *   - แถวเก่าที่ lineId ไม่ใช่รูปแบบ ORD...-nnn (บางแถวเก็บ LINE uid ไว้) = ไม่แตะเลย
+ * dry = true -> ดูอย่างเดียวไม่ลบ
+ */
+function fixDupLinesAll(dry){
+  if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0) return 'ยังไม่ตั้งค่า SUPABASE';
+  var H  = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY };
+  var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
+  var L = [], grand = 0;
+  ['roo_special_sales','roo_sales'].forEach(function(table){
+    var base = SUPABASE_URL + '/rest/v1/' + table;
+    var rows = [], off = 0;
+    for(var p=0;p<40;p++){
+      var r = UrlFetchApp.fetch(base + '?select=id,orderId,lineId,%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94&order=id.asc&limit=1000&offset=' + off,
+                               { method:'get', headers:H, muteHttpExceptions:true });
+      if(r.getResponseCode()!==200){ L.push(table + ' : อ่านไม่ได้ HTTP ' + r.getResponseCode()); return; }
+      var part = JSON.parse(r.getContentText()||'[]');
+      rows = rows.concat(part); off += 1000;
+      if(part.length < 1000) break;
+    }
+    var by = {};
+    for(var i=0;i<rows.length;i++){
+      var lid = String(rows[i]['lineId']||'');
+      if(!/^ORD\d+-\d+$/.test(lid)) continue;
+      (by[lid] || (by[lid]=[])).push(rows[i]);
+    }
+    var extra = [], bills = {};
+    for(var k in by){
+      var g = by[k]; if(g.length < 2) continue;
+      var keep = null;
+      for(var j=0;j<g.length;j++) if(String(g[j]['สถานะจัด']||'').trim()){ keep = g[j]; break; }
+      if(!keep){ keep = g[0]; for(var j2=1;j2<g.length;j2++) if(Number(g[j2].id) < Number(keep.id)) keep = g[j2]; }
+      for(var j3=0;j3<g.length;j3++) if(g[j3].id !== keep.id){ extra.push(g[j3].id); bills[g[j3].orderId] = (bills[g[j3].orderId]||0)+1; }
+    }
+    L.push('── ' + table + ' : ' + rows.length + ' แถว · เจอแถวเบิ้ล ' + extra.length + ' แถว จาก ' + Object.keys(bills).length + ' บิล');
+    Object.keys(bills).forEach(function(o){ L.push('     ' + o + '  เกิน ' + bills[o] + ' แถว'); });
+    if(dry || !extra.length) return;
+    var done = 0;
+    for(var c=0;c<extra.length;c+=120){
+      var part2 = extra.slice(c, c+120);
+      try{
+        var d = UrlFetchApp.fetch(base + '?id=in.(' + part2.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+        if(d.getResponseCode()>=200 && d.getResponseCode()<300) done += part2.length;
+        else L.push('     ลบไม่สำเร็จ HTTP ' + d.getResponseCode());
+      }catch(e){ L.push('     ลบพัง: ' + e); }
+    }
+    grand += done;
+    L.push('     >>> ลบแล้ว ' + done + ' แถว');
+  });
+  var msg = (dry ? 'ดูอย่างเดียว (ยังไม่ลบ)' : ('ล้างแถวเบิ้ลเสร็จ รวม ' + grand + ' แถว')) + '\n\n' + L.join('\n');
+  Logger.log(msg);
+  return msg;
+}
+function menuPreviewDupLines(){ var ui=SpreadsheetApp.getUi(); ui.alert('ดูก่อน: แถวเบิ้ลใน Supabase', fixDupLinesAll(true), ui.ButtonSet.OK); }
+function menuFixDupLines(){
+  var ui = SpreadsheetApp.getUi();
+  var c = ui.alert('ล้างแถวเบิ้ลใน Supabase',
+    'จะเก็บไว้บรรทัดละ 1 แถว แล้วลบตัวเกินทิ้ง\n(แถวที่มาร์ค "จัดแล้ว" จะถูกเก็บไว้ก่อนเสมอ)\n\nชีทเป็นแหล่งข้อมูลจริง กู้คืนได้ตลอด — ยืนยันไหม',
+    ui.ButtonSet.YES_NO);
+  if(c !== ui.Button.YES) return;
+  ui.alert('ล้างแถวเบิ้ลใน Supabase', fixDupLinesAll(false), ui.ButtonSet.OK);
+}
+
 /* ═══ 📋 v1.76 — สรุปออเดอร์ของ "ร้านตัวเอง" (ทุกร้าน ทั้งร้านส่งและลูกค้าทั่วไป) ═══
  * เดิม getOrdersFor เปิดอ่านแค่แท็บ `order` -> ร้านส่งเปิดแท็บ 📋 มาเจอว่างเปล่ามาตลอด
  * ตัวนี้สแกน **ทั้ง 2 แท็บ** (บิลที่หลุดผิดแท็บก็ยังเห็น) แล้วคืน 2 ก้อน
@@ -3187,7 +3299,9 @@ function onOpenMenu(){
       .addToUi();
     /* ⭐ v1.46 — เมนูซ่อมข้อมูล: กดจากในชีทได้เลย ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน */
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
-      .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase', 'menuFixDupBills')
+      .addItem('👀 ดูก่อน: แถวเบิ้ลใน Supabase (สแกนเอง)', 'menuPreviewDupLines')
+      .addItem('🩹 ล้างแถวเบิ้ลใน Supabase (สแกนเอง)', 'menuFixDupLines')
+      .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase (ลิสต์เก่า)', 'menuFixDupBills')
       .addItem('2️⃣ ดันข้อมูลชีท → Supabase ทั้งหมด (กดซ้ำได้)', 'menuResyncSupabase')
       .addSeparator()
       .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
