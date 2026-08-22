@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.80
+ * Rattana Online Order — Apps Script Backend  v1.81
+ *   v1.81: 📣 บิลว่างที่ถูกปัดทิ้ง = เด้งแจ้ง Discord ห้องออเดอร์ (ร้าน/เบอร์/เลขบิล) — Surat: "ออเดอร์หายก็ตามไม่ได้"
+ *          เดิม v1.80 ปัดทิ้งเงียบ ๆ (มีแค่ Logger) → แอดมินไม่รู้ว่ามีลูกค้าพยายามสั่งแล้วบิลว่าง จะได้โทรตามได้
  *   v1.80: 🔔 กันสรุปไลน์/Discord เบิ้ล + กันบิล 0 รายการ (เคสจริง 21/08: ปรีชาวิลล่า x3 · ภาคิน x2 + บิล 0 บาท)
  *          - executions ที่วิ่งซ้อน (ลูกค้ากดยืนยันรัว/กดใหม่ตอนเห็น "เน็ตไม่เสถียร") เขียนชีทปลอดภัยอยู่แล้ว (update-in-place)
  *            แต่ push ไม่มีตัวกัน -> จองสิทธิ์ push ต่อ (ร้าน+เนื้อบิล+เลขบิล) ใน ScriptProperties ก่อนยิงเสมอ
@@ -375,7 +377,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.80-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.81-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1643,7 +1645,25 @@ function handleOrder(d) {
      และบิลว่าง orderSignature = '' จึงหลุดตัวกันซ้ำทุกชั้นด้วย */
   var _nApproved = 0;
   (d.items || []).forEach(function(it){ if (typeKey(it.type) !== 'แถม' && String(it.status || d.status || '') === 'อนุมัติ') _nApproved++; });
-  if (!_nApproved) { Logger.log('[handleOrder] empty order ignored: ' + (d.orderId||'') + ' (' + (d.customerName||'') + ')'); return { ok:true, message:'empty order ignored', empty:true }; }
+  if (!_nApproved) {
+    Logger.log('[handleOrder] empty order ignored: ' + (d.orderId||'') + ' (' + (d.customerName||'') + ')');
+    /* 📣 v1.81 — บิลว่างต้อง "ตามได้" ไม่ใช่หายเงียบ: เด้งห้องออเดอร์กลางให้แอดมินโทรตามลูกค้า
+       (กันเด้งซ้ำต่อบิล 10 นาที — แอปเก่าอาจ retry รัว) · ตะกร้าจริงของลูกค้ายังอยู่ในเครื่องเสมอ (v4.32 ไม่ล้างแล้ว) */
+    try {
+      var _ec = CacheService.getScriptCache(), _ek = 'emptyord_' + String(d.orderId||d.phone||'');
+      if (!_ec.get(_ek)) {
+        _ec.put(_ek, '1', 600);
+        if (DISCORD_WEBHOOK_ORDER && DISCORD_WEBHOOK_ORDER.indexOf('PASTE') < 0)
+          UrlFetchApp.fetch(DISCORD_WEBHOOK_ORDER, { method:'post', contentType:'application/json', muteHttpExceptions:true,
+            payload: JSON.stringify({ username:'Roo', embeds:[{ title:'🫙 บิลว่างถูกปัดทิ้ง — โทรตามลูกค้าด้วย', color:0xE8A33D,
+              description: '**ร้าน :** ' + (d.customerName||'-') + (d.phone?(' ('+d.phone+')'):'')
+                + '\n**เลขที่ :** ' + (d.orderId||'-')
+                + '\nแอปส่งบิลที่ไม่มีรายการมา (ตะกร้าโดนล้างระหว่างยืนยัน/แอปเวอร์ชันเก่ากว่า v4.32)'
+                + '\nไม่ได้เขียนชีท ไม่ได้แจ้งลูกค้า - ของจริงยังอยู่ในเครื่องลูกค้า ให้เปิดแอปใหม่แล้วกดส่งอีกครั้ง' }] }) });
+      }
+    } catch (_eA) {}
+    return { ok:true, message:'empty order ignored', empty:true };
+  }
   // ── กันออเดอร์เบิ้ลจากหลายเครื่อง/กดซ้ำ: ร้านเดียวกัน + รายการเหมือนเดิม ภายใน 2 นาที = ซ้ำ → ไม่เขียน/ไม่ push ซ้ำ ──
   var phone = String(d.phone||'').replace(/\D/g,'');
   var dedupKey = phone || String(d.uid||'').trim() || String(d.shopCode||'').trim();   // ไม่มีเบอร์ก็กันซ้ำได้ (uid/รหัสร้าน)
