@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.78
+ * Rattana Online Order — Apps Script Backend  v1.79
+ *   v1.79: 🏪 เมนู "ย้ายบิลไป Order ร้านส่ง" — บิลที่ลูกค้าร้านส่งเผลอสั่งเป็นลูกค้าทั่วไป (เบอร์ไม่ตรงชีทร้านพิเศษ)
+ *          ย้ายทั้งบิล + คิดราคาใหม่ตาม Step ของร้าน + เติมรหัสร้าน/เซลล์/คลัง/รูท + sync Supabase 2 ตาราง
+ *          (เคสจริง 22/08: ปรีชาวิลล่า ORD1787324080358 ฿87,174 ลงแท็บ order ราคาปกติ)
  *   v1.78: fix HTTP 400 ตัวล้างแถวเบิ้ล - PostgREST ต้องครอบชื่อคอลัมน์ไทยด้วย " ใน select
  *          (select=...,สถานะจัด -> PGRST100 · ต้องเป็น select=...,%22สถานะจัด%22)
  *   v1.77: 🐛 แถวเบิ้ลใน Supabase — ยืนยันบิลเดียวกัน 2 ครั้งพร้อมกัน ทำให้ mirror วิ่งซ้อน
@@ -368,7 +371,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.78-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.79-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -3291,6 +3294,225 @@ function menuCancelOrder(){
   ui.alert('ยกเลิกบิลทั้งใบ', cancelOrderById(res.getResponseText()), ui.ButtonSet.OK);
 }
 
+/* ═══ 🏪 v1.79 — ย้ายบิลจากแท็บ order → "Order ร้านส่ง" + คิดราคาใหม่ตาม Step ของร้าน ═══
+ * ใช้กับ: ร้านส่งที่ลงทะเบียน/สั่งด้วยเบอร์ที่ "ไม่ตรง" กับชีทร้านทำราคาพิเศษ → เข้าเป็นลูกค้าทั่วไป
+ * บิลเลยลงแท็บ order ราคาปกติ (เคสจริง 22/08: ปรีชาวิลล่า 0616355161 แต่ชีทมาร์ค 0616354292)
+ * ⚠️ ก่อนย้าย ต้องแก้ "เบอร์" ในชีทร้านทำราคาพิเศษให้เป็นเบอร์ที่ลูกค้าใช้จริงก่อน — ตัวย้ายอ่านร้านจากเบอร์นั้น
+ * ทำอะไร (ต่อบิล): คิดราคาใหม่ = PRICE {Step} ตามหน่วยบรรทัด (ราคาเดิมที่ถูกกว่า = คงไว้ ห้ามแพงขึ้น)
+ *   + เติม รหัสร้าน/ชื่อร้าน/เซลล์/รหัสเซลล์/คลัง/ชื่อรูท/วันส่ง ตามร้านส่ง → append ลง Order ร้านส่ง
+ *   → ลบแถวต้นทาง → sync Supabase ทั้ง roo_sales (ลบ) และ roo_special_sales (เพิ่ม)
+ * กันพลาด: บิลที่ Picker "จัดแล้ว" (เช็ค Supabase) = ไม่ย้าย · มีหน้าสรุปให้ดูก่อนยืนยันเสมอ */
+var STOCK_SHEET_ID_MV = '16mYDqAqqJma-_0vCIAajy6bcjdOZ7F6VagxkdkqAB2I';   // Stocksync (PDDT) gid 635140262
+function _mvClean_(v){
+  var s = String(v == null ? '' : v).trim().replace(/[,\s]/g, '');
+  if (/e\+?\d+$/i.test(s)) { var n = Number(s); if (isFinite(n)) s = n.toFixed(0); }
+  return s.replace(/\.0+$/, '');
+}
+function _mvLevel_(u){
+  var m = String(u || '').match(/\((CS|BPA|BP|PA|EA)\)\s*$/i);
+  if (!m) return '';
+  var lv = m[1].toUpperCase(); return lv === 'BPA' ? 'BP' : lv;
+}
+function _mvColLetter_(i){ var s = ''; i = i + 1; while (i > 0){ var r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+/* ราคาตาม Step จาก Stocksync: bc(ล้างแล้ว) -> {EA,PA,BP,CS} — gviz csv 2 จังหวะ (หัวก่อน แล้ว select 8 คอลัมน์ทุกแถว)
+   ⚠️ จงใจไม่ใช้ where — คอลัมน์ CODE เป็น number ได้ where เทียบ string จะคืน 0 แถวเงียบ ๆ (กับดักเดียวกับ ROO v4.25) */
+function _mvStepPrices_(step){
+  var base = 'https://docs.google.com/spreadsheets/d/' + STOCK_SHEET_ID_MV + '/gviz/tq?tqx=out:csv&gid=635140262&tq=';
+  var hdr = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent('limit 0'), { muteHttpExceptions: true }).getContentText())[0]
+              .map(function(h){ return String(h || '').trim(); });
+  var need = ['CODE EA', 'CODE PA', 'CODE BP', 'CODE CS', 'PRICE ' + step + ' EA', 'PRICE ' + step + ' PA', 'PRICE ' + step + ' BP', 'PRICE ' + step + ' CS'];
+  var pos = need.map(function(n){ return hdr.indexOf(n); });
+  for (var pi = 0; pi < pos.length; pi++){ if (pos[pi] < 0) throw new Error('Stocksync ไม่มีคอลัมน์ "' + need[pi] + '"'); }
+  var sel = 'select ' + pos.map(_mvColLetter_).join(',');
+  var rows = Utilities.parseCsv(UrlFetchApp.fetch(base + encodeURIComponent(sel), { muteHttpExceptions: true }).getContentText());
+  var map = {};
+  function num(v){ var n = Number(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(n) ? 0 : n; }
+  for (var i = 1; i < rows.length; i++){
+    var r = rows[i];
+    var pr = { EA: num(r[4]), PA: num(r[5]), BP: num(r[6]), CS: num(r[7]) };
+    for (var c = 0; c < 4; c++){
+      var bc = _mvClean_(r[c]); if (!bc) continue;
+      if (map[bc] === undefined) map[bc] = pr;
+      var t = bc.replace(/^0+/, ''); if (t && t !== bc && map[t] === undefined) map[t] = pr;
+    }
+  }
+  return map;
+}
+/* ร้านส่งปลายทางจากเบอร์ — กติกาเดียวกับแอป (ตัวตน default = แถวไม่มี N + ไม่มีเงื่อนไข) */
+function _mvSpecialByPhone_(phone){
+  phone = String(phone || '').replace(/\D/g, '');
+  if (!phone) return null;
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = getSheetByGid(ss, SPECIAL_SHEET_GID); if (!sh) return null;
+  var H = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function(h){ return String(h || '').trim(); });
+  function c(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; }
+  var cPh = c('เบอร์'), cCode = c('รหัสร้าน'), cName = c('ชื่อร้าน'), cInv = c('ใบกำกับ'), cStep = c('Step'),
+      cT = c('CAT TYPE'), cB = c('CAT BRAND'), cV = c('CAT VENDOR'), cCr = c('เครดิต'), cBr = c('สาขา');
+  if (cPh < 0 || cCode < 0) return null;
+  var last = sh.getLastRow(); if (last < 2) return null;
+  var data = sh.getRange(2, 1, last - 1, H.length).getValues();
+  var rows = [];
+  for (var i2 = 0; i2 < data.length; i2++){
+    if (String(data[i2][cPh] || '').replace(/\D/g, '') !== phone) continue;
+    var row = data[i2];
+    var g = function(ci){ return ci >= 0 ? String(row[ci] == null ? '' : row[ci]).trim() : ''; };
+    rows.push({ code: _mvClean_(g(cCode)), name: g(cName), noInv: g(cInv).toUpperCase() === 'N', step: g(cStep),
+                cond: !!(g(cT) || g(cB) || g(cV) || g(cCr)), branch: g(cBr) });
+  }
+  if (!rows.length) return null;
+  var inv = null;
+  for (var a = 0; a < rows.length && !inv; a++){ if (!rows[a].noInv && !rows[a].cond) inv = rows[a]; }
+  for (var b = 0; b < rows.length && !inv; b++){ if (!rows[b].noInv) inv = rows[b]; }
+  inv = inv || rows[0];
+  var branch = ''; for (var d2 = 0; d2 < rows.length && !branch; d2++){ branch = rows[d2].branch; }
+  return { code: inv.code, name: inv.name, step: (inv.step || 'S00').toUpperCase(), branch: branch, nRows: rows.length };
+}
+/* บิลนี้ Picker จัดไปแล้วหรือยัง — สถานะจัดตัวจริงอยู่ใน Supabase (ชีทมีแค่สำเนา) */
+function _mvPicked_(orderId){
+  try {
+    if (!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE') >= 0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE') >= 0) return false;
+    var u = SUPABASE_URL + '/rest/v1/roo_sales?orderId=eq.' + encodeURIComponent(orderId)
+          + '&select=' + encodeURIComponent('"สถานะจัด"') + '&limit=5000';
+    var r = UrlFetchApp.fetch(u, { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return false;
+    var arr = JSON.parse(r.getContentText() || '[]');
+    for (var i = 0; i < arr.length; i++){ if (String(arr[i]['สถานะจัด'] || '').indexOf('จัดแล้ว') >= 0) return true; }
+  } catch (e) {}
+  return false;
+}
+/* ตัวจริง — opts.dry=true = คำนวณ+สรุปอย่างเดียว ไม่เขียนอะไรเลย */
+function moveOrdersToSpecial(orderIdsStr, phone, opts){
+  opts = opts || {};
+  var oids = String(orderIdsStr || '').split(/[,\s]+/).filter(function(x){ return !!x; });
+  if (!oids.length) return 'ใส่เลขบิลด้วย (ORD... คั่นลูกน้ำได้)';
+  var sp = _mvSpecialByPhone_(phone);
+  if (!sp || !sp.code) return 'ไม่เจอเบอร์ ' + phone + ' ในชีทร้านทำราคาพิเศษ\nแก้คอลัมน์ "เบอร์" ของร้านในชีทให้เป็นเบอร์ที่ลูกค้าใช้จริงก่อน แล้วค่อยย้าย';
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var src = ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID);
+  var dst = specialOrderSheet_(ss);
+  if (!src || !dst) return 'เปิดแท็บ order / Order ร้านส่ง ไม่ได้';
+  fixOrderHeader_(dst);                                        // เคยเจอหัวแท็บนี้เพี้ยนจริง (v1.67)
+  var HS = src.getRange(1, 1, 1, src.getLastColumn()).getValues()[0];
+  var HD = dst.getRange(1, 1, 1, dst.getLastColumn()).getValues()[0];
+  function colOf(H, nm){ for (var x = 0; x < H.length; x++){ if (normHead(H[x]) === normHead(nm)) return x; } return -1; }
+  var sOid = colOf(HS, 'orderId'), sBc = colOf(HS, 'Barcode'), sUn = colOf(HS, 'หน่วย'), sPr = colOf(HS, 'ราคา'),
+      sQt = colOf(HS, 'จำนวน'), sTt = colOf(HS, 'ยอดเงินรวม'), sSt = colOf(HS, 'สถานะอนุมัติ'),
+      sNm = colOf(HS, 'ชื่อสินค้า'), sNt = colOf(HS, 'หมายเหตุ');
+  if (sOid < 0 || sBc < 0 || sUn < 0 || sPr < 0 || sQt < 0) return 'แท็บ order หัวคอลัมน์ไม่ครบ (orderId/Barcode/หน่วย/ราคา/จำนวน)';
+  var idn = { shopCode: sp.code, customerName: sp.name, phone: String(phone || '') };
+  try { resolveSpecialSalesman_(idn); } catch (e) {}
+  var priceMap;
+  try { priceMap = _mvStepPrices_(sp.step); }
+  catch (e) { return 'ดึงราคา ' + sp.step + ' จาก Stocksync ไม่ได้: ' + e + '\nยังไม่ได้ย้ายอะไรเลย'; }
+  var OVR = {};                                                // ค่า override ต่อคอลัมน์ปลายทาง (ตามชื่อหัว)
+  OVR['รหัสร้าน'] = sp.code; OVR['ชื่อร้าน'] = sp.name;
+  if (idn.salemanName) OVR['ชื่อ-สกุล'] = idn.salemanName;
+  if (idn.salemanCode) OVR['รหัสเซลล์'] = idn.salemanCode;
+  if (idn.warehouse)   OVR['คลัง'] = idn.warehouse;
+  if (idn.route)       OVR['ชื่อรูท'] = idn.route;
+  if (idn.shipDay)     OVR['วันส่ง'] = idn.shipDay;
+  var L = [], out = [], totOld = 0, totNew = 0, nDown = 0, nSame = 0, nNoSp = 0;
+  L.push('ร้านปลายทาง: ' + sp.name + ' (รหัส ' + sp.code + ' · Step ' + sp.step + (sp.branch ? (' · สาขา ' + sp.branch) : '') + ')');
+  L.push('เซลล์: ' + (idn.salemanName || '-') + ' (' + (idn.salemanCode || '-') + ') · คลัง ' + (idn.warehouse || '-') + ' · รูท ' + (idn.route || '-') + ' · วันส่ง ' + (idn.shipDay || '-'));
+  for (var o = 0; o < oids.length; o++){
+    var oid = oids[o];
+    var finds = src.createTextFinder(oid).matchEntireCell(true).findAll();
+    var rowNums = [];
+    for (var f = 0; f < finds.length; f++){ if (finds[f].getColumn() - 1 === sOid && finds[f].getRow() >= 2) rowNums.push(finds[f].getRow()); }
+    if (!rowNums.length){ L.push('❌ ไม่เจอบิล ' + oid + ' ในแท็บ order'); continue; }
+    if (_mvPicked_(oid)){ L.push('⛔ ข้ามบิล ' + oid + ' — Picker จัดของไปแล้ว (อาจนำเข้า B-Plus แล้ว) ต้องจัดการมือ'); continue; }
+    rowNums.sort(function(a, b){ return a - b; });
+    var minR = rowNums[0], maxR = rowNums[rowNums.length - 1];
+    var block = src.getRange(minR, 1, maxR - minR + 1, HS.length).getValues();
+    var nRows = 0;
+    for (var bi = 0; bi < block.length; bi++){
+      var rv = block[bi];
+      if (String(rv[sOid] || '').trim() !== oid) continue;
+      nRows++;
+      var bc = _mvClean_(rv[sBc]), lv = _mvLevel_(rv[sUn]);
+      var old = Number(String(rv[sPr] == null ? '' : rv[sPr]).replace(/,/g, '')) || 0;
+      var qty = Number(String(rv[sQt] == null ? '' : rv[sQt]).replace(/,/g, '')) || 0;
+      var pm = priceMap[bc] || priceMap[bc.replace(/^0+/, '')];
+      var spPrice = (pm && lv) ? (pm[lv] || 0) : 0;
+      var nw;
+      if (spPrice > 0){ nw = (old > 0 && old < spPrice) ? old : spPrice; if (nw < old) nDown++; else nSame++; }
+      else { nw = old; nNoSp++; L.push('⚠️ ' + String(rv[sNm] || '').slice(0, 30) + ' — ไม่มีราคา ' + sp.step + ' (' + (lv || 'อ่านหน่วยไม่ออก') + ') คงราคาเดิม ' + old); }
+      var st = sSt >= 0 ? String(rv[sSt] || '').trim() : '';
+      if (st === 'อนุมัติ'){ totOld += old * qty; totNew += nw * qty; }
+      var row = [];
+      for (var dc = 0; dc < HD.length; dc++){
+        var hname = String(HD[dc] || '').trim();
+        var sc = hname ? colOf(HS, hname) : -1;
+        var v = sc >= 0 ? rv[sc] : '';
+        if (OVR.hasOwnProperty(hname)) v = OVR[hname];
+        if (hname === 'ราคา') v = nw;
+        else if (hname === 'ยอดเงินรวม') v = nw * qty;
+        else if (hname === 'หมายเหตุ' && sp.branch){
+          var nt = sNt >= 0 ? String(rv[sNt] || '').trim() : '';
+          if (nt.replace(/\s+/g, '').indexOf('สาขา' + sp.branch.replace(/\s+/g, '')) < 0) v = 'สาขา ' + sp.branch + (nt ? (' · ' + nt) : '');
+        }
+        row.push(v === undefined ? '' : v);
+      }
+      out.push(row);
+    }
+    L.push('บิล ' + oid + ' : ' + nRows + ' แถว' + (opts.dry ? ' (พร้อมย้าย)' : ''));
+    if (opts.dry) continue;
+    /* ── เขียนจริง: append ก่อน → ลบต้นทาง → sync (ทำต่อบิล จะได้ sync เป็นชุด ๆ) ── */
+    var lock = LockService.getScriptLock();
+    try { lock.waitLock(30000); } catch (eL) { L.push('⛔ บิล ' + oid + ' — ระบบไม่ว่าง (lock ไม่ได้) ลองใหม่อีกครั้ง'); out = []; continue; }
+    try {
+      var toWrite = out; out = [];
+      if (toWrite.length){
+        var start = dst.getLastRow() + 1;
+        var needRows = (start + toWrite.length - 1) - dst.getMaxRows();
+        if (needRows > 0) dst.insertRowsAfter(dst.getMaxRows(), needRows);          // กันกริดเต็ม (แบบเดียวกับ writeOrderToSheet)
+        var dBc = colOf(HD, 'Barcode'), dTm = colOf(HD, 'เวลา'), dGrp = colOf(HD, 'วันกำหนดส่ง');
+        if (dBc >= 0) dst.getRange(start, dBc + 1, toWrite.length, 1).setNumberFormat('@');   // บาร์โค้ดยาวห้ามกลายเป็น 8.85E+12
+        if (dTm >= 0) dst.getRange(start, dTm + 1, toWrite.length, 1).setNumberFormat('@');
+        if (dGrp >= 0) dst.getRange(start, dGrp + 1, toWrite.length, 1).setNumberFormat('@');
+        dst.getRange(start, 1, toWrite.length, HD.length).setValues(toWrite);
+        L.push('   เขียนลง Order ร้านส่ง แล้ว ' + toWrite.length + ' แถว');
+        /* ลบต้นทาง ล่างขึ้นบน จับกลุ่มแถวติดกันลบทีเดียว */
+        var del = rowNums.slice().sort(function(a, b){ return b - a; });
+        var i3 = 0, nDel = 0;
+        while (i3 < del.length){
+          var end = del[i3], start = end;
+          while (i3 + 1 < del.length && del[i3 + 1] === start - 1){ i3++; start = del[i3]; }
+          src.deleteRows(start, end - start + 1); nDel += (end - start + 1);
+          i3++;
+        }
+        L.push('   ลบจากแท็บ order แล้ว ' + nDel + ' แถว');
+        try { if (SUPA_ALL) { syncOrderIdToSupabase(src, null, oid, 'roo_sales'); syncOrderIdToSupabase(dst, null, oid, 'roo_special_sales'); L.push('   ซิงค์ Supabase แล้ว (roo_sales ลบ · roo_special_sales เพิ่ม)'); } }
+        catch (eS) { L.push('   ⚠️ ซิงค์ Supabase ไม่สำเร็จ: ' + eS + ' — กดเมนู "ดันข้อมูลชีท → Supabase" ซ้ำได้'); }
+      }
+    } catch (eW) {
+      L.push('⛔ บิล ' + oid + ' ย้ายไม่สำเร็จ: ' + eW + '\n   ตรวจแท็บ Order ร้านส่ง ว่ามีแถวเบิ้ลไหมก่อนลองใหม่');
+    } finally { try { lock.releaseLock(); } catch (e4) {} }
+  }
+  L.push('');
+  L.push('ยอดบิล (เฉพาะแถวอนุมัติ): เดิม ' + Math.round(totOld).toLocaleString() + ' → ใหม่ ' + Math.round(totNew).toLocaleString() + ' บาท (ลดให้ลูกค้า ' + Math.round(totOld - totNew).toLocaleString() + ')');
+  L.push('บรรทัดราคาลดลง ' + nDown + ' · เท่าเดิม ' + nSame + (nNoSp ? (' · หา ' + sp.step + ' ไม่เจอ ' + nNoSp) : ''));
+  if (!opts.dry) L.push('\n📨 อยากส่งสรุปราคาใหม่เข้าไลน์ลูกค้า: คลิกแถวของบิลในแท็บ Order ร้านส่ง → เมนู "ส่งสรุปออเดอร์ใหม่"');
+  var msg = L.join('\n');
+  Logger.log(msg);
+  return msg;
+}
+function menuMoveToSpecial(){
+  var ui = SpreadsheetApp.getUi();
+  var a = ui.prompt('🏪 ย้ายบิลไป Order ร้านส่ง',
+    'ใส่เลขบิล (orderId) ที่จะย้ายจากแท็บ order — หลายบิลคั่นด้วยลูกน้ำ\n\n⚠️ ต้องแก้ "เบอร์" ของร้านในชีทร้านทำราคาพิเศษให้เป็นเบอร์ที่ลูกค้าใช้จริงก่อน', ui.ButtonSet.OK_CANCEL);
+  if (a.getSelectedButton() !== ui.Button.OK) return;
+  var oids = String(a.getResponseText() || '').trim();
+  if (!oids) return;
+  var b = ui.prompt('🏪 ย้ายบิลไป Order ร้านส่ง', 'ใส่ "เบอร์" ของร้านส่งปลายทาง (ตามชีทร้านทำราคาพิเศษ)', ui.ButtonSet.OK_CANCEL);
+  if (b.getSelectedButton() !== ui.Button.OK) return;
+  var phone = String(b.getResponseText() || '').trim();
+  var preview = moveOrdersToSpecial(oids, phone, { dry: true });
+  var go = ui.alert('ตรวจก่อนย้าย (ยังไม่ได้เขียนอะไร)', preview + '\n\nยืนยันย้ายเลยไหม?', ui.ButtonSet.YES_NO);
+  if (go !== ui.Button.YES) return;
+  ui.alert('🏪 ย้ายบิลไป Order ร้านส่ง', moveOrdersToSpecial(oids, phone), ui.ButtonSet.OK);
+}
+
 function onOpenMenu(){
   try{
     SpreadsheetApp.getUi().createMenu('🔄 Back-fill')
@@ -3327,6 +3549,7 @@ function onOpenMenu(){
       /* v1.74: หัวร้าน - เจ้าของดูออเดอร์ทุกสาขา */
       .addItem('🏬 ตั้งค่า/ตรวจ "หัวร้าน"', 'menuSetupHead')
       .addItem('🗑️ ยกเลิกบิลทั้งใบ (ใส่เลขบิล)', 'menuCancelOrder')
+      .addItem('🏪 ย้ายบิลไป "Order ร้านส่ง" + คิดราคา Step (ใส่เลขบิล)', 'menuMoveToSpecial')
       .addSeparator()
       /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
       .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
