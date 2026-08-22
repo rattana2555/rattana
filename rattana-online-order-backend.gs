@@ -1,5 +1,9 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.79
+ * Rattana Online Order — Apps Script Backend  v1.80
+ *   v1.80: 🔔 กันสรุปไลน์/Discord เบิ้ล + กันบิล 0 รายการ (เคสจริง 21/08: ปรีชาวิลล่า x3 · ภาคิน x2 + บิล 0 บาท)
+ *          - executions ที่วิ่งซ้อน (ลูกค้ากดยืนยันรัว/กดใหม่ตอนเห็น "เน็ตไม่เสถียร") เขียนชีทปลอดภัยอยู่แล้ว (update-in-place)
+ *            แต่ push ไม่มีตัวกัน -> จองสิทธิ์ push ต่อ (ร้าน+เนื้อบิล+เลขบิล) ใน ScriptProperties ก่อนยิงเสมอ
+ *          - บิลที่ไม่มีรายการ "อนุมัติ" เลย (ตะกร้าโดนล้างระหว่างลูกค้ากดยืนยัน) -> ไม่เขียน ไม่แจ้งเตือน
  *   v1.79: 🏪 เมนู "ย้ายบิลไป Order ร้านส่ง" — บิลที่ลูกค้าร้านส่งเผลอสั่งเป็นลูกค้าทั่วไป (เบอร์ไม่ตรงชีทร้านพิเศษ)
  *          ย้ายทั้งบิล + คิดราคาใหม่ตาม Step ของร้าน + เติมรหัสร้าน/เซลล์/คลัง/รูท + sync Supabase 2 ตาราง
  *          (เคสจริง 22/08: ปรีชาวิลล่า ORD1787324080358 ฿87,174 ลงแท็บ order ราคาปกติ)
@@ -371,7 +375,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.79-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.80-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1633,6 +1637,13 @@ function handleOrder(d) {
   if (special) { resolveSpecialSalesman_(d); try{ captureSpecialUid_(d.uid, d.phone); }catch(e){} }  // ร้านส่ง: เซลล์จริง + เก็บ User ID
   else { applySalesmanFormat(d); fillRouteShip_(d); } // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO + เติมชื่อรูท/วันส่งจาก Customer
   if (!d.status) d.status = 'อนุมัติ';              // กดยืนยัน = อนุมัติ (ถ้าแอปไม่ได้ส่ง status รายชิ้นมา)
+  /* 🐛 v1.80 — บิลที่ไม่มีรายการ "อนุมัติ" สักบรรทัด = ไม่เขียน ไม่แจ้งเตือน
+     เคสจริง 21/08 (ร้านภาคิน ORD1787315301241): ตะกร้าโดนล้างระหว่างลูกค้ากดยืนยัน (draft sync ล้มเงียบ
+     -> pullCart เห็นชีทว่างเลยล้างเครื่อง) -> แอปส่ง items ว่างมา -> สรุป "0 รายการ 0 บาท" เด้งใส่ลูกค้า/Discord
+     และบิลว่าง orderSignature = '' จึงหลุดตัวกันซ้ำทุกชั้นด้วย */
+  var _nApproved = 0;
+  (d.items || []).forEach(function(it){ if (typeKey(it.type) !== 'แถม' && String(it.status || d.status || '') === 'อนุมัติ') _nApproved++; });
+  if (!_nApproved) { Logger.log('[handleOrder] empty order ignored: ' + (d.orderId||'') + ' (' + (d.customerName||'') + ')'); return { ok:true, message:'empty order ignored', empty:true }; }
   // ── กันออเดอร์เบิ้ลจากหลายเครื่อง/กดซ้ำ: ร้านเดียวกัน + รายการเหมือนเดิม ภายใน 2 นาที = ซ้ำ → ไม่เขียน/ไม่ push ซ้ำ ──
   var phone = String(d.phone||'').replace(/\D/g,'');
   var dedupKey = phone || String(d.uid||'').trim() || String(d.shopCode||'').trim();   // ไม่มีเบอร์ก็กันซ้ำได้ (uid/รหัสร้าน)
@@ -1661,8 +1672,26 @@ function handleOrder(d) {
   }
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true, assignBill:true}) : writeOrderToSheet(d, {stampDate:true, assignBill:true});   // v1.27: ออกเลขบิลเฉพาะตอน "กดยืนยัน" (draft ไม่ออก)
   if (!r.ok) return r;
-  try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
-  try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
+  /* 🔔 v1.80 — กันแจ้งเตือนเบิ้ล: push ได้ครั้งเดียวต่อ (ร้าน + เนื้อบิล + เลขบิล)
+     ตัวกันซ้ำเดิม (lastorder_) จงใจปล่อยให้ "เขียนซ้ำ" ได้ตอนรอบแรกยังเขียนไม่เสร็จ (update-in-place ปลอดภัย)
+     แต่ LINE/Discord ไม่ใช่ update-in-place -> executions ที่วิ่งซ้อนกัน (ลูกค้ากดยืนยันรัว ๆ / กดใหม่หลังเห็น
+     "เน็ตไม่เสถียร" ขณะรอบแรกยังวิ่งอยู่) ต่างคนต่างยิงสรุป = ลูกค้าได้ 2-3 ชุด (เคสจริง 21/08 ปรีชาวิลล่า/ภาคิน)
+     -> จองสิทธิ์ใน ScriptProperties ก่อนยิง (จองแล้วค่อยยิง = อย่างมากส่ง 1 ครั้ง) · 1 คีย์/ร้าน เขียนทับตัวเอง ไม่โต
+     - ยืนยันรอบใหม่ที่รายการเปลี่ยน (สั่งเพิ่ม/partial) sig เปลี่ยน = ส่งได้ตามปกติ
+     - เมนู "📨 ส่งสรุปออเดอร์ใหม่" เรียก pushLineOrder ตรง ไม่ผ่านด่านนี้ -> แอดมิน resend ได้เสมอ
+     - executions ถูกเรียงคิวด้วย lock ใน writeOrderToSheet อยู่แล้ว -> get/set property ตรงนี้ไม่ชนกันในทางปฏิบัติ */
+  var _doPush = true;
+  if (props && dedupKey && sig) {
+    try {
+      var _pushKey = 'pushed_' + dedupKey, _pushVal = sig + '~~' + String(d.orderId || '');
+      if (props.getProperty(_pushKey) === _pushVal) _doPush = false;
+      else props.setProperty(_pushKey, _pushVal);
+    } catch (_eP) {}
+  }
+  if (_doPush) {
+    try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
+    try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
+  } else { Logger.log('[handleOrder] push skipped (ส่งสรุปบิลนี้ไปแล้ว): ' + (d.orderId||'')); }
   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ)
   // ⭐ v1.42: สำหรับ "ร้านส่ง" นี่คือจุดเดียวที่ข้อมูลขึ้น Supabase (draft ลงแค่ชีท)
   try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}
