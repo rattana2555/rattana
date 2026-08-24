@@ -378,7 +378,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.84-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.85-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1498,7 +1498,16 @@ function writeOrderToSheet(d, opts) {
         if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, _billIdFor_(d, it));   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้ · v1.59: +เลขกลุ่มบิล
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
-        if (it.src && srcCol >= 0 && !String(block[ex.i][srcCol]||'').trim()) put(ex.i, srcCol, it.src);   // ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับของที่บันทึกไว้แล้ว)
+        /* ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับป้ายการ์ดแนะนำที่บันทึกไว้แล้ว)
+           ⭐ v1.85 (Surat 24/08: เก็บข้อมูลร้าน "กดใช้สิทธิ์ดีล"): ป้ายดีล (รัตนล็อกดีล/แฟลชเซล) เป็นข้อเท็จจริง
+           ของราคาที่จ่ายรอบล่าสุด — ทับป้ายการ์ดได้ และถ้าดีลหลุดตอนยืนยัน (ราคาเด้งกลับปกติ) ต้องถอนป้ายออกด้วย */
+        if (srcCol >= 0) {
+          var _curSrc = String(block[ex.i][srcCol]||'').trim();
+          var _dealCur = (_curSrc==='รัตนล็อกดีล' || _curSrc==='แฟลชเซล');
+          var _dealNew = (it.src==='รัตนล็อกดีล' || it.src==='แฟลชเซล');
+          if (it.src && (!_curSrc || (_dealNew && _curSrc!==it.src))) put(ex.i, srcCol, it.src);
+          else if (_dealCur && !_dealNew) put(ex.i, srcCol, it.src||'');   // ดีลหลุด → ป้ายต้องตรงราคาที่จ่ายจริง
+        }
         if (d.route)   put(ex.i, routeCol, d.route);       // v1.29: เติมชื่อรูท/วันส่งให้แถวเดิม (เฉพาะเมื่อมีค่า — ไม่ลบของที่แอดมินกรอกเอง)
         if (d.shipDay) put(ex.i, shipCol,  d.shipDay);
         /* ⭐ v1.38: แถว draft ถูกเขียนไว้ตั้งแต่ตอนใส่ตะกร้า — ตอนยืนยันต้องแก้ "คลังส่ง" ให้ถูกด้วย
