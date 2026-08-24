@@ -314,6 +314,7 @@ function doPost(e) {
     if (Array.isArray(data.events)) return handleLineWebhook(data);   // LINE webhook (follow/unfollow) — เก็บ User ID
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
+    if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
     if (data.action === 'linkUid')  return json(handleLinkUid(data));
     if (data.action === 'specialUid') return json(handleSpecialUid(data));
@@ -377,7 +378,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.81-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.84-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1715,10 +1716,93 @@ function handleOrder(d) {
   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ)
   // ⭐ v1.42: สำหรับ "ร้านส่ง" นี่คือจุดเดียวที่ข้อมูลขึ้น Supabase (draft ลงแค่ชีท)
   try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}
+  /* 🧮 v1.82 — ด่านนับแถวหลังยืนยันทุกครั้ง: ชีทคือแหล่งจริง Supabase ต้องมีจำนวนแถวเท่ากันเป๊ะ
+     เคสจริง 22/08 บุ๋มกะทิสด ORD1787226263671: ลูกค้าแก้ของ (ลบ 5 มัด → สั่งใหม่ 10 มัด) แล้วยืนยันซ้ำ
+     mirror รอบท้ายหายเงียบ -> Supabase ค้าง snapshot เก่า -> ใบจัดของ Picker ขาดแป้งมัน 10 มัด ฿6,300
+     ไม่ตรง = sync ซ้ำ 1 รอบ · ยังไม่ตรงอีก = เด้ง Discord ให้แอดมินรู้ทันที (ห้ามหายเงียบ) */
+  try {
+    if (SUPA_ALL) {
+      var _vTbl = special ? 'roo_special_sales' : 'roo_sales';
+      var _vSheet = _countOrderRows_(r.sh, d.orderId, true);   /* v1.84: เทียบเฉพาะแถว "อนุมัติ" (แถวประวัติที่คีย์ชนโดนตัวกันซ้ำ DB ปัดโดยตั้งใจ) */
+      var _vSupa  = _supaCountOrder_(_vTbl, d.orderId, true);
+      if (_vSheet > 0 && _vSupa >= 0 && _vSupa !== _vSheet) {
+        Logger.log('[verifySync] บิล ' + d.orderId + ' ชีทอนุมัติ ' + _vSheet + ' / Supabase ' + _vSupa + ' -> sync ซ้ำ');
+        try { syncOrderIdToSupabase(r.sh, null, d.orderId, _vTbl); } catch (_e8) {}
+        _vSupa = _supaCountOrder_(_vTbl, d.orderId, true);
+        if (_vSupa >= 0 && _vSupa !== _vSheet)
+          _supaAlert_('บิล ' + d.orderId + ' (' + (d.customerName||'') + ') ชีทมีแถวอนุมัติ ' + _vSheet + ' แต่ ' + _vTbl + ' มี ' + _vSupa + ' - sync ซ้ำแล้วยังไม่ตรง ใบจัดจะขาด', 'ยิง action resyncOrder หรือกดเมนู 2️⃣ ดันข้อมูลชีท -> Supabase');
+      }
+    }
+  } catch (_eV) {}
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   return { ok:true, message:'order saved', count:r.count };
 }
 
+
+/* ═══ 🔁 v1.82 — ซ่อม/ตรวจ mirror รายบิล ═══
+ * _countOrderRows_ : นับแถวของ orderId ในชีท (TextFinder เร็วคงที่)
+ * _supaCountOrder_ : นับแถวใน Supabase ด้วย HEAD count=exact (เบา ไม่ดึงข้อมูล) · -1 = อ่านไม่ได้ (อย่าตีว่าไม่ตรง)
+ * handleResyncOrder: action ภายนอก {action:'resyncOrder', orderId} → mirror ใหม่ทั้ง 2 แท็บ + รายงานนับแถวเทียบ */
+/* v1.84 — นับเฉพาะแถว "อนุมัติ" (approvedOnly) : แถวประวัติ (ไม่อนุมัติ/รออนุมัติ) ที่คีย์ชนกับแถวจริง
+   จะโดนตัวกันแถวซ้ำฝั่ง DB ปัดโดยตั้งใจ (v1.83 เรียงให้อนุมัติชนะ) — เทียบจำนวนรวมจะฟ้องผิดตลอด */
+function _countOrderRows_(sh, oid, approvedOnly){
+  try {
+    var H = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], c = -1, cSt = -1;
+    for (var i = 0; i < H.length; i++){
+      if (c < 0 && normHead(H[i]) === normHead('orderId')) c = i;
+      if (cSt < 0 && normHead(H[i]) === normHead('สถานะอนุมัติ')) cSt = i;
+    }
+    if (c < 0) return 0;
+    var f = sh.createTextFinder(String(oid)).matchEntireCell(true).findAll(), rws = [];
+    for (var k = 0; k < f.length; k++){ if (f[k].getColumn() - 1 === c && f[k].getRow() >= 2) rws.push(f[k].getRow()); }
+    if (!rws.length) return 0;
+    if (!approvedOnly || cSt < 0) return rws.length;
+    var minR = Math.min.apply(null, rws), maxR = Math.max.apply(null, rws);
+    var block = sh.getRange(minR, 1, maxR - minR + 1, H.length).getValues(), n = 0;
+    for (var b = 0; b < block.length; b++){
+      if (String(block[b][c]).trim() !== String(oid)) continue;
+      if (String(block[b][cSt] || '').trim() === 'อนุมัติ') n++;
+    }
+    return n;
+  } catch (e) { return 0; }
+}
+function _supaCountOrder_(table, oid, approvedOnly){
+  try {
+    if (!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE') >= 0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE') >= 0) return -1;
+    var u = SUPABASE_URL + '/rest/v1/' + table + '?orderId=eq.' + encodeURIComponent(String(oid)) + '&select=id';
+    if (approvedOnly) u += '&' + encodeURIComponent('"สถานะอนุมัติ"') + '=eq.' + encodeURIComponent('อนุมัติ');   // ⚠️ ชื่อคอลัมน์ไทยต้องครอบ "..." (บทเรียน v1.78)
+    var res = UrlFetchApp.fetch(u,
+      { method:'get', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY, Prefer:'count=exact', Range:'0-0' }, muteHttpExceptions:true });
+    if (res.getResponseCode() >= 300) return -1;
+    var h = res.getHeaders();
+    var cr = String(h['Content-Range'] || h['content-range'] || '');
+    var m = cr.match(/\/(\d+)\s*$/);
+    return m ? +m[1] : -1;
+  } catch (e) { return -1; }
+}
+function handleResyncOrder(d){
+  var oid = String((d && d.orderId) || '').trim();
+  if (!oid) return { ok:false, error:'no orderId' };
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var out = { ok:true, orderId:oid, tabs:[] };
+  var targets = [
+    [ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), 'roo_sales'],
+    [specialOrderSheet_(ss), 'roo_special_sales']
+  ];
+  for (var i = 0; i < targets.length; i++){
+    var sh = targets[i][0], table = targets[i][1];
+    if (!sh) continue;
+    var n = _countOrderRows_(sh, oid);
+    if (!n){ out.tabs.push({ table:table, sheet:0, skipped:true }); continue; }
+    try { if (SUPA_ALL) syncOrderIdToSupabase(sh, null, oid, table); } catch (e) { out.tabs.push({ table:table, sheet:n, error:String(e) }); continue; }
+    var nA = _countOrderRows_(sh, oid, true);
+    var m = _supaCountOrder_(table, oid);
+    var mA = _supaCountOrder_(table, oid, true);
+    out.tabs.push({ table:table, sheet:n, supa:m, sheetApproved:nA, supaApproved:mA, match:(mA === nA) });   /* v1.84: ตัดสินจากแถวอนุมัติ */
+  }
+  Logger.log('[resyncOrder] ' + JSON.stringify(out));
+  return out;
+}
 
 /* ───────── ซิงค์ตะกร้าแบบ real-time (ใส่=รออนุมัติ / ลบ=ไม่อนุมัติ) → เขียนชีท+Supabase (ไม่ส่ง LINE/ไม่ล้างตะกร้า) ───────── */
 function handleSyncOrder(d) {
@@ -1948,6 +2032,19 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   // insert เฉพาะแถวที่ยังไม่ถูกล็อก (แถวที่จัดแล้วยังอยู่ใน Supabase ครบ ไม่ต้องใส่ซ้ำ)
   rows = rows.filter(function(o){ return !_lockedLine[_pkLine(o)]; });
   if (!rows.length) return;   // ไม่มีอะไรต้องเขียนเพิ่ม (ทั้งบิลจัดแล้ว หรือชีทไม่มีแถวของบิลนี้)
+  /* 🥇 v1.83 — เรียงก่อน insert: คีย์ชนกัน (Barcode|รูปแบบ|หน่วย) ให้แถว "อนุมัติ" ขึ้นก่อนเสมอ
+     ฝั่ง DB มีตัวกันแถวซ้ำ (ติดตั้งช่วงแก้แถวเบิ้ล ~20/08) ปัดแถวหลังที่คีย์ชนทิ้งเงียบ ๆ (id ถูกเผา แถวไม่เข้า)
+     เคสจริง 22/08 บุ๋มกะทิสด ORD1787226263671: ลูกค้าลบแป้งมัน 1กก (ไม่อนุมัติ, อยู่บนในชีท) แล้วสั่งใหม่ (อนุมัติ 10 มัด, ต่อท้าย)
+     -> แถวอนุมัติโดนปัดทุกรอบ sync = Supabase/ใบจัดขาด ฿6,300 · เรียงให้อนุมัติชนะ = ตัวที่เสี่ยงโดนปัดเป็นประวัติแถวลบแทน (ไม่ใช้ทำใบจัด/ยอด)
+     ⚠️ ห้ามย้าย sort ขึ้นไปก่อนบล็อกเขียนสถานะจัดกลับชีท (ใช้ rows[i] คู่ rowNo[i] ตาม index เดิม) */
+  var _stRank = { 'อนุมัติ':0, 'รออนุมัติ':1 };
+  rows.sort(function(a, b){
+    var ka = String(a['Barcode']||'') + '|' + String(a['รูปแบบ']||'') + '|' + String(a['หน่วย']||'');
+    var kb = String(b['Barcode']||'') + '|' + String(b['รูปแบบ']||'') + '|' + String(b['หน่วย']||'');
+    if (ka !== kb) return ka < kb ? -1 : 1;
+    var ra = _stRank[String(a['สถานะอนุมัติ']||'').trim()], rb = _stRank[String(b['สถานะอนุมัติ']||'').trim()];
+    return (ra === undefined ? 9 : ra) - (rb === undefined ? 9 : rb);
+  });
 
   var okIns = false, code = 0, body = '';
   for (var a=0; a<3 && !okIns; a++) {
