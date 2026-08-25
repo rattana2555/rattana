@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.81
+ * Rattana Online Order — Apps Script Backend  v1.87
+ *   v1.87: 🔓 sync: จับคู่แถวล็อก "จัดแล้ว" หนึ่งต่อหนึ่ง (เทียบจำนวนก่อน) — เดิมตัดทั้งคีย์
+ *          ลูกค้าสั่งของตัวเดิมเพิ่มหลังแอดมินจัดรอบแรก = แถวสั่งเพิ่มไม่เข้า Supabase ตลอด (ป้าแอน กุญแจ 8x16)
+ *   v1.82-1.86: resyncOrder + ด่านนับแถวอนุมัติ + เรียงอนุมัติชนะ dedup DB + กันเขียนหลุดแถว (ดูคอมเมนต์ในโค้ด)
  *   v1.81: 📣 บิลว่างที่ถูกปัดทิ้ง = เด้งแจ้ง Discord ห้องออเดอร์ (ร้าน/เบอร์/เลขบิล) — Surat: "ออเดอร์หายก็ตามไม่ได้"
  *          เดิม v1.80 ปัดทิ้งเงียบ ๆ (มีแค่ Logger) → แอดมินไม่รู้ว่ามีลูกค้าพยายามสั่งแล้วบิลว่าง จะได้โทรตามได้
  *   v1.80: 🔔 กันสรุปไลน์/Discord เบิ้ล + กันบิล 0 รายการ (เคสจริง 21/08: ปรีชาวิลล่า x3 · ภาคิน x2 + บิล 0 บาท)
@@ -378,7 +381,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.86-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.87-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1991,25 +1994,43 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
      - คืนค่า "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" กลับไป **เขียนลงชีท** ให้แถวที่ตรงกัน
        (เดิมค่าพวกนี้อยู่แต่ใน Supabase คนเปิดชีทไม่เห็นว่าจัดไปแล้ว)
      ผู้ใช้สั่ง: "ถ้าเคยลงไปแล้วว่าจัดแล้ว แล้วไม่มีการคืนค่า ก็ไม่ต้องไปยุ่งกับออเดอร์" */
-  var _lockedLine = {}, _lockedIds = {};
+  var _lockedLine = {}, _lockedIds = {};   /* v1.87: เก็บเป็น "ลิสต์" ต่อคีย์ ไม่ใช่แถวเดียว */
   for (var _pi=0; _pi<prev.length; _pi++){
     var _pv = prev[_pi];
     if (String(_pv['สถานะจัด']||'').indexOf('จัดแล้ว') < 0) continue;
     var _pk2 = _pkLine(_pv);
-    if (!_lockedLine[_pk2]) _lockedLine[_pk2] = _pv;
+    (_lockedLine[_pk2] || (_lockedLine[_pk2] = [])).push(_pv);
     if (_pv['id'] != null) _lockedIds[String(_pv['id'])] = 1;
   }
-  // เขียนสถานะจัดกลับลงชีท (เฉพาะช่องที่ยังว่าง — ไม่ทับของที่แอดมินพิมพ์เอง)
+  /* ⭐ v1.87: จับคู่ล็อก "หนึ่งต่อหนึ่ง" — แถวล็อก 1 แถวกินแถวชีทได้แถวเดียว
+     เดิมตัดแถวชีท "ทุกแถว" ที่คีย์ (บาร์โค้ด|รูปแบบ|หน่วย) ตรงกับแถวจัดแล้ว
+     → ลูกค้า "สั่งของตัวเดิมเพิ่ม" หลังแอดมินจัดรอบแรก = แถวสั่งเพิ่มโดนข้าม ไม่เข้า Supabase/ใบจัดตลอดกาล
+     (เคสจริง ป้าแอน ORD1787141104611: กุญแจใจม่วง 8x16 จัดแล้ว 2 แพ็ค + สั่งเพิ่ม 4 แพ็ค — 4 แพ็คหายจากใบจัด)
+     จับคู่เอาแถวที่ "จำนวน" ตรงก่อน (แถวสั่งเพิ่มจำนวนต่าง จะไม่โดนจับผิดตัว) เหลือค่อยไล่ตามลำดับ
+     เขียนสถานะจัดกลับลงชีทเฉพาะแถวที่จับคู่ได้ (เฉพาะช่องที่ยังว่าง — ไม่ทับของที่แอดมินพิมพ์เอง) */
+  var _numS = function(v){ var n = Number(v); return isNaN(n) ? String(v == null ? '' : v).trim() : String(n); };
+  var _byKey = {}, _lockSkip = {};   // _lockSkip[index แถวชีท] = มีตัวจัดแล้วคุมอยู่ → ไม่ insert ซ้ำ
+  rows.forEach(function(o, i){ var _k = _pkLine(o); (_byKey[_k] || (_byKey[_k] = [])).push(i); });
   var _wb = {};   // _wb[คอลัมน์] = { เลขแถว : ค่า }
-  rows.forEach(function(o, i){
-    var _s = _lockedLine[_pkLine(o)];
-    if (!_s) return;
-    _PICK.forEach(function(pk){
-      if (o[pk] != null && o[pk] !== '') return;      // ชีทมีค่าอยู่แล้ว → ไม่แตะ
-      var v = _s[pk]; if (v == null || v === '') return;
-      o[pk] = v;
-      var ci2 = idx[pk]; if (ci2 == null || ci2 < 0) return;
-      (_wb[ci2] || (_wb[ci2] = {}))[rowNo[i]] = v;
+  Object.keys(_lockedLine).forEach(function(_k){
+    var _locks = _lockedLine[_k], _cand = _byKey[_k] || [];
+    _locks.forEach(function(_s){
+      var _iRow = -1;
+      for (var _x = 0; _x < _cand.length; _x++){
+        var _i2 = _cand[_x];
+        if (!_lockSkip[_i2] && _numS(rows[_i2]['จำนวน']) === _numS(_s['จำนวน'])) { _iRow = _i2; break; }
+      }
+      if (_iRow < 0) for (var _y = 0; _y < _cand.length; _y++){ if (!_lockSkip[_cand[_y]]) { _iRow = _cand[_y]; break; } }
+      if (_iRow < 0) return;      // ชีทไม่เหลือแถวให้จับคู่ (แถวถูกลบไปแล้ว) — แถวล็อกยังอยู่ใน Supabase ตามเดิม
+      _lockSkip[_iRow] = 1;
+      var o = rows[_iRow];
+      _PICK.forEach(function(pk){
+        if (o[pk] != null && o[pk] !== '') return;      // ชีทมีค่าอยู่แล้ว → ไม่แตะ
+        var v = _s[pk]; if (v == null || v === '') return;
+        o[pk] = v;
+        var ci2 = idx[pk]; if (ci2 == null || ci2 < 0) return;
+        (_wb[ci2] || (_wb[ci2] = {}))[rowNo[_iRow]] = v;
+      });
     });
   });
   for (var _wc in _wb) {
@@ -2056,7 +2077,8 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
     }
   }
   // insert เฉพาะแถวที่ยังไม่ถูกล็อก (แถวที่จัดแล้วยังอยู่ใน Supabase ครบ ไม่ต้องใส่ซ้ำ)
-  rows = rows.filter(function(o){ return !_lockedLine[_pkLine(o)]; });
+  // v1.87: ตัดตาม "การจับคู่รายแถว" ไม่ใช่ทั้งคีย์ — แถวสั่งเพิ่มที่คีย์ชนกับแถวจัดแล้วยังต้องเข้า
+  rows = rows.filter(function(o, i){ return !_lockSkip[i]; });
   if (!rows.length) return;   // ไม่มีอะไรต้องเขียนเพิ่ม (ทั้งบิลจัดแล้ว หรือชีทไม่มีแถวของบิลนี้)
   /* 🥇 v1.83 — เรียงก่อน insert: คีย์ชนกัน (Barcode|รูปแบบ|หน่วย) ให้แถว "อนุมัติ" ขึ้นก่อนเสมอ
      ฝั่ง DB มีตัวกันแถวซ้ำ (ติดตั้งช่วงแก้แถวเบิ้ล ~20/08) ปัดแถวหลังที่คีย์ชนทิ้งเงียบ ๆ (id ถูกเผา แถวไม่เข้า)
