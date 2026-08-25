@@ -378,7 +378,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.85-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.86-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1551,15 +1551,32 @@ function writeOrderToSheet(d, opts) {
       }
     }
 
-    // ── เขียนจริง (1) แถวเดิม: คอลัมน์ละครั้ง · ช่องที่ไม่ได้แก้ = ใส่ค่าเดิมกลับ → ไม่แตะคอลัมน์อื่นเลย ──
+    // ── เขียนจริง (1) แถวเดิม: คอลัมน์ละครั้ง ──
+    /* 🛡️ v1.86 — กันเขียนหลุดแถว (เคสจริง 23/08 21:47: สองบิลยืนยันชนกัน + lock timeout → ค่า
+       แฟนต้า/บิ๊กโคล่า ของ ORD1786604886102 ไปลงแถวว่างเหนือแถวจริง 3 แถว = "แถวผี" ไม่มี orderId)
+       ① ก่อนเขียน อ่านคอลัมน์ orderId "สด" ของทั้ง block → แถวไหนค่าไม่ตรงกับตอนอ่าน = แถวเลื่อน → ไม่แตะแถวนั้นเลย
+       ② ช่องที่ไม่ได้แก้ ใส่ "ค่าปัจจุบัน" กลับ (เดิมใส่ค่าเก่าตอนอ่าน block — ถ้าแถวเลื่อนจะย้อนข้อมูลคนอื่น) */
+    var _okRow = null, _nShift = 0;
+    if (oidCol >= 0 && block.length) {
+      try {
+        var _curOid = sh.getRange(blockTop, oidCol + 1, block.length, 1).getValues();
+        _okRow = [];
+        for (var _ri = 0; _ri < block.length; _ri++) {
+          _okRow[_ri] = (String(_curOid[_ri][0]).trim() === String(block[_ri][oidCol]).trim());
+          if (!_okRow[_ri]) _nShift++;
+        }
+      } catch (_eG) { _okRow = null; }
+    }
+    if (_nShift) { try { console.warn('[writeOrder] แถวเลื่อนระหว่างเขียน ' + _nShift + ' แถว - ข้ามแถวพวกนั้น (บิล ' + (d.orderId||'') + ')'); } catch(_e){} }
     for (var cs in edits) {
       var ci = Number(cs), m = edits[cs], lo = null, hi = null;
       for (var s in m) { var si = Number(s); if (lo===null || si<lo) lo=si; if (hi===null || si>hi) hi=si; }
-      var vals = [];
-      for (var i=lo; i<=hi; i++) vals.push([ m.hasOwnProperty(i) ? m[i] : block[i][ci] ]);
-var _rng = sh.getRange(blockTop + lo, ci+1, vals.length, 1);
+      var _rng = sh.getRange(blockTop + lo, ci+1, hi - lo + 1, 1);
       if (ci === timeCol) _rng.setNumberFormat('@');   // v1.24: เวลาเป็นข้อความ (ไม่งั้น 09.07→9.07, 14.30→14.3)
       if (ci === grpCol && grpCol >= 0) _rng.setNumberFormat('@');   // v1.36: กลุ่มบิลเป็นข้อความ (ไม่งั้น 1 → 31/12/1899)
+      var vals = _rng.getValues();                                   // v1.86: ฐาน = ค่าปัจจุบันจริง ไม่ใช่ block เก่า
+      for (var i = lo; i <= hi; i++)
+        if (m.hasOwnProperty(i) && (!_okRow || _okRow[i])) vals[i - lo][0] = m[i];
       _rng.setValues(vals);
     }
     // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
