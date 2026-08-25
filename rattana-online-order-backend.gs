@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.87
+ * Rattana Online Order — Apps Script Backend  v1.88
+ *   v1.88: 🔑 ตัวล้างแถวเบิ้ล (หลัง insert + เมนูแอดมิน) เทียบ "เนื้อหา" ด้วย ไม่ใช่แค่ lineId — lineId มินต์ซ้ำได้จริง (9 บิล)
+ *          ตัวนี้คือ "ตัวกันแถวซ้ำ DB" ตัวจริงที่ลบแถวสั่งเพิ่ม/แถวอนุมัติ (บุ๋มกะทิสด+ป้าแอน) — ไม่เคยมี trigger ใน Supabase
  *   v1.87: 🔓 sync: จับคู่แถวล็อก "จัดแล้ว" หนึ่งต่อหนึ่ง (เทียบจำนวนก่อน) — เดิมตัดทั้งคีย์
  *          ลูกค้าสั่งของตัวเดิมเพิ่มหลังแอดมินจัดรอบแรก = แถวสั่งเพิ่มไม่เข้า Supabase ตลอด (ป้าแอน กุญแจ 8x16)
  *   v1.82-1.86: resyncOrder + ด่านนับแถวอนุมัติ + เรียงอนุมัติชนะ dedup DB + กันเขียนหลุดแถว (ดูคอมเมนต์ในโค้ด)
@@ -381,7 +383,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.87-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.88-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2137,9 +2139,20 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
 /* 🩹 v1.77 — ตรวจซ้ำหลัง insert: 1 รหัสบรรทัด (lineId) ต้องมีแถวเดียว
    ถ้าเจอซ้ำ (ล็อกหลุด / คำขอเก่าที่ค้างมา) ลบตัวเกินทิ้งทันที เก็บ id น้อยสุดไว้
    แถวที่ picker มาร์ค "จัดแล้ว" จะถูกเก็บไว้ก่อนเสมอ */
+/* 🔑 v1.88 — "เบิ้ลจริง" ต้องเนื้อหาซ้ำเป๊ะด้วย ไม่ใช่แค่ lineId ตรงกัน
+   lineId ในชีทมินต์ซ้ำได้จริง (เจอ 9 บิล): สั่งเพิ่มบิลเก่าที่แถวเดิมอยู่นอกหน้าต่างอ่าน → นับเลขเริ่ม 1 ใหม่ ·
+   ยืนยัน/เขียนตะกร้าชนกัน → ออกเลขทับกัน · เคสจริง ป้าแอน ORD1787141104611-006:
+   จัดแล้ว 2 แพ็ค + สั่งเพิ่ม 4 แพ็ค = คนละแถวจริงแต่ lineId เดียวกัน → ตัวล้างเดิมลบแถวสั่งเพิ่มทิ้งทุกรอบ sync
+   (ตัวนี้แหละคือ "ตัวกันแถวซ้ำฝั่ง DB" ที่เข้าใจผิดกันมาตลอด — ไม่เคยมี trigger ใน Supabase) */
+function _lineContentKey_(r){
+  return String(r['Barcode']||'') + '|' + String(r['รูปแบบ']||'') + '|' + String(r['หน่วย']||'') + '|' +
+         String(r['จำนวน'] == null ? '' : r['จำนวน']) + '|' + String(r['เวลา']||'') + '|' + String(r['สถานะอนุมัติ']||'');
+}
+var _LINE_DEDUP_SEL = 'id,orderId,lineId,Barcode,' +
+  ['รูปแบบ','หน่วย','จำนวน','เวลา','สถานะอนุมัติ','สถานะจัด'].map(function(c){ return '%22' + encodeURIComponent(c) + '%22'; }).join(',');
 function _supaDedupOrder_(base, H, HW, oid){
   try{
-    var r = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=id,lineId,%22%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94%22&limit=5000',
+    var r = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=' + _LINE_DEDUP_SEL + '&limit=5000',
                               { method:'get', headers:H, muteHttpExceptions:true });
     if (r.getResponseCode() !== 200) return 0;
     var rows = JSON.parse(r.getContentText()||'[]');
@@ -2147,7 +2160,8 @@ function _supaDedupOrder_(base, H, HW, oid){
     for (var i=0;i<rows.length;i++){
       var lid = String(rows[i]['lineId']||'');
       if (!/^ORD\d+-\d+$/.test(lid)) continue;          /* แถวเก่าที่ lineId เป็น uid = ไม่ใช่รหัสบรรทัด ห้ามแตะ */
-      (by[lid] || (by[lid]=[])).push(rows[i]);
+      var gk = lid + '\u0001' + _lineContentKey_(rows[i]);   /* v1.88: lineId + เนื้อหา ต้องซ้ำทั้งคู่ถึงเป็นเบิ้ล */
+      (by[gk] || (by[gk]=[])).push(rows[i]);
     }
     for (var k in by){
       var g = by[k]; if (g.length < 2) continue;
@@ -3331,7 +3345,7 @@ function fixDupLinesAll(dry){
     var base = SUPABASE_URL + '/rest/v1/' + table;
     var rows = [], off = 0;
     for(var p=0;p<40;p++){
-      var r = UrlFetchApp.fetch(base + '?select=id,orderId,lineId,%22%E0%B8%AA%E0%B8%96%E0%B8%B2%E0%B8%99%E0%B8%B0%E0%B8%88%E0%B8%B1%E0%B8%94%22&order=id.asc&limit=1000&offset=' + off,
+      var r = UrlFetchApp.fetch(base + '?select=' + _LINE_DEDUP_SEL + '&order=id.asc&limit=1000&offset=' + off,
                                { method:'get', headers:H, muteHttpExceptions:true });
       if(r.getResponseCode()!==200){ L.push(table + ' : อ่านไม่ได้ HTTP ' + r.getResponseCode()); return; }
       var part = JSON.parse(r.getContentText()||'[]');
@@ -3342,7 +3356,9 @@ function fixDupLinesAll(dry){
     for(var i=0;i<rows.length;i++){
       var lid = String(rows[i]['lineId']||'');
       if(!/^ORD\d+-\d+$/.test(lid)) continue;
-      (by[lid] || (by[lid]=[])).push(rows[i]);
+      /* v1.88: lineId ซ้ำแต่เนื้อหาต่าง = คนละแถวจริง (สั่งเพิ่ม/เลขชนกัน) ห้ามลบ — ดูคอมเมนต์ _lineContentKey_ */
+      var gk2 = lid + '\u0001' + _lineContentKey_(rows[i]);
+      (by[gk2] || (by[gk2]=[])).push(rows[i]);
     }
     var extra = [], bills = {};
     for(var k in by){
