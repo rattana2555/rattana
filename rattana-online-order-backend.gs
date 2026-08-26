@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.88
+ * Rattana Online Order — Apps Script Backend  v1.89
+ *   v1.89: 🛑 ปิดคดีแถวผีถาวร: ล็อกไม่ได้=ไม่เขียนเลย (เลิก timeout-proceed) + การ์ดเช็คแถวเลื่อนสดทุกคอลัมน์+เทียบ lineId
+ *          + เด้ง Discord เมื่อเจอแถวเลื่อน/ล็อกไม่ว่าง + เมนู/action 🧹 ล้างแถวผี (ล้างเนื้อหา ไม่ลบแถว — ลบแถวคือตัวจุดชนวน)
  *   v1.88: 🔑 ตัวล้างแถวเบิ้ล (หลัง insert + เมนูแอดมิน) เทียบ "เนื้อหา" ด้วย ไม่ใช่แค่ lineId — lineId มินต์ซ้ำได้จริง (9 บิล)
  *          ตัวนี้คือ "ตัวกันแถวซ้ำ DB" ตัวจริงที่ลบแถวสั่งเพิ่ม/แถวอนุมัติ (บุ๋มกะทิสด+ป้าแอน) — ไม่เคยมี trigger ใน Supabase
  *   v1.87: 🔓 sync: จับคู่แถวล็อก "จัดแล้ว" หนึ่งต่อหนึ่ง (เทียบจำนวนก่อน) — เดิมตัดทั้งคีย์
@@ -320,6 +322,7 @@ function doPost(e) {
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
+    if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
     if (data.action === 'linkUid')  return json(handleLinkUid(data));
     if (data.action === 'specialUid') return json(handleSpecialUid(data));
@@ -383,7 +386,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.88-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.89-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1405,8 +1408,14 @@ function writeOrderToSheet(d, opts) {
   // ── ล็อกสคริปต์: กัน syncOrder กับ confirm (หรือ sync ถี่ๆ) วิ่งชนกันแล้ว append แถวซ้ำ ──
   var lock = LockService.getScriptLock();
   var gotLock = false;
-  try { lock.waitLock(20000); gotLock = true; } catch(e){ try { lock.waitLock(8000); gotLock = true; } catch(e2){} }   // ลองล็อกซ้ำอีกรอบตอนคนเยอะ
-  if (!gotLock) { try { console.warn('writeOrderToSheet: lock timeout, proceeding for ' + (d.orderId||'')); } catch(e){} }
+  try { lock.waitLock(20000); gotLock = true; } catch(e){ try { lock.waitLock(25000); gotLock = true; } catch(e2){} }   // ลองล็อกซ้ำอีกรอบตอนคนเยอะ
+  /* 🛑 v1.89: ล็อกไม่ได้ = "ไม่เขียนเลย" — เดิมเขียนต่อแบบไม่มีล็อก = ต้นตอแถวผี/เขียนหลุดแถวทุกเคส
+     (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
+     confirm: แอปเห็นไม่สำเร็จ ลูกค้ากดยืนยันซ้ำ · เด้ง Discord กัน "ออเดอร์หายเงียบ" */
+  if (!gotLock) {
+    try { _supaAlert_('เขียนชีทชนกัน (รอล็อก 45 วิไม่ว่าง) บิล ' + (d.orderId||'?') + ' ร้าน ' + (d.customerName||'') + ' - ปัดให้แอปลองใหม่ ไม่ได้เขียนอะไรลงชีท', 'ถ้าลูกค้าทักว่ายืนยันไม่ผ่าน ให้กดยืนยันซ้ำ'); } catch(_e){}
+    return { ok:false, error:'busy - ระบบกำลังเขียนออเดอร์อื่นอยู่ ลองใหม่อีกครั้ง', sh:null };
+  }
   try {
     /* ⭐ v1.56: คอลัมน์ "ที่มา" = การ์ดแนะนำที่ทำให้สินค้าชิ้นนี้เข้าตะกร้า (เคยซื้อ / ขายดีในพื้นที่ / ว่าง=ลูกค้าหาเอง)
        ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง — ใช้วัดว่าการ์ดแนะนำทำให้เกิดยอดจริงแค่ไหน */
@@ -1561,21 +1570,31 @@ function writeOrderToSheet(d, opts) {
        แฟนต้า/บิ๊กโคล่า ของ ORD1786604886102 ไปลงแถวว่างเหนือแถวจริง 3 แถว = "แถวผี" ไม่มี orderId)
        ① ก่อนเขียน อ่านคอลัมน์ orderId "สด" ของทั้ง block → แถวไหนค่าไม่ตรงกับตอนอ่าน = แถวเลื่อน → ไม่แตะแถวนั้นเลย
        ② ช่องที่ไม่ได้แก้ ใส่ "ค่าปัจจุบัน" กลับ (เดิมใส่ค่าเก่าตอนอ่าน block — ถ้าแถวเลื่อนจะย้อนข้อมูลคนอื่น) */
-    var _okRow = null, _nShift = 0;
-    if (oidCol >= 0 && block.length) {
+    /* v1.89: การ์ดยกเครื่อง — v1.86 เช็คครั้งเดียวก่อนลูป แต่การเขียนไล่ทีละคอลัมน์กินเวลาหลายวินาที
+       แถวเลื่อน "ระหว่าง" คอลัมน์ (คนลบแถวในชีทตอนออเดอร์วิ่ง — 25-26/08 เจอแถวผี รออนุมัติ ชุดใหม่
+       บางแถวมีแค่จำนวน บางแถวมีครบ = คอลัมน์แรกลงถูก คอลัมน์หลังลงผิด) + เทียบแค่ orderId ไม่พอ
+       (เลื่อนภายในบิลเดียวกัน orderId ตรงแต่เป็นคนละบรรทัด) → ① เทียบ lineId ด้วย ② เช็คสดใหม่ทุกคอลัมน์
+       ③ จบแล้วยังเจอแถวเลื่อน = เด้ง Discord (เดิมเงียบอยู่แค่ console) */
+    var _lidCol9 = col('lineId'), _nShift = 0;
+    function _freshOk_(withLid){
       try {
-        var _curOid = sh.getRange(blockTop, oidCol + 1, block.length, 1).getValues();
-        _okRow = [];
-        for (var _ri = 0; _ri < block.length; _ri++) {
-          _okRow[_ri] = (String(_curOid[_ri][0]).trim() === String(block[_ri][oidCol]).trim());
-          if (!_okRow[_ri]) _nShift++;
+        var ok = [], cur = sh.getRange(blockTop, oidCol + 1, block.length, 1).getValues();
+        var curL = (withLid && _lidCol9 >= 0) ? sh.getRange(blockTop, _lidCol9 + 1, block.length, 1).getValues() : null;
+        for (var ri = 0; ri < block.length; ri++) {
+          ok[ri] = (String(cur[ri][0]).trim() === String(block[ri][oidCol]).trim());
+          if (ok[ri] && curL) ok[ri] = (String(curL[ri][0]).trim() === String(block[ri][_lidCol9] == null ? '' : block[ri][_lidCol9]).trim());
         }
-      } catch (_eG) { _okRow = null; }
+        return ok;
+      } catch (_eG) { return null; }
     }
-    if (_nShift) { try { console.warn('[writeOrder] แถวเลื่อนระหว่างเขียน ' + _nShift + ' แถว - ข้ามแถวพวกนั้น (บิล ' + (d.orderId||'') + ')'); } catch(_e){} }
+    var _okRow = (oidCol >= 0 && block.length) ? _freshOk_(true) : null;
     for (var cs in edits) {
       var ci = Number(cs), m = edits[cs], lo = null, hi = null;
       for (var s in m) { var si = Number(s); if (lo===null || si<lo) lo=si; if (hi===null || si>hi) hi=si; }
+      if (oidCol >= 0 && block.length) {                    // v1.89: เช็คสด "ก่อนเขียนคอลัมน์นี้" ทุกคอลัมน์
+        var _ok2 = _freshOk_(false);
+        if (_ok2) { if (_okRow) { for (var _q = 0; _q < block.length; _q++) _okRow[_q] = _okRow[_q] && _ok2[_q]; } else _okRow = _ok2; }
+      }
       var _rng = sh.getRange(blockTop + lo, ci+1, hi - lo + 1, 1);
       if (ci === timeCol) _rng.setNumberFormat('@');   // v1.24: เวลาเป็นข้อความ (ไม่งั้น 09.07→9.07, 14.30→14.3)
       if (ci === grpCol && grpCol >= 0) _rng.setNumberFormat('@');   // v1.36: กลุ่มบิลเป็นข้อความ (ไม่งั้น 1 → 31/12/1899)
@@ -1583,6 +1602,10 @@ function writeOrderToSheet(d, opts) {
       for (var i = lo; i <= hi; i++)
         if (m.hasOwnProperty(i) && (!_okRow || _okRow[i])) vals[i - lo][0] = m[i];
       _rng.setValues(vals);
+    }
+    if (_okRow) for (var _w9 = 0; _w9 < block.length; _w9++) if (!_okRow[_w9]) _nShift++;
+    if (_nShift) {   /* v1.89: แถวเลื่อน = ต้องมีคนเห็น (เดิมอยู่แค่ console) — บิลนี้บางช่องไม่ได้อัปเดต ยืนยัน/sync ซ้ำจะซ่อมเอง */
+      try { _supaAlert_('แถวเลื่อนระหว่างเขียนบิล ' + (d.orderId||'?') + ' - ข้ามไป ' + _nShift + ' แถว (มีคนลบ/แทรกแถวในชีทตอนออเดอร์กำลังเขียน?)', 'ห้ามลบแถวในชีทช่วงมีออเดอร์ - ใช้เมนู 🧹 ล้างแถวผี แทน แล้วให้ลูกค้ากดยืนยันบิลนั้นซ้ำ'); } catch(_e){}
     }
     // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
     if (newRows.length) {
@@ -3387,6 +3410,56 @@ function fixDupLinesAll(dry){
   Logger.log(msg);
   return msg;
 }
+/* ═══ 🧹 v1.89 — ล้างแถวผีในชีท: ล้าง "เนื้อหา" ไม่ลบแถว ═══
+ * ลบแถวทำให้แถวที่เหลือเลื่อนขึ้น → ออเดอร์ที่กำลังเขียนอยู่ลงผิดตำแหน่ง = เกิดแถวผีเพิ่ม (วงจรไม่จบ)
+ * แถวผี = เขียนหลุดตำแหน่ง: ไม่มี orderId/วัน/email/Barcode/ชื่อสินค้า แต่มีตัวเลข (จำนวน/ราคา/ยอด)
+ * แถวจริงทุกแบบมี orderId (ROO) หรือ วัน+ชื่อสินค้า (แถวยุคเก่า) → ไม่เข้าเงื่อนไข ไม่โดนแตะ */
+function clearGhostRows_(dry){
+  var lk = null;
+  try { lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) lk = null; } catch(e){ lk = null; }
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var out = { ok:true, dry:!!dry, tabs:[] };
+    [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(name){
+      var sh = ss.getSheetByName(name) || getSheetByGid(ss, name === SPECIAL_ORDER_SHEET_NAME ? SPECIAL_ORDER_SHEET_GID : ORDER_SHEET_GID);
+      if (!sh) { out.tabs.push({ tab:name, error:'ไม่เจอแท็บ' }); return; }
+      var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+      if (lastRow < 2) { out.tabs.push({ tab:name, rows:[] }); return; }
+      var vals = sh.getRange(1, 1, lastRow, lastCol).getValues();
+      var hdr = vals[0].map(function(h){ return String(h == null ? '' : h).trim(); });
+      function ci(n){ return hdr.indexOf(n); }
+      var cOid = ci('orderId'), cDay = ci('วัน'), cMail = ci('email'), cBc = ci('Barcode'),
+          cNm = ci('ชื่อสินค้า'), cQty = ci('จำนวน'), cPr = ci('ราคา'), cTot = ci('ยอดเงินรวม');
+      if (cOid < 0 || cDay < 0) { out.tabs.push({ tab:name, error:'ไม่เจอหัวคอลัมน์ orderId/วัน' }); return; }
+      var ghost = [];
+      for (var r = 1; r < vals.length; r++){
+        var v = vals[r];
+        var blank = function(c){ return c < 0 || String(v[c] == null ? '' : v[c]).trim() === ''; };
+        var has   = function(c){ return c >= 0 && String(v[c] == null ? '' : v[c]).trim() !== ''; };
+        if (blank(cOid) && blank(cDay) && blank(cMail) && blank(cBc) && blank(cNm) && (has(cQty) || has(cPr) || has(cTot)))
+          ghost.push(r + 1);
+      }
+      if (!dry) for (var g = 0; g < ghost.length; g++) sh.getRange(ghost[g], 1, 1, lastCol).clearContent();
+      out.tabs.push({ tab:name, rows:ghost, cleared: dry ? 0 : ghost.length });
+    });
+    return out;
+  } finally { if (lk) { try { lk.releaseLock(); } catch(e){} } }
+}
+function menuClearGhosts(){
+  var ui = SpreadsheetApp.getUi();
+  var pre = clearGhostRows_(true), lines = [], total = 0;
+  pre.tabs.forEach(function(t){
+    var n = (t.rows && t.rows.length) || 0; total += n;
+    lines.push((t.tab || '?') + ' : ' + (t.error ? t.error : (n + ' แถว' + (n ? ' (แถว ' + t.rows.join(', ') + ')' : ''))));
+  });
+  if (!total){ ui.alert('🧹 ล้างแถวผี', 'ไม่พบแถวผี ✓\n\n' + lines.join('\n'), ui.ButtonSet.OK); return; }
+  var c = ui.alert('🧹 ล้างแถวผี',
+    'พบแถวผี:\n' + lines.join('\n') + '\n\nจะ "ล้างเนื้อหา" แถวพวกนี้ (ไม่ลบแถว — แถวอื่นไม่เลื่อน ปลอดภัยแม้มีออเดอร์กำลังเข้า) ยืนยันไหม',
+    ui.ButtonSet.YES_NO);
+  if (c !== ui.Button.YES) return;
+  var res = clearGhostRows_(false);
+  ui.alert('🧹 ล้างแถวผี', 'ล้างแล้ว ' + res.tabs.reduce(function(a, t){ return a + (t.cleared || 0); }, 0) + ' แถว', ui.ButtonSet.OK);
+}
 function menuPreviewDupLines(){ var ui=SpreadsheetApp.getUi(); ui.alert('ดูก่อน: แถวเบิ้ลใน Supabase', fixDupLinesAll(true), ui.ButtonSet.OK); }
 function menuFixDupLines(){
   var ui = SpreadsheetApp.getUi();
@@ -3733,6 +3806,7 @@ function onOpenMenu(){
       .addToUi();
     /* ⭐ v1.46 — เมนูซ่อมข้อมูล: กดจากในชีทได้เลย ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน */
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
+      .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
       .addItem('👀 ดูก่อน: แถวเบิ้ลใน Supabase (สแกนเอง)', 'menuPreviewDupLines')
       .addItem('🩹 ล้างแถวเบิ้ลใน Supabase (สแกนเอง)', 'menuFixDupLines')
       .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase (ลิสต์เก่า)', 'menuFixDupBills')
