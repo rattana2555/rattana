@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.89
+ * Rattana Online Order — Apps Script Backend  v1.90
+ *   v1.90: 🚦 แก้คิวแน่นชั่วโมงเร่ง (27/08 เด้ง busy 4 บิล/20 นาที): mirror แยกคิว DocumentLock ·
+ *          draft mirror เว้น 25 วิ/บิล · เด้งเฉพาะบิลโดนปัดซ้ำใน 15 นาที · หัวข้อแจ้งเตือนตรงเรื่อง (เลิกขึ้น mirror ล้ม มั่ว)
  *   v1.89: 🛑 ปิดคดีแถวผีถาวร: ล็อกไม่ได้=ไม่เขียนเลย (เลิก timeout-proceed) + การ์ดเช็คแถวเลื่อนสดทุกคอลัมน์+เทียบ lineId
  *          + เด้ง Discord เมื่อเจอแถวเลื่อน/ล็อกไม่ว่าง + เมนู/action 🧹 ล้างแถวผี (ล้างเนื้อหา ไม่ลบแถว — ลบแถวคือตัวจุดชนวน)
  *   v1.88: 🔑 ตัวล้างแถวเบิ้ล (หลัง insert + เมนูแอดมิน) เทียบ "เนื้อหา" ด้วย ไม่ใช่แค่ lineId — lineId มินต์ซ้ำได้จริง (9 บิล)
@@ -386,7 +388,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.89-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.90-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1413,7 +1415,14 @@ function writeOrderToSheet(d, opts) {
      (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
      confirm: แอปเห็นไม่สำเร็จ ลูกค้ากดยืนยันซ้ำ · เด้ง Discord กัน "ออเดอร์หายเงียบ" */
   if (!gotLock) {
-    try { _supaAlert_('เขียนชีทชนกัน (รอล็อก 45 วิไม่ว่าง) บิล ' + (d.orderId||'?') + ' ร้าน ' + (d.customerName||'') + ' - ปัดให้แอปลองใหม่ ไม่ได้เขียนอะไรลงชีท', 'ถ้าลูกค้าทักว่ายืนยันไม่ผ่าน ให้กดยืนยันซ้ำ'); } catch(_e){}
+    /* v1.90: เด้งเฉพาะบิลที่โดนปัด "ซ้ำใน 15 นาที" — ครั้งแรกเงียบ (แอป retry ติดเองแทบทุกครั้ง
+       เด้งทุกครั้ง = ห้องแตกช่วงชั่วโมงเร่ง เคสจริง 27/08 เช้า 4 เด้งใน 20 นาที ทั้งที่ไม่มีอะไรหาย) */
+    try {
+      var _bc = CacheService.getScriptCache(), _bk = 'busy1_' + String(d.orderId||'');
+      if (_bc.get(_bk))
+        _supaAlert_('บิล ' + (d.orderId||'?') + ' ร้าน ' + (d.customerName||'') + ' โดนปัดซ้ำ 2 ครั้งใน 15 นาที (คิวเขียนไม่ว่าง) - แอปจะลองใหม่เอง แต่ถ้าลูกค้าทักว่ายืนยันไม่ผ่าน ให้กดยืนยันซ้ำ', '', '⏳ คิวเขียนชีทแน่น (ระบบกันเขียนชนกัน - ไม่มีข้อมูลหาย)');
+      else _bc.put(_bk, '1', 900);
+    } catch(_e){}
     return { ok:false, error:'busy - ระบบกำลังเขียนออเดอร์อื่นอยู่ ลองใหม่อีกครั้ง', sh:null };
   }
   try {
@@ -1605,7 +1614,7 @@ function writeOrderToSheet(d, opts) {
     }
     if (_okRow) for (var _w9 = 0; _w9 < block.length; _w9++) if (!_okRow[_w9]) _nShift++;
     if (_nShift) {   /* v1.89: แถวเลื่อน = ต้องมีคนเห็น (เดิมอยู่แค่ console) — บิลนี้บางช่องไม่ได้อัปเดต ยืนยัน/sync ซ้ำจะซ่อมเอง */
-      try { _supaAlert_('แถวเลื่อนระหว่างเขียนบิล ' + (d.orderId||'?') + ' - ข้ามไป ' + _nShift + ' แถว (มีคนลบ/แทรกแถวในชีทตอนออเดอร์กำลังเขียน?)', 'ห้ามลบแถวในชีทช่วงมีออเดอร์ - ใช้เมนู 🧹 ล้างแถวผี แทน แล้วให้ลูกค้ากดยืนยันบิลนั้นซ้ำ'); } catch(_e){}
+      try { _supaAlert_('แถวเลื่อนระหว่างเขียนบิล ' + (d.orderId||'?') + ' - ข้ามไป ' + _nShift + ' แถว (มีคนลบ/แทรกแถวในชีทตอนออเดอร์กำลังเขียน?)', 'ห้ามลบแถวในชีทช่วงมีออเดอร์ - ใช้เมนู 🧹 ล้างแถวผี แทน แล้วให้ลูกค้ากดยืนยันบิลนั้นซ้ำ', '🛡️ กันเขียนหลุดแถวทำงาน (เช็คชีทด้วย)'); } catch(_e){}
     }
     // ── เขียนจริง (2) แถวใหม่ทั้งชุด: ยิงครั้งเดียว (เดิม appendRow ทีละแถว) ──
     if (newRows.length) {
@@ -1882,7 +1891,17 @@ function handleSyncOrder(d) {
   try {
     if (special) { /* ข้าม — รอตอนกดยืนยัน */ }
     else if (_nItems > SUPA_DRAFT_MAX) { Logger.log('[syncOrder] บิลใหญ่ ' + _nItems + ' รายการ → ข้าม Supabase ตอน draft (' + (d.orderId||'') + ')'); }
-    else if (SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, 'roo_sales');
+    else if (SUPA_ALL) {
+      /* 🚦 v1.90: ลูกค้ากด +/- รัว ๆ = mirror ทั้งบิลทุกแตะ กินคิวยับ → เว้นอย่างน้อย 25 วิ/บิล
+         (supa ฝั่ง draft ใช้แค่โชว์ "อยู่ในตะกร้า" บนแดชบอร์ด ช้าไป 25 วิไม่มีผล · ตะกร้าจริงลูกค้าอ่านจากชีท
+          และตอน "กดยืนยัน" handleOrder mirror เต็มทุกครั้งอยู่แล้ว ไม่มีตกหล่น) */
+      var _dc = null; try { _dc = CacheService.getScriptCache(); } catch(_eC){}
+      var _dk = 'mirr_' + String(d.orderId||'');
+      if (!_dc || !_dc.get(_dk)) {
+        try { if (_dc) _dc.put(_dk, '1', 25); } catch(_eP){}
+        syncOrderIdToSupabase(r.sh, null, d.orderId, 'roo_sales');
+      } else { Logger.log('[syncOrder] mirror เว้นจังหวะ (เพิ่งซิงก์ <25 วิ) ' + (d.orderId||'')); }
+    }
     else pushOrderToSupabase(d, 'roo_sales');
   } catch (e) {}
   return { ok:true, message:'order synced', count:r.count };
@@ -1936,7 +1955,13 @@ function onOrderEdit(e) {
    (เคสจริง 20/08 วัดคู้ ORD1787197900840 : ชีท 109 แถว -> Supabase 218 แถว ยอดเงินเบิ้ล) */
 function syncOrderIdToSupabase(sh, headers, orderId, table) {
   var _lk = null;
-  try { _lk = LockService.getScriptLock(); if (!_lk.tryLock(45000)) { _lk = null; Logger.log('[supaSync] รอคิวไม่ทัน ข้ามรอบนี้ · บิล '+orderId); return; } } catch(_eL){ _lk = null; }
+  /* 🚦 v1.90: mirror ใช้ "คิวของตัวเอง" (DocumentLock) — เดิมแชร์ ScriptLock ตัวเดียวกับการเขียนชีท
+     ชั่วโมงเร่ง mirror บิลใหญ่ถือคิวทีละหลายสิบวิ → การเขียนชีทรอ 45 วิไม่ไหว โดนปัด busy รัว
+     (เคสจริง 27/08 เช้า เด้ง 4 บิลใน 20 นาที) · mirror-ชน-mirror ยังกันเหมือนเดิม (delete+insert เบิ้ล)
+     mirror-ชน-เขียนชีท = อย่างมาก mirror เห็นภาพเก่าแวบเดียว ซึ่ง sync/verify รอบถัดไปแก้เองอยู่แล้ว */
+  try { _lk = LockService.getDocumentLock(); } catch(_eD){ _lk = null; }
+  if (!_lk) { try { _lk = LockService.getScriptLock(); } catch(_eS){ _lk = null; } }
+  try { if (_lk && !_lk.tryLock(45000)) { _lk = null; Logger.log('[supaSync] รอคิวไม่ทัน ข้ามรอบนี้ · บิล '+orderId); return; } } catch(_eL){ _lk = null; }
   try { return _syncOrderIdToSupabase_(sh, headers, orderId, table); }
   finally { if (_lk) { try{ _lk.releaseLock(); }catch(_e2){} } }
 }
@@ -2202,7 +2227,7 @@ function _supaDedupOrder_(base, H, HW, oid){
     return extra.length;
   }catch(e){ Logger.log('[supaDedup] '+e); return 0; }
 }
-function _supaAlert_(msg, detail) {
+function _supaAlert_(msg, detail, title) {   /* v1.90: title เลือกได้ — เดิมทุกเรื่องขึ้น "Supabase mirror ล้ม" ชวนตกใจผิดเรื่อง */
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
   /* ⭐ v1.41: กันสแปม — เดิมใช้ ScriptProperties (อ่านแล้วค่อยเขียน) พอหลาย execution ยิงพร้อมกัน
      ทุกตัวอ่านค่าเก่าเหมือนกันหมด → หลุดออกมาทั้งหมด (เจอจริง 12/08 11:35 เด้งติดกันเป็นสิบ)
@@ -2219,7 +2244,7 @@ function _supaAlert_(msg, detail) {
   try {
     if (!DISCORD_WEBHOOK_ORDER || DISCORD_WEBHOOK_ORDER.indexOf('PASTE')>=0) return;
     UrlFetchApp.fetch(DISCORD_WEBHOOK_ORDER, { method:'post', contentType:'application/json',
-      payload: JSON.stringify({ embeds:[{ title:'⚠️ Supabase mirror ล้ม', description:String(msg).slice(0,1800), color:0xE03131 }] }),
+      payload: JSON.stringify({ embeds:[{ title:String(title || '⚠️ Supabase mirror ล้ม'), description:String(msg).slice(0,1800), color:0xE03131 }] }),
       muteHttpExceptions:true });
   } catch(e){}
 }
