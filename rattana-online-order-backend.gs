@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.91
+ * Rattana Online Order — Apps Script Backend  v1.92
+ *   v1.92: ⚡ เขียนชีทเร็วขึ้น ~3 เท่า (เลิกอ่านซ้ำทุกคอลัมน์ที่ v1.89 ใส่ไว้) — บิลใหญ่ไม่ถือคิวนาน คนอื่นไม่โดนปัด
  *   v1.91: ⏳ รอคิวเขียนชีทนานขึ้น 70 วิ (จาก 45) — โดนปัด = draft ไม่ถึงชีท แล้วแอป (ก่อน v4.34) เอาชีทมาทับตะกร้า = ของหาย
  *   v1.90: 🚦 แก้คิวแน่นชั่วโมงเร่ง (27/08 เด้ง busy 4 บิล/20 นาที): mirror แยกคิว DocumentLock ·
  *          draft mirror เว้น 25 วิ/บิล · เด้งเฉพาะบิลโดนปัดซ้ำใน 15 นาที · หัวข้อแจ้งเตือนตรงเรื่อง (เลิกขึ้น mirror ล้ม มั่ว)
@@ -389,7 +390,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.91-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.92-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1604,20 +1605,27 @@ function writeOrderToSheet(d, opts) {
       } catch (_eG) { return null; }
     }
     var _okRow = (oidCol >= 0 && block.length) ? _freshOk_(true) : null;
+    /* ⚡ v1.92 — ลดคำสั่งต่อการเขียน 1 ครั้ง จาก ~45 เหลือ ~15
+       v1.89 เช็คสดซ้ำทุกคอลัมน์ (2 อ่าน/คอลัมน์) + อ่านซ้ำก่อนเขียนอีก → บิลใหญ่ถือคิวเป็นนาที
+       คนอื่นเลยโดนปัด busy รัว (เคสเจ๊ลั้ง 27/08 วนทั้งเช้า)
+       ตอนนี้: เช็คแถวเลื่อนครั้งเดียวก่อนเขียน (ล็อกถืออยู่ ไม่มีใครเขียนแทรกได้) แล้วเขียนเฉพาะช่วงแถวที่ยืนยันแล้วว่าไม่เลื่อน */
     for (var cs in edits) {
       var ci = Number(cs), m = edits[cs], lo = null, hi = null;
       for (var s in m) { var si = Number(s); if (lo===null || si<lo) lo=si; if (hi===null || si>hi) hi=si; }
-      if (oidCol >= 0 && block.length) {                    // v1.89: เช็คสด "ก่อนเขียนคอลัมน์นี้" ทุกคอลัมน์
-        var _ok2 = _freshOk_(false);
-        if (_ok2) { if (_okRow) { for (var _q = 0; _q < block.length; _q++) _okRow[_q] = _okRow[_q] && _ok2[_q]; } else _okRow = _ok2; }
+      if (ci === timeCol) sh.getRange(blockTop + lo, ci+1, hi - lo + 1, 1).setNumberFormat('@');   // v1.24: เวลาเป็นข้อความ
+      if (ci === grpCol && grpCol >= 0) sh.getRange(blockTop + lo, ci+1, hi - lo + 1, 1).setNumberFormat('@');   // v1.36: กลุ่มบิลเป็นข้อความ
+      /* เขียนเป็น "ช่วงติดกัน" ของแถวที่ยืนยันว่าไม่เลื่อน — แถวที่เลื่อนข้ามไปเสมอ (ไม่แตะ) */
+      var _run = null;
+      for (var i = lo; i <= hi + 1; i++) {
+        var _use = (i <= hi) && m.hasOwnProperty(i) && (!_okRow || _okRow[i]);
+        if (_use) { if (_run === null) _run = i; }
+        else if (_run !== null) {
+          var _n = i - _run, _arr = [];
+          for (var _k = _run; _k < i; _k++) _arr.push([ m.hasOwnProperty(_k) ? m[_k] : block[_k][ci] ]);
+          sh.getRange(blockTop + _run, ci+1, _n, 1).setValues(_arr);
+          _run = null;
+        }
       }
-      var _rng = sh.getRange(blockTop + lo, ci+1, hi - lo + 1, 1);
-      if (ci === timeCol) _rng.setNumberFormat('@');   // v1.24: เวลาเป็นข้อความ (ไม่งั้น 09.07→9.07, 14.30→14.3)
-      if (ci === grpCol && grpCol >= 0) _rng.setNumberFormat('@');   // v1.36: กลุ่มบิลเป็นข้อความ (ไม่งั้น 1 → 31/12/1899)
-      var vals = _rng.getValues();                                   // v1.86: ฐาน = ค่าปัจจุบันจริง ไม่ใช่ block เก่า
-      for (var i = lo; i <= hi; i++)
-        if (m.hasOwnProperty(i) && (!_okRow || _okRow[i])) vals[i - lo][0] = m[i];
-      _rng.setValues(vals);
     }
     if (_okRow) for (var _w9 = 0; _w9 < block.length; _w9++) if (!_okRow[_w9]) _nShift++;
     if (_nShift) {   /* v1.89: แถวเลื่อน = ต้องมีคนเห็น (เดิมอยู่แค่ console) — บิลนี้บางช่องไม่ได้อัปเดต ยืนยัน/sync ซ้ำจะซ่อมเอง */
