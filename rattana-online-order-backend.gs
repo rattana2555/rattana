@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.90
+ * Rattana Online Order — Apps Script Backend  v1.91
+ *   v1.91: ⏳ รอคิวเขียนชีทนานขึ้น 70 วิ (จาก 45) — โดนปัด = draft ไม่ถึงชีท แล้วแอป (ก่อน v4.34) เอาชีทมาทับตะกร้า = ของหาย
  *   v1.90: 🚦 แก้คิวแน่นชั่วโมงเร่ง (27/08 เด้ง busy 4 บิล/20 นาที): mirror แยกคิว DocumentLock ·
  *          draft mirror เว้น 25 วิ/บิล · เด้งเฉพาะบิลโดนปัดซ้ำใน 15 นาที · หัวข้อแจ้งเตือนตรงเรื่อง (เลิกขึ้น mirror ล้ม มั่ว)
  *   v1.89: 🛑 ปิดคดีแถวผีถาวร: ล็อกไม่ได้=ไม่เขียนเลย (เลิก timeout-proceed) + การ์ดเช็คแถวเลื่อนสดทุกคอลัมน์+เทียบ lineId
@@ -388,7 +389,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.90-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.91-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1410,7 +1411,13 @@ function writeOrderToSheet(d, opts) {
   // ── ล็อกสคริปต์: กัน syncOrder กับ confirm (หรือ sync ถี่ๆ) วิ่งชนกันแล้ว append แถวซ้ำ ──
   var lock = LockService.getScriptLock();
   var gotLock = false;
-  try { lock.waitLock(20000); gotLock = true; } catch(e){ try { lock.waitLock(25000); gotLock = true; } catch(e2){} }   // ลองล็อกซ้ำอีกรอบตอนคนเยอะ
+  /* v1.91: รอคิวนานขึ้น (20+25+25=70 วิ) — ชั่วโมงเร่งโดนปัด = ดราฟตกหล่น
+     แอปมองไม่เห็นคำตอบ (no-cors) → ของที่เพิ่งคีย์หายจากตะกร้าตอน pull รอบถัดมา (เคสจริง 27/08 เช้า) */
+  try { lock.waitLock(20000); gotLock = true; } catch(e){
+    try { lock.waitLock(25000); gotLock = true; } catch(e2){
+      try { lock.waitLock(25000); gotLock = true; } catch(e3){}
+    }
+  }
   /* 🛑 v1.89: ล็อกไม่ได้ = "ไม่เขียนเลย" — เดิมเขียนต่อแบบไม่มีล็อก = ต้นตอแถวผี/เขียนหลุดแถวทุกเคส
      (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
      confirm: แอปเห็นไม่สำเร็จ ลูกค้ากดยืนยันซ้ำ · เด้ง Discord กัน "ออเดอร์หายเงียบ" */
