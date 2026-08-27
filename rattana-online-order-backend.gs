@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.92
+ * Rattana Online Order — Apps Script Backend  v1.93
+ *   v1.93: 🔒 แยกความอึดของคิว: "กดยืนยัน" รอได้ ~70 วิ · "ตะกร้า" ถอยใน 22 วิ (ไม่ไปกองแย่งคิวกับบิลจริง)
+ *          📵 แจ้ง Discord เมื่อเครื่องลูกค้าเก็บข้อมูลไม่ได้ (ธง lsFull จากแอป) 1 ครั้ง/ร้าน/6 ชม.
  *   v1.92: ⚡ เขียนชีทเร็วขึ้น ~3 เท่า (เลิกอ่านซ้ำทุกคอลัมน์ที่ v1.89 ใส่ไว้) — บิลใหญ่ไม่ถือคิวนาน คนอื่นไม่โดนปัด
  *   v1.91: ⏳ รอคิวเขียนชีทนานขึ้น 70 วิ (จาก 45) — โดนปัด = draft ไม่ถึงชีท แล้วแอป (ก่อน v4.34) เอาชีทมาทับตะกร้า = ของหาย
  *   v1.90: 🚦 แก้คิวแน่นชั่วโมงเร่ง (27/08 เด้ง busy 4 บิล/20 นาที): mirror แยกคิว DocumentLock ·
@@ -390,7 +392,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.92-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.93-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1412,12 +1414,14 @@ function writeOrderToSheet(d, opts) {
   // ── ล็อกสคริปต์: กัน syncOrder กับ confirm (หรือ sync ถี่ๆ) วิ่งชนกันแล้ว append แถวซ้ำ ──
   var lock = LockService.getScriptLock();
   var gotLock = false;
-  /* v1.91: รอคิวนานขึ้น (20+25+25=70 วิ) — ชั่วโมงเร่งโดนปัด = ดราฟตกหล่น
-     แอปมองไม่เห็นคำตอบ (no-cors) → ของที่เพิ่งคีย์หายจากตะกร้าตอน pull รอบถัดมา (เคสจริง 27/08 เช้า) */
-  try { lock.waitLock(20000); gotLock = true; } catch(e){
-    try { lock.waitLock(25000); gotLock = true; } catch(e2){
-      try { lock.waitLock(25000); gotLock = true; } catch(e3){}
-    }
+  /* v1.93 — แยกความอึดตามงาน (v1.91 ให้ทุกงานรอ 70 วิเท่ากัน = ตะกร้าไปกองแย่งคิวกับบิลจริง)
+     · "กดยืนยัน" (assignBill/stampDate) = ลูกค้ารออยู่หน้าจอ ห้ามปัด → รอได้ถึง ~70 วิ
+     · "ตะกร้า" (draft) = ถอยเร็วใน ~22 วิ แล้วปล่อยคิวให้คนอื่น — ของไม่หาย เพราะแอป (v4.36+)
+       จำว่าชิ้นไหนยังไม่ขึ้นชีทและดันขึ้นใหม่เอง + เก็บใน IndexedDB แล้ว (v4.37) */
+  var _isConfirm = !!(opts.assignBill || opts.stampDate);
+  var _waits = _isConfirm ? [20000, 25000, 25000] : [22000];
+  for (var _lk = 0; _lk < _waits.length && !gotLock; _lk++) {
+    try { lock.waitLock(_waits[_lk]); gotLock = true; } catch (_eLk) {}
   }
   /* 🛑 v1.89: ล็อกไม่ได้ = "ไม่เขียนเลย" — เดิมเขียนต่อแบบไม่มีล็อก = ต้นตอแถวผี/เขียนหลุดแถวทุกเคส
      (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
@@ -1769,6 +1773,18 @@ function handleOrder(d) {
     }
     try { if (props) props.setProperty(pkey, sig + '~~' + new Date().getTime() + '~~' + String(d.orderId||'')); } catch(e){}   // จองสิทธิ์ก่อนเขียน (กันสองเครื่องชนกัน) · เขียนไม่ได้ก็ไม่เป็นไร (update-in-place กันเบิ้ลอยู่แล้ว)
   }
+  /* 📵 v1.93 — แอปแจ้งว่าเครื่องลูกค้าเก็บข้อมูลในเครื่องไม่ได้ (localStorage เต็ม)
+     v4.37/4.38 กู้ด้วย IndexedDB แล้ว แต่ต้อง "รู้ตัว" ว่าเครื่องไหนอยู่ในสภาพนี้ (เคยเงียบจนหาสาเหตุไม่เจอเป็นเดือน)
+     เตือน 1 ครั้ง/ร้าน/6 ชม. — ไม่ขวางการเขียนออเดอร์ */
+  try {
+    if (d && d.lsFull) {
+      var _lc = CacheService.getScriptCache(), _lk2 = 'lsfull_' + String(d.customerName || d.phone || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 60);
+      if (!_lc.get(_lk2)) {
+        _lc.put(_lk2, '1', 21600);
+        _supaAlert_('ร้าน ' + (d.customerName || '') + ' (' + (d.phone || '') + ') เครื่องเก็บข้อมูลในเบราว์เซอร์ไม่ได้ (พื้นที่เต็ม) - แอปใช้ IndexedDB สำรองให้แล้ว ออเดอร์ไม่หาย แต่ถ้าร้านนี้บ่นเรื่องตะกร้าบ่อย ให้ล้างข้อมูลเว็บไซต์ในมือถือ 1 ครั้ง', '', '📵 เครื่องลูกค้าพื้นที่เก็บข้อมูลเต็ม');
+      }
+    }
+  } catch (_eLs) {}
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true, assignBill:true}) : writeOrderToSheet(d, {stampDate:true, assignBill:true});   // v1.27: ออกเลขบิลเฉพาะตอน "กดยืนยัน" (draft ไม่ออก)
   if (!r.ok) return r;
   /* 🔔 v1.80 — กันแจ้งเตือนเบิ้ล: push ได้ครั้งเดียวต่อ (ร้าน + เนื้อบิล + เลขบิล)
