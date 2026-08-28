@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.98
+ * Rattana Online Order — Apps Script Backend  v1.99
+ *   v1.99: fix PDPA — ทั้งแถวเก็บเป็นข้อความ (ช่องเวลา 15.40 เคยกลายเป็นเลข 15.4)
  *   v1.98: 🗑️ action pdpaWithdraw — ถอนความยินยอม (ลบแถวในแท็บ PDPA) ตามสิทธิในนโยบายข้อ 6
  *   v1.97: fix PDPA — เบอร์โทรต้องเก็บเป็นข้อความ (appendRow ตัด 0 นำหน้า -> ตัวกันซ้ำพัง ได้แถวใหม่ทุกครั้ง)
  *   v1.96: 📋 action pdpaConsent — บันทึกความยินยอม PDPA ลงแท็บ "PDPA" (สร้างแท็บเอง · 1 ร้าน/เวอร์ชัน = 1 แถว)
@@ -402,7 +403,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.98-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.99-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2290,7 +2291,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.98-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.99-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -2346,7 +2347,9 @@ function handlePdpaConsent(d){
     }
     var r0 = last + 1;
     if (r0 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 10);
-    sh.getRange(r0, 4, 1, 2).setNumberFormat('@');                        // รหัสร้าน + เบอร์โทร = ข้อความ
+    sh.getRange(r0, 1, 1, PDPA_HEAD.length).setNumberFormat('@');         // v1.99: ทั้งแถวเป็นข้อความ
+    /* เดิมตั้ง '@' แค่รหัสร้าน+เบอร์ -> ช่อง "เวลา" 15.40 ถูกเก็บเป็นเลข 15.4 (ศูนย์ท้ายหาย อ่านยาก)
+       แถวทั้งแถวเป็นข้อความล้วนอยู่แล้ว ตั้งทีเดียวจบ ปลอดภัยกว่า */
     sh.getRange(r0, 1, 1, PDPA_HEAD.length).setValues([row]);
     return { ok:true, message:'consent saved' };
   } catch(e) {
