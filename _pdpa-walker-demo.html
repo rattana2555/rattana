@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEMO 3 — แถบอ่าน PDPA แบบเม็ดกลมในกรอบ + คนเข็นตะกร้า</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0d1b3e;--gold:#c9a84c;--gold-light:#e2c882;--bg:#fafbfd;--card-bg:#fff;--txt:#1a2340;--muted:#6b7280;--border:#e5e7eb;
+      --cap-bg:#eef1f7;--cap-line:#dfe4ee;--dot-off:#d7dce7;
+      --w-body:#0d1b3e;--w-body2:#1f3266;--w-cart:#c9a84c;--w-wheel:#0d1b3e}
+body.dark{--bg:#0f1730;--card-bg:#14203f;--txt:#e8ecf6;--muted:#9aa4bd;--border:#26355e;
+      --cap-bg:#0b1430;--cap-line:#33406b;--dot-off:#2c3860;
+      --w-body:#ffffff;--w-body2:#c9d4f0;--w-cart:#f0d68a;--w-wheel:#ffffff}
+*{box-sizing:border-box}
+body{margin:0;font-family:Sarabun,system-ui,sans-serif;background:#eef1f7;color:var(--txt);padding:18px 12px 40px}
+body.dark{background:#0a1024}
+.wrap{max-width:430px;margin:0 auto}
+.demo-note{background:#fff8e1;border:1px solid #f0d68a;color:#6b5310;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:12px;line-height:1.6}
+body.dark .demo-note{background:#2a2410;border-color:#6b5a20;color:#f0d68a}
+.pick{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}
+.pick button{flex:1;min-width:96px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--txt);border-radius:9px;padding:9px 6px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.pick button.on{border-color:var(--gold);background:var(--gold);color:#1a2340}
+
+.card{background:var(--card-bg);border-radius:18px;padding:14px 14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.16);display:flex;flex-direction:column;height:74vh;min-height:470px}
+.head{background:var(--navy);color:#fff;margin:-14px -14px 12px;padding:15px 18px 13px;border-radius:18px 18px 0 0;border-bottom:3px solid var(--gold);text-align:center}
+.org{font-size:13px;font-weight:800;line-height:1.5}
+.org small{display:block;font-size:10.5px;font-weight:500;opacity:.72;margin-top:2px}
+.rule{height:1px;background:rgba(255,255,255,.22);margin:9px 22px}
+.title{font-weight:800;font-size:15.5px;line-height:1.45}
+.sub{font-size:11.5px;opacity:.75;margin-top:3px}
+
+/* ── แถบอ่าน: เม็ดกลมเรียงในกรอบแคปซูล ── */
+.prog{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px}
+.prog b{color:var(--gold)}
+.track{position:relative;height:40px;margin-bottom:10px}
+.cap{position:absolute;left:0;right:0;bottom:0;height:20px;border-radius:99px;background:var(--cap-bg);border:2px solid var(--cap-line);
+     display:flex;align-items:center;justify-content:space-between;padding:0 7px;overflow:hidden}
+.dot{width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:var(--dot-off);transition:background .18s,transform .18s}
+.dot.on{transform:scale(1.06)}
+.walker{position:absolute;bottom:16px;left:0;width:44px;height:30px;transform:translateX(-50%);transition:left .18s;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+body.dark .walker{filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.walker svg{display:block;overflow:visible}
+.flag{position:absolute;right:0;bottom:16px;width:15px;height:21px;opacity:.5;transition:opacity .2s;transform-origin:bottom left}
+.flag.hit{opacity:1;animation:wave .5s ease-in-out 2}
+@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}}
+.walker .leg1,.walker .leg2{transform-origin:9.5px 19px}
+.walker.go .leg1{animation:st1 .42s linear infinite}
+.walker.go .leg2{animation:st2 .42s linear infinite}
+.walker.go .wbody{animation:bob .42s ease-in-out infinite}
+.walker.go .wheel{animation:spin .42s linear infinite;transform-origin:center}
+@keyframes st1{0%{transform:rotate(20deg)}50%{transform:rotate(-20deg)}100%{transform:rotate(20deg)}}
+@keyframes st2{0%{transform:rotate(-20deg)}50%{transform:rotate(20deg)}100%{transform:rotate(-20deg)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.2px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* แบบเดิม (ไว้เทียบ) */
+.oldbar{position:absolute;left:0;right:0;bottom:2px;height:6px;border-radius:99px;background:rgba(125,135,160,.22);overflow:hidden;display:none}
+.oldbar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#c9a84c,#22c55e);transition:width .18s}
+
+.body{flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:16px 17px 18px;font-size:13.5px;line-height:1.8;background:#fff;text-align:justify}
+body.dark .body{background:var(--bg)}
+.body h4{font-size:14px;font-weight:800;margin:16px 0 7px;padding-bottom:5px;border-bottom:1px solid rgba(125,135,160,.28);color:var(--navy);text-align:left}
+body.dark .body h4{color:var(--gold-light)}
+.body h4:first-child{margin-top:2px}
+.body ul{margin:0 0 7px;padding-left:18px}
+.done{display:none;text-align:center;font-size:12px;color:#16a34a;font-weight:700;margin:9px 0 2px}
+.done.on{display:block}
+.check{display:flex;align-items:center;gap:10px;border:2px solid var(--border);border-radius:12px;padding:12px 13px;margin:9px 0;font-size:13.5px;opacity:.45;pointer-events:none}
+.check.on{opacity:1;pointer-events:auto;border-color:#22c55e;background:rgba(34,197,94,.06)}
+.btn{width:100%;border:0;border-radius:12px;padding:14px;font-family:inherit;font-size:15px;font-weight:800;background:var(--border);color:var(--muted);cursor:not-allowed}
+.btn.on{background:var(--gold);color:#1a2340;cursor:pointer}
+.jump{display:flex;gap:7px;margin-top:10px}
+.jump button{flex:1;border:1px solid var(--border);background:var(--card-bg);color:var(--txt);border-radius:8px;padding:8px;font-family:inherit;font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demo-note"><b>DEMO รอบ 3</b> — เม็ดกลมเรียงเต็มกรอบ (ไปสุดขอบ) · ตัดคำว่า "ความคืบหน้าการอ่าน" ออกแล้ว เหลือแถบอย่างเดียว · ยังไม่ขึ้นแอปจริง</div>
+
+  <div class="pick">
+    <button class="on" onclick="setVar('A',this)">A · เม็ดกลม + คนเดิน</button>
+    <button onclick="setVar('B',this)">B · เม็ดกลมอย่างเดียว</button>
+    <button onclick="setVar('C',this)">C · แบบเดิม</button>
+    <button onclick="document.body.classList.toggle('dark');onScroll()">🌙 สลับโหมด</button>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="org">บริษัท รัตนไพบูลย์ สมุทรสงคราม 2555 จำกัด
+        <small>เลขที่ 9 หมู่ 11 ตำบลลาดใหญ่ อำเภอเมืองสมุทรสงคราม จังหวัดสมุทรสงคราม 75000</small>
+      </div>
+      <div class="rule"></div>
+      <div class="title">ข้อกำหนดการใช้งานและประกาศความเป็นส่วนตัว</div>
+      <div class="sub">โปรดอ่านโดยละเอียดจนจบก่อนให้ความยินยอม</div>
+    </div>
+
+    <b id="pct" style="display:none">0%</b>
+    <div class="track" id="track">
+      <div class="cap" id="cap"></div>
+      <div class="oldbar" id="oldbar"><i id="oldIn"></i></div>
+      <svg class="flag" id="flag" viewBox="0 0 16 22" fill="none">
+        <path d="M3 22V1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="color:var(--muted)"/>
+        <path d="M3.8 2.2h9.4v6.2H3.8z" fill="#22c55e"/>
+        <path d="M3.8 2.2h3.1v3.1H3.8zM10 5.3h3.2v3.1H10z" fill="#fff"/>
+      </svg>
+      <div class="walker" id="walker">
+        <svg viewBox="0 0 44 30" width="44" height="30">
+          <g class="wbody">
+            <circle cx="9.5" cy="6.5" r="3.6" fill="var(--w-body)"/>
+            <path d="M9.5 10.2v9" stroke="var(--w-body)" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M9.5 12.6l7.4 2.4" stroke="var(--w-body)" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="leg1" d="M9.5 19v6.6" stroke="var(--w-body)" stroke-width="2.4" stroke-linecap="round"/>
+            <path class="leg2" d="M9.5 19v6.6" stroke="var(--w-body2)" stroke-width="2.4" stroke-linecap="round"/>
+          </g>
+          <g>
+            <path d="M17.5 14.4h14.2l-2 8.2H19.9z" fill="none" stroke="var(--w-cart)" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M19.3 17.6h11.2" stroke="var(--w-cart)" stroke-width="1.4"/>
+            <rect x="21" y="10.6" width="4.6" height="3.6" rx="1" fill="#22c55e"/>
+            <rect x="26.2" y="11.4" width="4" height="2.8" rx="1" fill="var(--w-cart)"/>
+            <circle class="wheel" cx="21.6" cy="25.4" r="2.1" fill="none" stroke="var(--w-wheel)" stroke-width="1.7"/>
+            <circle class="wheel" cx="28.6" cy="25.4" r="2.1" fill="none" stroke="var(--w-wheel)" stroke-width="1.7"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="body" id="body" onscroll="onScroll()"></div>
+    <div class="done" id="done">อ่านครบแล้ว — โปรดทำเครื่องหมายให้ความยินยอมด้านล่าง</div>
+    <label class="check" id="checkBox"><input type="checkbox" id="agree" onchange="sync()"><span>ข้าพเจ้าได้อ่านและตกลงยอมรับข้อกำหนดและประกาศความเป็นส่วนตัวข้างต้น</span></label>
+    <button class="btn" id="ok" disabled>โปรดอ่านและทำเครื่องหมายยอมรับ</button>
+    <div class="jump">
+      <button onclick="jump(0)">ไป 0%</button><button onclick="jump(.5)">ไป 50%</button><button onclick="jump(1)">ไปสุด</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('body').innerHTML = `
+<h4>1. ผู้ให้บริการ (ผู้ควบคุมข้อมูลส่วนบุคคล)</h4>
+<p><b>บริษัท รัตนไพบูลย์ สมุทรสงคราม 2555 จำกัด</b><br>เลขที่ 9 หมู่ 11 ตำบลลาดใหญ่ อำเภอเมืองสมุทรสงคราม จังหวัดสมุทรสงคราม 75000<br>โทร 034-761449, 064-0978417</p>
+<h4>2. ข้อมูลที่เราเก็บ</h4><ul><li>ชื่อ-นามสกุล / ชื่อร้านค้า และชื่อผู้สั่งซื้อ</li><li>เบอร์โทรศัพท์ และที่อยู่สำหรับจัดส่งสินค้า</li><li>วันเดือนปีเกิด</li><li>เลขบัตรประชาชน หรือเลขทะเบียน ภ.พ.20</li><li>บัญชี LINE ของท่าน</li><li>ประวัติการสั่งซื้อ รายการสินค้า และยอดเงิน</li></ul>
+<h4>3. เราใช้ข้อมูลทำอะไร</h4><ul><li>รับออเดอร์ จัดสินค้า และจัดส่งให้ถึงร้านของท่าน</li><li>ออกใบกำกับภาษีและเอกสารการขายตามที่กฎหมายกำหนด</li><li>ส่งสรุปออเดอร์และแจ้งสถานะการสั่งซื้อทาง LINE</li><li>แจ้งข่าวโปรโมชั่น ราคาพิเศษ และแนะนำสินค้า</li><li>ปรับปรุงบริการและวิเคราะห์การขายภายในบริษัท</li></ul>
+<h4>4. ใครเห็นข้อมูลของท่าน</h4><p>ใช้ <b>ภายในบริษัทฯ เท่านั้น</b> — พนักงานขาย ฝ่ายจัดสินค้า และฝ่ายบัญชีที่เกี่ยวข้องกับออเดอร์ของท่าน บริษัท<b>ไม่ขายและไม่ส่งต่อ</b>ข้อมูลให้บุคคลภายนอก</p>
+<h4>5. เก็บไว้นานแค่ไหน</h4><p>ตลอดระยะเวลาที่ท่านยังเป็นลูกค้าของบริษัท และเก็บต่ออีกตามระยะเวลาที่กฎหมายบัญชีและภาษีกำหนด</p>
+<h4>6. สิทธิของท่าน</h4><p>ขอดู แก้ไข ลบ ระงับการใช้ และถอนความยินยอมได้ตลอดเวลา</p>
+<h4>7. ติดต่อเรา</h4><p>ฝ่ายขาย โทร <b>080-389-7765</b> (จันทร์–เสาร์ 08:00–17:00 น.)</p>
+<p style="margin-top:10px">การกดปุ่ม <b>"ยอมรับและเข้าสู่ระบบ"</b> ถือว่าท่านได้อ่านและรับทราบประกาศฉบับนี้</p>`;
+
+let N = 16;                                    /* จำนวนเม็ด — คิดใหม่ตามความกว้างจริง */
+let variant='A', goTimer=null;
+function buildDots(){
+  const cap=document.getElementById('cap');
+  const inner=cap.clientWidth-14;                 /* หัก padding ซ้ายขวา */
+  if(inner>40) N=Math.max(8,Math.min(26,Math.floor((inner+5)/16)));   /* เม็ด 11px + ช่องไฟ ~5px */
+  let h='';
+  for(let i=0;i<N;i++) h+='<i class="dot" data-i="'+i+'"></i>';
+  cap.innerHTML=h;
+}
+function dotColor(i){                          /* ไล่สี ส้ม -> เหลือง -> เขียว เหมือนภาพตัวอย่าง */
+  const t=i/(N-1);
+  return 'hsl('+Math.round(14+t*112)+',88%,'+(document.body.classList.contains('dark')?52:48)+'%)';
+}
+function paintDots(pct){
+  const dots=document.querySelectorAll('.dot');
+  dots.forEach((d,i)=>{
+    const on = ((i+1)/N)*100 <= pct+0.001;
+    d.classList.toggle('on',on);
+    d.style.background = on ? dotColor(i) : '';
+  });
+}
+function setVar(v,btn){ variant=v;
+  document.querySelectorAll('.pick button').forEach(b=>{ if(b.textContent.indexOf('สลับ')<0) b.classList.remove('on'); });
+  btn.classList.add('on');
+  document.getElementById('cap').style.display    = (v==='C'?'none':'flex');
+  document.getElementById('oldbar').style.display = (v==='C'?'block':'none');
+  document.getElementById('walker').style.display = (v==='A'?'block':'none');
+  document.getElementById('flag').style.display   = (v==='A'?'block':'none');
+  onScroll();
+}
+function onScroll(){
+  const b=document.getElementById('body'), h=b.clientHeight, sh=b.scrollHeight;
+  if(h<80) return;
+  /* เม็ดสุดท้ายต้องติดสี "พร้อมกันเป๊ะ" กับตอนที่ระบบถือว่าอ่านจบ
+     เดิม: % คิดจากระยะเต็ม แต่ถือว่าจบเมื่อเหลือ 14px -> เลื่อนสุดแล้วยังเหลือเม็ดเทา 1 เม็ด (ดูเหมือนบั๊ก) */
+  const TOL=26;
+  const denom=Math.max(1,(sh-h)-TOL);
+  const pct=Math.min(100,Math.round((b.scrollTop/denom)*100));
+  const done=(sh-h)<=8 || (b.scrollTop+h)>=(sh-TOL);
+  const shown=done?100:pct;
+  document.getElementById('pct').textContent=shown+'%';
+  paintDots(shown);
+  document.getElementById('oldIn').style.width=shown+'%';
+  const w=document.getElementById('walker'), trackW=document.getElementById('track').clientWidth;
+  w.style.left=Math.max(18,Math.min(trackW-18,(shown/100)*trackW))+'px';
+  w.classList.add('go'); clearTimeout(goTimer); goTimer=setTimeout(()=>w.classList.remove('go'),420);
+  document.getElementById('flag').classList.toggle('hit',shown>=100);
+  document.getElementById('done').classList.toggle('on',done);
+  document.getElementById('checkBox').classList.toggle('on',done);
+  if(!done) document.getElementById('agree').checked=false;
+  sync();
+}
+function sync(){
+  const ready=document.getElementById('checkBox').classList.contains('on') && document.getElementById('agree').checked;
+  const btn=document.getElementById('ok');
+  btn.disabled=!ready; btn.classList.toggle('on',ready);
+  btn.textContent = ready ? 'ยอมรับและเข้าสู่ระบบ' : 'โปรดอ่านและทำเครื่องหมายยอมรับ';
+}
+function jump(f){ const b=document.getElementById('body'); b.scrollTop=(b.scrollHeight-b.clientHeight)*f; onScroll(); }
+buildDots();
+window.addEventListener('load',()=>{ buildDots(); setTimeout(onScroll,120); });
+window.addEventListener('resize',()=>{ buildDots(); onScroll(); });
+</script>
+</body>
+</html>
