@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.95
+ * Rattana Online Order — Apps Script Backend  v1.98
+ *   v1.98: 🗑️ action pdpaWithdraw — ถอนความยินยอม (ลบแถวในแท็บ PDPA) ตามสิทธิในนโยบายข้อ 6
+ *   v1.97: fix PDPA — เบอร์โทรต้องเก็บเป็นข้อความ (appendRow ตัด 0 นำหน้า -> ตัวกันซ้ำพัง ได้แถวใหม่ทุกครั้ง)
+ *   v1.96: 📋 action pdpaConsent — บันทึกความยินยอม PDPA ลงแท็บ "PDPA" (สร้างแท็บเอง · 1 ร้าน/เวอร์ชัน = 1 แถว)
  *   v1.95: mirror กลับไปใช้ DocumentLock (พิสูจน์แล้วว่าใช้ได้) · งานเบื้องหลังอื่นใช้ UserLock ตาม v1.94
  *   v1.94: 🚦 แยกคิว "งานเบื้องหลัง" ออกจากคิวเขียนออเดอร์จริง ๆ (getUserLock) — v1.90 ที่ใช้ DocumentLock
  *          ไม่ได้ผลเพราะสคริปต์ยืนเดี่ยว getDocumentLock() = null แล้วตกกลับมาใช้ ScriptLock เหมือนเดิม
@@ -332,6 +335,8 @@ function doPost(e) {
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
+    if (data.action === 'pdpaConsent') return json(handlePdpaConsent(data));
+    if (data.action === 'pdpaWithdraw') return json(handlePdpaWithdraw(data));   /* 🗑️ v1.98: ถอนความยินยอม/ลบแถวทดสอบ */   /* 📋 v1.96: ความยินยอม PDPA */
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
     if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
@@ -397,7 +402,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.95-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.98-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2285,8 +2290,102 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.95-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.98-supa' };
 }
+
+/* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
+ * เขียนแท็บ "PDPA" ในไฟล์ออเดอร์ (สร้างเองถ้ายังไม่มี) — 1 ร้าน = 1 แถวต่อเวอร์ชันนโยบาย
+ * กดยอมรับซ้ำ/เปิดแอปใหม่ = อัปเดตเวลาในแถวเดิม ไม่เพิ่มแถว (แอปยิงซ้ำได้ปลอดภัย)
+ * ใช้คิว "งานเบื้องหลัง" (_bgLock_) ห้ามไปแย่ง ScriptLock ของการเขียนออเดอร์ (บทเรียน v1.94)
+ * คอลัมน์: วัน | เวลา | ชื่อร้าน | รหัสร้าน | เบอร์โทร | User ID | ช่องทาง | เวอร์ชันนโยบาย | อุปกรณ์ | อัปเดตล่าสุด */
+var PDPA_SHEET_NAME = 'PDPA';
+var PDPA_HEAD = ['วัน','เวลา','ชื่อร้าน','รหัสร้าน','เบอร์โทร','User ID','ช่องทาง','เวอร์ชันนโยบาย','อุปกรณ์','อัปเดตล่าสุด'];
+function pdpaSheet_(ss){
+  var sh = ss.getSheetByName(PDPA_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(PDPA_SHEET_NAME);
+    sh.getRange(1, 1, 1, PDPA_HEAD.length).setValues([PDPA_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 5, sh.getMaxRows(), 1).setNumberFormat('@');   // เบอร์โทร = ข้อความ (0 นำหน้าไม่หาย)
+    sh.getRange(1, 4, sh.getMaxRows(), 1).setNumberFormat('@');   // รหัสร้าน = ข้อความ
+  }
+  return sh;
+}
+function handlePdpaConsent(d){
+  var phone = String((d && d.phone) || '').replace(/\D/g, '');
+  var name  = String((d && d.customerName) || '').trim();
+  if (!phone && !name) return { ok:false, error:'no shop' };
+  var ver = String((d && d.pdpaVer) || 'v1').trim();
+  var lk = _bgLock_();
+  try { if (lk) lk.tryLock(15000); } catch(e){}
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = pdpaSheet_(ss);
+    var tz = Session.getScriptTimeZone() || 'Asia/Bangkok', now = new Date();
+    var row = [ Utilities.formatDate(now, tz, 'dd/MM/yyyy'), Utilities.formatDate(now, tz, 'HH.mm'),
+                name, String((d && d.shopCode) || '').trim(), phone, String((d && d.uid) || '').trim(),
+                String((d && d.channel) || '').trim(), ver, String((d && d.device) || '').slice(0,120),
+                Utilities.formatDate(now, tz, 'dd/MM/yyyy HH.mm') ];
+    /* ⚠️ v1.97: เบอร์โทรในชีทต้องเป็น "ข้อความ" — appendRow แปลง '0924454711' เป็นเลข 924454711
+       (0 นำหน้าหาย) แล้วตัวกันซ้ำเทียบไม่ตรง = ได้แถวใหม่ทุกครั้งที่ลูกค้าเปิดแอป
+       -> ตั้งรูปแบบคอลัมน์เป็น '@' ก่อน แล้วค่อย setValues + เทียบแบบตัด 0 นำหน้าเผื่อแถวเก่า */
+    var phoneN = phone.replace(/^0+/, '');
+    var last = sh.getLastRow();
+    if (last >= 2) {   /* หาแถวเดิม: เบอร์ (หรือชื่อร้านถ้าไม่มีเบอร์) + เวอร์ชันเดียวกัน */
+      var vals = sh.getRange(2, 1, last - 1, PDPA_HEAD.length).getValues();
+      for (var i = 0; i < vals.length; i++) {
+        var pv = String(vals[i][4] == null ? '' : vals[i][4]).replace(/\D/g, '').replace(/^0+/, '');
+        var samePhone = phoneN && pv === phoneN;
+        var sameName  = !phone && name && String(vals[i][2] || '').trim() === name;
+        if ((samePhone || sameName) && String(vals[i][7] || '').trim() === ver) {
+          sh.getRange(i + 2, 10).setValue(row[9]);                       // อัปเดตล่าสุด
+          if (!String(vals[i][5] || '').trim() && row[5]) sh.getRange(i + 2, 6).setValue(row[5]);   // เติม User ID ถ้าเพิ่งผูกไลน์
+          return { ok:true, dup:true, message:'already consented' };
+        }
+      }
+    }
+    var r0 = last + 1;
+    if (r0 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 10);
+    sh.getRange(r0, 4, 1, 2).setNumberFormat('@');                        // รหัสร้าน + เบอร์โทร = ข้อความ
+    sh.getRange(r0, 1, 1, PDPA_HEAD.length).setValues([row]);
+    return { ok:true, message:'consent saved' };
+  } catch(e) {
+    try { Logger.log('[pdpa] ' + e); } catch(_){}
+    return { ok:false, error:String(e) };
+  } finally { if (lk) { try { lk.releaseLock(); } catch(e){} } }
+}
+
+
+/* 🗑️ v1.98 — ถอนความยินยอม / ลบแถวในแท็บ PDPA
+   ใช้ 2 กรณี: ① ลูกค้าขอถอนความยินยอม (เป็นสิทธิที่เขียนไว้ในนโยบายข้อ 6)
+                ② แอดมินลบแถวทดสอบ
+   ระบุด้วยเบอร์โทร (ตัด 0 นำหน้าก่อนเทียบ) · ver ว่าง = ลบทุกเวอร์ชันของเบอร์นั้น
+   คืน rows ที่เหลือของเบอร์นั้นให้ตรวจได้ว่าเก็บค่าอะไรไว้จริง */
+function handlePdpaWithdraw(d){
+  var phone = String((d && d.phone) || '').replace(/\D/g, '').replace(/^0+/, '');
+  var ver   = String((d && d.pdpaVer) || '').trim();
+  if (!phone) return { ok:false, error:'no phone' };
+  var lk = _bgLock_();
+  try { if (lk) lk.tryLock(15000); } catch(e){}
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ss.getSheetByName(PDPA_SHEET_NAME);
+    if (!sh) return { ok:true, deleted:0, message:'no PDPA sheet' };
+    var last = sh.getLastRow(); if (last < 2) return { ok:true, deleted:0 };
+    var vals = sh.getRange(2, 1, last - 1, PDPA_HEAD.length).getValues();
+    var del = [], keep = [];
+    for (var i = 0; i < vals.length; i++) {
+      var pv = String(vals[i][4] == null ? '' : vals[i][4]).replace(/\D/g, '').replace(/^0+/, '');
+      var hit = (pv === phone) && (!ver || String(vals[i][7] || '').trim() === ver);
+      if (hit) del.push(i + 2); else keep.push(String(vals[i][2] || '') + ' / ' + pv);
+    }
+    for (var j = del.length - 1; j >= 0; j--) sh.deleteRow(del[j]);   /* ลบจากล่างขึ้นบน เลขแถวไม่เลื่อน */
+    return { ok:true, deleted:del.length, left:keep.length };
+  } catch(e) {
+    return { ok:false, error:String(e) };
+  } finally { if (lk) { try { lk.releaseLock(); } catch(e){} } }
+}
+
 function _supaAlert_(msg, detail, title) {   /* v1.90: title เลือกได้ — เดิมทุกเรื่องขึ้น "Supabase mirror ล้ม" ชวนตกใจผิดเรื่อง */
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
   /* ⭐ v1.41: กันสแปม — เดิมใช้ ScriptProperties (อ่านแล้วค่อยเขียน) พอหลาย execution ยิงพร้อมกัน
