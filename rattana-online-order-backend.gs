@@ -1,5 +1,9 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.93
+ * Rattana Online Order — Apps Script Backend  v1.95
+ *   v1.95: mirror กลับไปใช้ DocumentLock (พิสูจน์แล้วว่าใช้ได้) · งานเบื้องหลังอื่นใช้ UserLock ตาม v1.94
+ *   v1.94: 🚦 แยกคิว "งานเบื้องหลัง" ออกจากคิวเขียนออเดอร์จริง ๆ (getUserLock) — v1.90 ที่ใช้ DocumentLock
+ *          ไม่ได้ผลเพราะสคริปต์ยืนเดี่ยว getDocumentLock() = null แล้วตกกลับมาใช้ ScriptLock เหมือนเดิม
+ *          ครอบ: mirror Supabase · syncFollowerShops (ทุก 10 นาที) · LINE webhook · สินค้าแนะนำ + action lockDiag
  *   v1.93: 🔒 แยกความอึดของคิว: "กดยืนยัน" รอได้ ~70 วิ · "ตะกร้า" ถอยใน 22 วิ (ไม่ไปกองแย่งคิวกับบิลจริง)
  *          📵 แจ้ง Discord เมื่อเครื่องลูกค้าเก็บข้อมูลไม่ได้ (ธง lsFull จากแอป) 1 ครั้ง/ร้าน/6 ชม.
  *   v1.92: ⚡ เขียนชีทเร็วขึ้น ~3 เท่า (เลิกอ่านซ้ำทุกคอลัมน์ที่ v1.89 ใส่ไว้) — บิลใหญ่ไม่ถือคิวนาน คนอื่นไม่โดนปัด
@@ -328,6 +332,7 @@ function doPost(e) {
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
+    if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
     if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
     if (data.action === 'linkUid')  return json(handleLinkUid(data));
@@ -392,7 +397,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.93-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v1.95-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -833,8 +838,8 @@ function handleSuggest(d){
   var bc   = String(d.barcode||'').trim();
   var name = String(d.name||'').trim();
   if (!name) return { ok:false, error:'no name' };
-  var lock = LockService.getScriptLock();
-  try { lock.waitLock(15000); } catch(e){}
+  var lock = _bgLock_();   /* v1.94 */
+  try { if(lock) lock.tryLock(8000); } catch(e){}
   try {
     var sh = ensureSuggestSheet_();
     /* ⭐ v1.50: กันซ้ำเป็น "บาร์โค้ด + ร้าน" (เดิมกันด้วยบาร์โค้ดอย่างเดียว)
@@ -1990,8 +1995,11 @@ function syncOrderIdToSupabase(sh, headers, orderId, table) {
      ชั่วโมงเร่ง mirror บิลใหญ่ถือคิวทีละหลายสิบวิ → การเขียนชีทรอ 45 วิไม่ไหว โดนปัด busy รัว
      (เคสจริง 27/08 เช้า เด้ง 4 บิลใน 20 นาที) · mirror-ชน-mirror ยังกันเหมือนเดิม (delete+insert เบิ้ล)
      mirror-ชน-เขียนชีท = อย่างมาก mirror เห็นภาพเก่าแวบเดียว ซึ่ง sync/verify รอบถัดไปแก้เองอยู่แล้ว */
+  /* v1.95: mirror ใช้ DocumentLock (ผลตรวจ action=lockDiag 27/08 ค่ำ: user/document/script ใช้ได้ครบ ไม่มีตัวไหน null)
+     ต้องเป็นล็อกระดับ "เอกสาร" เพื่อการันตีว่า mirror บิลเดียวกันไม่วิ่งซ้อน (delete+insert = แถวเบิ้ลถ้าซ้อน)
+     ไม่ใช้ UserLock กับ mirror เพราะถ้าวันหน้าเปลี่ยน deploy เป็น "รันในนามผู้ใช้ที่เรียก" UserLock จะแยกกันคนละคน = ไม่กันซ้อน */
   try { _lk = LockService.getDocumentLock(); } catch(_eD){ _lk = null; }
-  if (!_lk) { try { _lk = LockService.getScriptLock(); } catch(_eS){ _lk = null; } }
+  if (!_lk) _lk = _bgLock_();
   try { if (_lk && !_lk.tryLock(45000)) { _lk = null; Logger.log('[supaSync] รอคิวไม่ทัน ข้ามรอบนี้ · บิล '+orderId); return; } } catch(_eL){ _lk = null; }
   try { return _syncOrderIdToSupabase_(sh, headers, orderId, table); }
   finally { if (_lk) { try{ _lk.releaseLock(); }catch(_e2){} } }
@@ -2257,6 +2265,27 @@ function _supaDedupOrder_(base, H, HW, oid){
     Logger.log('[supaSync] 🩹 ลบแถวเบิ้ล ' + extra.length + ' แถว · บิล ' + oid);
     return extra.length;
   }catch(e){ Logger.log('[supaDedup] '+e); return 0; }
+}
+/* 🚦 v1.94 — คิวของ "งานเบื้องหลัง" ต้องแยกจากคิวเขียนออเดอร์เด็ดขาด
+   บทเรียน 27/08 กลางคืน: 3 ทุ่มไม่มีใครสั่งพร้อมกัน แต่ยังเด้ง "คิวเขียนชีทแน่น"
+   เพราะงานเบื้องหลังจับ ScriptLock ตัวเดียวกับการเขียนออเดอร์:
+     · syncFollowerShops (ทริกเกอร์ทุก 10 นาที) — สแกน/เขียนชีทผู้ติดตามทั้งแท็บ
+     · onFollow_/onUnfollow_/onInteract_ — ลูกค้าทักไลน์ OA ทีนึง จับล็อก 15 วิ
+     · handleSuggest, mirror Supabase
+   ⚠️ v1.90 เคยย้าย mirror ไป DocumentLock แต่สคริปต์นี้เป็นแบบ "ยืนเดี่ยว" (ไม่ผูกกับชีท)
+      -> getDocumentLock() คืน null -> ตกกลับมาใช้ ScriptLock เหมือนเดิม = ไม่ได้แยกจริง
+   ตอนนี้ใช้ getUserLock() (คนละตัวกับ ScriptLock · ทุก execution รันในนามเจ้าของสคริปต์เดียวกัน
+   จึงยังกันงานเบื้องหลังชนกันเองได้ครบ) */
+function _bgLock_(){
+  try { var u = LockService.getUserLock(); if (u) return u; } catch(e){}
+  try { var d = LockService.getDocumentLock(); if (d) return d; } catch(e){}
+  try { return LockService.getScriptLock(); } catch(e){ return null; }
+}
+function _lockDiag_(){
+  function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
+  return { user: chk(function(){ return LockService.getUserLock(); }),
+           document: chk(function(){ return LockService.getDocumentLock(); }),
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.95-supa' };
 }
 function _supaAlert_(msg, detail, title) {   /* v1.90: title เลือกได้ — เดิมทุกเรื่องขึ้น "Supabase mirror ล้ม" ชวนตกใจผิดเรื่อง */
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
@@ -5047,8 +5076,8 @@ function findFollowerRow_(sh, uid){
 //   - แถวใหม่ : เก็บ User ID + ชื่อ/รูป + วันที่แอด (ตัวนับเริ่ม 0)
 //   - แถวเดิม : สถานะ→เป็นเพื่อน, "เคยบล็อกล่าสุด" คงไว้ (ไม่ล้าง), +1 จำนวนครั้งกลับมา (ถ้าก่อนหน้าบล็อกอยู่)
 function onFollow_(uid, ts){
-  var lock = LockService.getScriptLock();
-  try{ lock.waitLock(15000); }catch(e){}
+  var lock = _bgLock_();   /* v1.94: ลูกค้าทักไลน์ OA ต้องไม่ไปขวางคิวเขียนออเดอร์ */
+  try{ if(lock) lock.tryLock(8000); }catch(e){}
   try{
     var sh   = getFollowersSheet_();
     var prof = fetchLineProfile_(uid);
@@ -5077,8 +5106,8 @@ function onFollow_(uid, ts){
 // คนบล็อก/ลบเพื่อน → unfollow event (ดึงชื่อไม่ได้แล้ว ใช้ User ID จับคู่แถวเดิม)
 //   - สถานะ→บล็อก, อัปเดต "เคยบล็อกล่าสุด", +1 จำนวนครั้งบล็อก (กันนับซ้ำถ้า unfollow ยิงซ้ำ)
 function onUnfollow_(uid, ts){
-  var lock = LockService.getScriptLock();
-  try{ lock.waitLock(15000); }catch(e){}
+  var lock = _bgLock_();   /* v1.94: ลูกค้าทักไลน์ OA ต้องไม่ไปขวางคิวเขียนออเดอร์ */
+  try{ if(lock) lock.tryLock(8000); }catch(e){}
   try{
     var sh   = getFollowersSheet_();
     var when = tsToStr_(ts);
@@ -5102,8 +5131,8 @@ function onUnfollow_(uid, ts){
 
 // คนทักแชท/กดปุ่ม (message/postback ฯลฯ) → เก็บ uid ถ้ายังไม่มีในชีท (เว้นวันที่แอดได้ — แค่เก็บ uid+ชื่อ)
 function onInteract_(uid, ts){
-  var lock = LockService.getScriptLock();
-  try{ lock.waitLock(15000); }catch(e){}
+  var lock = _bgLock_();   /* v1.94: ลูกค้าทักไลน์ OA ต้องไม่ไปขวางคิวเขียนออเดอร์ */
+  try{ if(lock) lock.tryLock(8000); }catch(e){}
   try{
     var sh   = getFollowersSheet_();
     var when = tsToStr_(ts);
@@ -5192,14 +5221,18 @@ function buildUidToShopMap_(){
 
 // เติม "ชื่อร้าน" คอลัมน์ J ให้ทุกแถวในแท็บผู้ติดตาม (ไม่มี "_" ท้ายชื่อ → เรียกจาก trigger / Run มือได้)
 function syncFollowerShops(){
-  var lock = LockService.getScriptLock();
-  try{ lock.waitLock(20000); }catch(e){}
+  /* v1.94: ① ใช้คิวเบื้องหลัง ② สร้าง map (อ่านชีทลงทะเบียนหลายพันแถว) *ก่อน* จับล็อก
+     ③ คิวไม่ว่าง = ข้ามรอบนี้ไปเลย (อีก 10 นาทีมาใหม่) — ห้ามยืนรอจนไปขวางออเดอร์ */
+  var _map0 = null;
+  try{ _map0 = buildUidToShopMap_(); }catch(_eM){ return; }
+  var lock = _bgLock_();
+  try{ if(!lock || !lock.tryLock(5000)) { Logger.log('[followerSync] คิวไม่ว่าง ข้ามรอบนี้'); return; } }catch(e){ return; }
   try{
     var sh = getFollowersSheet_();
     var last = sh.getLastRow(); if(last<2) return;
     if(String(sh.getRange(1,FOLLOWER_SHOP_COL).getValue()||'').trim()!=='ชื่อร้าน')
       sh.getRange(1,FOLLOWER_SHOP_COL).setValue('ชื่อร้าน');     // ใส่หัวคอลัมน์ J ถ้ายังไม่มี
-    var map  = buildUidToShopMap_();
+    var map  = _map0;
     var uids = sh.getRange(2,1,last-1,1).getValues();
     var cur  = sh.getRange(2,FOLLOWER_SHOP_COL,last-1,1).getValues();
     var out  = [], changed = false;
