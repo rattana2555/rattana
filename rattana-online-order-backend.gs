@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v1.99
+ * Rattana Online Order — Apps Script Backend  v2.00
+ *   v2.00: 🐛 PDPA แถวหายเมื่อหลายร้านกดยินยอมพร้อมกัน (เขียนทับกัน) -> ใช้ appendRow + ซ่อมชนิดข้อมูลทีหลัง
  *   v1.99: fix PDPA — ทั้งแถวเก็บเป็นข้อความ (ช่องเวลา 15.40 เคยกลายเป็นเลข 15.4)
  *   v1.98: 🗑️ action pdpaWithdraw — ถอนความยินยอม (ลบแถวในแท็บ PDPA) ตามสิทธิในนโยบายข้อ 6
  *   v1.97: fix PDPA — เบอร์โทรต้องเก็บเป็นข้อความ (appendRow ตัด 0 นำหน้า -> ตัวกันซ้ำพัง ได้แถวใหม่ทุกครั้ง)
@@ -403,7 +404,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v1.99-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.00-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2291,7 +2292,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v1.99-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.00-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -2345,12 +2346,25 @@ function handlePdpaConsent(d){
         }
       }
     }
-    var r0 = last + 1;
-    if (r0 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 10);
-    sh.getRange(r0, 1, 1, PDPA_HEAD.length).setNumberFormat('@');         // v1.99: ทั้งแถวเป็นข้อความ
-    /* เดิมตั้ง '@' แค่รหัสร้าน+เบอร์ -> ช่อง "เวลา" 15.40 ถูกเก็บเป็นเลข 15.4 (ศูนย์ท้ายหาย อ่านยาก)
-       แถวทั้งแถวเป็นข้อความล้วนอยู่แล้ว ตั้งทีเดียวจบ ปลอดภัยกว่า */
-    sh.getRange(r0, 1, 1, PDPA_HEAD.length).setValues([row]);
+    /* 🐛 v2.00 — เคสจริง 28/08 15:44: 3 ร้านกดยินยอมพร้อมกัน แล้ว "แถวหายไป 1 ร้าน" (mnsv)
+       เหตุ: v1.97-1.99 เขียนด้วย getLastRow()+setValues และล็อกใช้ tryLock แบบ "ไม่ได้ก็เขียนต่อ"
+             -> สอง execution อ่าน last ได้เลขเดียวกัน -> ตัวหลังเขียนทับตัวแรกหายเกลี้ยง
+       แก้: ใช้ appendRow (ฝั่ง Google ต่อท้ายให้เองแบบอะตอมมิก แถวไม่มีทางทับกัน)
+            แล้วค่อย "หาแถวของเราเอง" จาก 8 แถวท้าย เพื่อเขียนช่องข้อความ (วัน/เวลา/รหัสร้าน/เบอร์) ให้ถูกชนิด
+            (appendRow แปลงสตริงตัวเลขเป็นเลขเสมอ — 0 นำหน้าหาย) */
+    sh.appendRow(row);
+    SpreadsheetApp.flush();
+    var lastNow = sh.getLastRow(), from = Math.max(2, lastNow - 7);
+    var tail = sh.getRange(from, 1, lastNow - from + 1, PDPA_HEAD.length).getValues();
+    for (var t = tail.length - 1; t >= 0; t--) {
+      if (String(tail[t][2] || '').trim() === name && String(tail[t][7] || '').trim() === ver) {
+        var rn = from + t;
+        sh.getRange(rn, 1, 1, 2).setNumberFormat('@').setValues([[row[0], row[1]]]);        // วัน + เวลา
+        sh.getRange(rn, 4, 1, 2).setNumberFormat('@').setValues([[row[3], row[4]]]);        // รหัสร้าน + เบอร์โทร
+        sh.getRange(rn, 10).setNumberFormat('@').setValue(row[9]);
+        break;
+      }
+    }
     return { ok:true, message:'consent saved' };
   } catch(e) {
     try { Logger.log('[pdpa] ' + e); } catch(_){}
