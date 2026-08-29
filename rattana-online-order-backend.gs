@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.00
+ * Rattana Online Order — Apps Script Backend  v2.01
+ *   v2.01: action moveToSpecial (ย้ายบิลไปแท็บร้านส่ง + คิดราคา Step) — เดิมทำได้แค่จากเมนูในชีท
  *   v2.00: 🐛 PDPA แถวหายเมื่อหลายร้านกดยินยอมพร้อมกัน (เขียนทับกัน) -> ใช้ appendRow + ซ่อมชนิดข้อมูลทีหลัง
  *   v1.99: fix PDPA — ทั้งแถวเก็บเป็นข้อความ (ช่องเวลา 15.40 เคยกลายเป็นเลข 15.4)
  *   v1.98: 🗑️ action pdpaWithdraw — ถอนความยินยอม (ลบแถวในแท็บ PDPA) ตามสิทธิในนโยบายข้อ 6
@@ -339,6 +340,11 @@ function doPost(e) {
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
     if (data.action === 'pdpaConsent') return json(handlePdpaConsent(data));
     if (data.action === 'pdpaWithdraw') return json(handlePdpaWithdraw(data));   /* 🗑️ v1.98: ถอนความยินยอม/ลบแถวทดสอบ */   /* 📋 v1.96: ความยินยอม PDPA */
+    /* 🏪 v2.01 — ย้ายบิลไป "Order ร้านส่ง" + คิดราคา Step ใหม่ (เดิมสั่งได้แค่จากเมนูในชีท)
+       ต้องส่ง orderIds + phone ที่มีอยู่จริงในชีทร้านทำราคาพิเศษ · ไม่ส่ง run:true = ดูผลก่อน (dry) */
+    if (data.action === 'moveToSpecial')
+      return json({ ok:true, dry:(data.run !== true),
+                    result: moveOrdersToSpecial(String(data.orderIds||''), String(data.phone||''), { dry:(data.run !== true) }) });
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
     if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
@@ -404,7 +410,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.00-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.01-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2292,7 +2298,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.00-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.01-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
