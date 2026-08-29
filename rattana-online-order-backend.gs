@@ -1,5 +1,7 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.05
+ * Rattana Online Order — Apps Script Backend  v2.07
+ *   v2.07: 🚨 สั่งสินค้าตัวเดิมซ้ำในบิลเดิมไม่ได้เลย (frozen ถาวรหลังเคยยืนยัน) -> จำกัดเหลือ 15 นาที
+ *   v2.06: restoreRows รับพารามิเตอร์ status (คืนเป็นรออนุมัติ หรือยกเลิกเป็นไม่อนุมัติ ก็ได้)
  *   v2.05: ♻️ action restoreRows - ดึงแถวที่ถูกยกเลิกกลับมาเป็น "รออนุมัติ" (กู้ตะกร้าที่โดนเครื่องอื่นล้าง)
  *   v2.04: 🚨 ร้านเปิดหลายเครื่อง - ซิงก์ตะกร้าของเครื่องหนึ่งไปยกเลิกของที่เครื่องอื่นใส่ไว้ (ออเดอร์หายจากหลังบ้าน)
  *   v2.03: 🚚 ย้ายบิลแล้ว "คลังส่ง" ว่าง (Picker/Supabase ไม่รู้คลัง) - ตัวย้ายเติมจาก Data Center + action fixWh ซ่อมย้อนหลัง
@@ -419,7 +421,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.05-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.07-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1503,7 +1505,17 @@ function writeOrderToSheet(d, opts) {
           if (String(rv[oidCol]).trim() !== _oid) continue;
           var st = statusCol>=0 ? String(rv[statusCol]||'') : '';
           var k = lineKey(rv[bcCol], rv[typeCol], rv[unitCol]);
-          if (st === 'อนุมัติ') { frozen[k] = 1; continue; }
+          /* 🚨 v2.07 (เคสจริง 29/08 เจ๊ลั้ง: ของในแอป 47 รายการ แต่ขึ้นชีทแค่ 3)
+             เดิม: สินค้าที่ "เคยยืนยัน" ในบิลนี้ = frozen ถาวร -> ซิงก์ตะกร้ารอบต่อไปจะ "ข้าม" ไปเลย
+                   ร้านที่ใช้เลขบิลเดิมยาว ๆ (มีของค้างในตะกร้าตลอด เลขบิลเลยไม่รีเซ็ต) จะสั่งสินค้าตัวเดิมซ้ำไม่ได้อีกเลย
+                   = ลูกค้าเห็นของในแอปครบ แต่หลังบ้านไม่มี -> "ออเดอร์หาย หาไม่เจอ"
+             เจตนาเดิมของ frozen คือกัน draft ที่ค้างมา "คืนชีพ" ทันทีหลังกดยืนยัน -> จำกัดเวลาไว้ 15 นาทีพอ
+             เกินกว่านั้น = ลูกค้าสั่งรอบใหม่จริง ต้องได้แถวใหม่ (กติกาเดียวกับเคสป้าแอน v1.87/1.88) */
+          if (st === 'อนุมัติ') {
+            var _ap = _rowStamp_(rv[dateCol], rv[timeCol]);
+            if (!_ap || (new Date().getTime() - _ap) < 15 * 60 * 1000) frozen[k] = 1;
+            continue;
+          }
           if (st === 'ไม่อนุมัติ') continue;   // จบแล้ว — ข้าม ไม่จับคู่ ไม่แตะ (สั่งซ้ำ = append แถวใหม่)
           live[k] = { i: bi };
         }
@@ -1704,6 +1716,21 @@ function _billIdFor_(d, it){
   return d.orderId || '';
 }
 // สร้าง "แถวใหม่เต็มแถว" (เฉพาะสินค้าที่ยังไม่เคยมีใน orderId นี้) — v1.22 คืน array ให้ผู้เรียกยิง setValues ทีเดียว (เดิม appendRow ทีละแถว = ช้า)
+/* v2.07 — เวลาของแถว (คอลัมน์ วัน + เวลา) เป็น timestamp · คืน 0 ถ้าอ่านไม่ได้ (ผู้เรียกถือว่า "ใหม่" ไว้ก่อน) */
+function _rowStamp_(dv, tv){
+  try{
+    var d = null;
+    if (dv instanceof Date) d = new Date(dv.getTime());
+    else {
+      var m = String(dv || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    }
+    if (!d || isNaN(d.getTime())) return 0;
+    var t = String(tv || '').match(/(\d{1,2})[.:](\d{2})/);
+    if (t) d.setHours(Number(t[1]), Number(t[2]), 0, 0);
+    return d.getTime();
+  }catch(e){ return 0; }
+}
 function buildOrderRow_(headers, d, it) {
   var now = new Date();
   /* ⭐ v1.37: ร้านส่งที่บรรทัดนี้ถูกจับไปตัวตนอื่น (คนละรหัสร้าน) → เซลล์/รูท/วันส่ง/คลัง ต้องของตัวตนนั้น
@@ -2336,7 +2363,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.05-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.07-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -3888,8 +3915,10 @@ function restorePendingRows_(d){
       var rn = rows[i2];
       var v = sh.getRange(rn, 1, 1, H.length).getValues()[0];
       if (String(v[cO] || '').trim() !== oid){ skip.push({ row:rn, why:'บิลไม่ตรง' }); continue; }
-      if (String(v[cS] || '').trim() !== 'ไม่อนุมัติ'){ skip.push({ row:rn, why:'สถานะไม่ใช่ ไม่อนุมัติ' }); continue; }
-      sh.getRange(rn, cS + 1).setValue('รออนุมัติ');
+      var _to = String(d.status || 'รออนุมัติ').trim();            // v2.06: ระบุสถานะปลายทางได้ (คืน/ยกเลิก)
+      var _from = (_to === 'รออนุมัติ') ? 'ไม่อนุมัติ' : 'รออนุมัติ';
+      if (String(v[cS] || '').trim() !== _from){ skip.push({ row:rn, why:'สถานะไม่ใช่ ' + _from }); continue; }
+      sh.getRange(rn, cS + 1).setValue(_to);
       done.push({ row:rn, name:String(v[cN] || '').slice(0, 30) });
     }
     SpreadsheetApp.flush();
