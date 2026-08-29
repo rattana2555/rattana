@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.03
+ * Rattana Online Order — Apps Script Backend  v2.04
+ *   v2.04: 🚨 ร้านเปิดหลายเครื่อง - ซิงก์ตะกร้าของเครื่องหนึ่งไปยกเลิกของที่เครื่องอื่นใส่ไว้ (ออเดอร์หายจากหลังบ้าน)
  *   v2.03: 🚚 ย้ายบิลแล้ว "คลังส่ง" ว่าง (Picker/Supabase ไม่รู้คลัง) - ตัวย้ายเติมจาก Data Center + action fixWh ซ่อมย้อนหลัง
  *   v2.02: 🏪 ร้านส่งที่แอปยังเป็นตัวเก่า - หลังยืนยันบิล ย้ายไปแท็บ Order ร้านส่ง + คิดราคา Step ให้เอง (ดูจาก uid ในชีทร้านพิเศษ)
  *   v2.01: action moveToSpecial (ย้ายบิลไปแท็บร้านส่ง + คิดราคา Step) — เดิมทำได้แค่จากเมนูในชีท
@@ -413,7 +414,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.03-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.04-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1600,10 +1601,25 @@ function writeOrderToSheet(d, opts) {
       }
     });
 
-    // แถวที่ยังไม่จบ แต่ไม่ถูกส่งมาในรอบนี้ (สินค้าที่ลบ + ของแถมของมัน) → มาร์ค "ไม่อนุมัติ" ครั้งเดียว
+    /* แถวที่ยังไม่จบ แต่ไม่ถูกส่งมาในรอบนี้ (สินค้าที่ลบ + ของแถมของมัน) → มาร์ค "ไม่อนุมัติ" ครั้งเดียว
+       🚨 v2.04 (เคสจริง 29/08 เจ๊ลั้ง วัดคู้ เปิด 3 เครื่อง: คนสั่ง / ผู้จัดการ / เจ้าของร้าน)
+       ปัญหา: ตอน "ซิงก์ตะกร้า" (draft) เครื่องไหนยิงมา ระบบจะยกเลิกทุกแถวที่ไม่มีในตะกร้าของเครื่องนั้น
+              -> เครื่อง A ใส่ 47 รายการ, เครื่อง B ยิงตะกร้าของตัวเอง 13 รายการ = ของเครื่อง A ถูกยกเลิกทันที
+              ลูกค้าเห็นในแอปครบ (ตะกร้าในเครื่อง) แต่หลังบ้านเหลือไม่กี่รายการ = "ออเดอร์หาย หาไม่เจอ"
+       แก้: ตอน draft ให้ยกเลิกได้เฉพาะแถว "ของเครื่องตัวเอง" (คอลัมน์ email = LINE uid ของเครื่องที่ยิงมา)
+            ของเครื่องอื่นปล่อยไว้ — ลูกค้าลบเองจากเครื่องไหน เครื่องนั้นยกเลิกแถวของตัวเองได้ตามปกติ
+            ตอน "กดยืนยัน" (ไม่ใช่ draft) ยังทำงานเหมือนเดิมทุกอย่าง (payload มีสถานะครบทั้งใบอยู่แล้ว) */
     if (statusCol >= 0) {
+      var _mailCol = col('email');
+      var _draftSync = !!opts.skipIfConfirmed;                 // true = ซิงก์ตะกร้า · false = กดยืนยัน
+      var _me = String((d && d.uid) || '').trim();
       for (var kk in live) {
-        if (!sent[kk]) put(live[kk].i, statusCol, 'ไม่อนุมัติ');
+        if (sent[kk]) continue;
+        if (_draftSync && _me && _mailCol >= 0) {
+          var _owner = String(block[live[kk].i][_mailCol] || '').trim();
+          if (_owner && _owner !== _me) continue;              // แถวของเครื่องอื่น -> ไม่แตะ
+        }
+        put(live[kk].i, statusCol, 'ไม่อนุมัติ');
       }
     }
 
@@ -2315,7 +2331,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.03-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.04-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
