@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.01
+ * Rattana Online Order — Apps Script Backend  v2.02
+ *   v2.02: 🏪 ร้านส่งที่แอปยังเป็นตัวเก่า - หลังยืนยันบิล ย้ายไปแท็บ Order ร้านส่ง + คิดราคา Step ให้เอง (ดูจาก uid ในชีทร้านพิเศษ)
  *   v2.01: action moveToSpecial (ย้ายบิลไปแท็บร้านส่ง + คิดราคา Step) — เดิมทำได้แค่จากเมนูในชีท
  *   v2.00: 🐛 PDPA แถวหายเมื่อหลายร้านกดยินยอมพร้อมกัน (เขียนทับกัน) -> ใช้ appendRow + ซ่อมชนิดข้อมูลทีหลัง
  *   v1.99: fix PDPA — ทั้งแถวเก็บเป็นข้อความ (ช่องเวลา 15.40 เคยกลายเป็นเลข 15.4)
@@ -410,7 +411,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.01-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.02-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1847,6 +1848,20 @@ function handleOrder(d) {
     }
   } catch (_eV) {}
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
+  /* 🏪 v2.02 — บิลนี้เข้ามาแบบ "ลูกค้าทั่วไป" แต่ uid อยู่ในชีทร้านทำราคาพิเศษ
+     = ลูกค้ายังใช้แอปตัวเก่า (ก่อน v4.46 ที่แก้เรื่องหัวคอลัมน์ 'User ID ') -> ย้ายให้เองเลย
+     เคสจริง ร้านปรีชาวิลล่า 21-29/08 ต้องย้ายมือ 4 บิล · ย้ายหลังส่งสรุปไลน์แล้ว (สรุปที่ส่งไปเป็นราคาก่อนย้าย
+     -> ถ้าต้องการส่งราคาใหม่ ใช้เมนู "ส่งสรุปออเดอร์ใหม่" ในชีท) */
+  try {
+    if (!special && d.uid) {
+      var _spPh = _mvPhoneByUid_(d.uid);
+      if (_spPh) {
+        var _mv = moveOrdersToSpecial(String(d.orderId || ''), _spPh, {});
+        _supaAlert_('บิล ' + (d.orderId||'') + ' ร้าน ' + (d.customerName||'') + ' เข้ามาเป็นลูกค้าทั่วไป แต่เป็นร้านทำราคาพิเศษ - ย้ายไปแท็บ Order ร้านส่ง + คิดราคา Step ให้แล้ว (ลูกค้ายังใช้แอปตัวเก่า ให้ปิด-เปิดแอปใหม่)',
+                     String(_mv).slice(0, 700), '🏪 ย้ายบิลไปแท็บร้านส่งอัตโนมัติ');
+      }
+    }
+  } catch (eMv) { try { Logger.log('[autoMoveSpecial] ' + eMv); } catch (_) {} }
   return { ok:true, message:'order saved', count:r.count };
 }
 
@@ -2298,7 +2313,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.01-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.02-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -3829,6 +3844,30 @@ function _mvStepPrices_(step){
   return map;
 }
 /* ร้านส่งปลายทางจากเบอร์ — กติกาเดียวกับแอป (ตัวตน default = แถวไม่มี N + ไม่มีเงื่อนไข) */
+/* 🏪 v2.02 — หา "เบอร์ร้านส่ง" จาก LINE uid (คอลัมน์ User ID ในชีทร้านทำราคาพิเศษ)
+   ใช้กับกรณีลูกค้าร้านส่งล็อกอินด้วยไลน์ แต่เบอร์ที่ลงทะเบียนไม่ตรงกับเบอร์ในชีทร้านพิเศษ
+   -> แอปฝั่งลูกค้า (ก่อน v4.46) ส่งมาเป็น "ลูกค้าทั่วไป" ทำให้บิลลงแท็บผิด + ราคาผิด */
+function _mvPhoneByUid_(uid){
+  uid = String(uid || '').trim();
+  if (!uid) return '';
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = getSheetByGid(ss, SPECIAL_SHEET_GID); if (!sh) return '';
+    var H = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    function c(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; }
+    var cPh = c('เบอร์'), cU = c('User ID'), cU2 = c('User ID เพิ่ม');
+    if (cPh < 0 || cU < 0) return '';
+    var last = sh.getLastRow(); if (last < 2) return '';
+    var data = sh.getRange(2, 1, last - 1, H.length).getValues();
+    for (var i2 = 0; i2 < data.length; i2++){
+      var u1 = String(data[i2][cU] || '').trim();
+      var u2 = cU2 >= 0 ? String(data[i2][cU2] || '') : '';
+      if (u1 === uid || (u2 && u2.indexOf(uid) >= 0))
+        return String(data[i2][cPh] || '').replace(/\D/g, '');
+    }
+  } catch (e) { try { Logger.log('[mvPhoneByUid] ' + e); } catch (_) {} }
+  return '';
+}
 function _mvSpecialByPhone_(phone){
   phone = String(phone || '').replace(/\D/g, '');
   if (!phone) return null;
