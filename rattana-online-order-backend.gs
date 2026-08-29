@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.02
+ * Rattana Online Order — Apps Script Backend  v2.03
+ *   v2.03: 🚚 ย้ายบิลแล้ว "คลังส่ง" ว่าง (Picker/Supabase ไม่รู้คลัง) - ตัวย้ายเติมจาก Data Center + action fixWh ซ่อมย้อนหลัง
  *   v2.02: 🏪 ร้านส่งที่แอปยังเป็นตัวเก่า - หลังยืนยันบิล ย้ายไปแท็บ Order ร้านส่ง + คิดราคา Step ให้เอง (ดูจาก uid ในชีทร้านพิเศษ)
  *   v2.01: action moveToSpecial (ย้ายบิลไปแท็บร้านส่ง + คิดราคา Step) — เดิมทำได้แค่จากเมนูในชีท
  *   v2.00: 🐛 PDPA แถวหายเมื่อหลายร้านกดยินยอมพร้อมกัน (เขียนทับกัน) -> ใช้ appendRow + ซ่อมชนิดข้อมูลทีหลัง
@@ -346,6 +347,7 @@ function doPost(e) {
     if (data.action === 'moveToSpecial')
       return json({ ok:true, dry:(data.run !== true),
                     result: moveOrdersToSpecial(String(data.orderIds||''), String(data.phone||''), { dry:(data.run !== true) }) });
+    if (data.action === 'fixWh') return json(fixWhForOrders_(String(data.orderIds||'')));   /* 🚚 v2.03: เติมคลัง/คลังส่งให้บิลที่ระบุ */
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
     if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
@@ -411,7 +413,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.02-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.03-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2313,7 +2315,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.02-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.03-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -3844,6 +3846,42 @@ function _mvStepPrices_(step){
   return map;
 }
 /* ร้านส่งปลายทางจากเบอร์ — กติกาเดียวกับแอป (ตัวตน default = แถวไม่มี N + ไม่มีเงื่อนไข) */
+/* 🚚 v2.03 — เติม "คลัง/คลังส่ง" ให้บิลที่ระบุ (ใช้กับบิลที่ย้ายมาก่อน v2.03 ซึ่งคลังส่งว่าง)
+   ยึด Data Center ตามรหัสเซลล์ของแต่ละแถว (กติกาเดียวกับ writeOrderToSheet) แล้วซิงก์ Supabase */
+function fixWhForOrders_(orderIdsStr){
+  var oids = String(orderIdsStr || '').split(/[,\s]+/).filter(function(x){ return !!x; });
+  if (!oids.length) return { ok:false, error:'ใส่เลขบิลด้วย' };
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var out = [];
+  [{ sh: ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), tb:'roo_sales', nm:ORDER_SHEET_NAME },
+   { sh: specialOrderSheet_(ss), tb:'roo_special_sales', nm:SPECIAL_ORDER_SHEET_NAME }].forEach(function(t){
+    if (!t.sh) return;
+    var last = t.sh.getLastRow(); if (last < 2) return;
+    var H = t.sh.getRange(1, 1, 1, t.sh.getLastColumn()).getValues()[0];
+    function c(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; }
+    var cO = c('orderId'), cSal = c('รหัสเซลล์'), cWh = c('คลัง'), cWhs = c('คลังส่ง');
+    if (cO < 0 || cSal < 0 || cWhs < 0) return;
+    var vals = t.sh.getRange(2, 1, last - 1, H.length).getValues();
+    var touched = {}, n = 0;
+    for (var i2 = 0; i2 < vals.length; i2++){
+      var oid = String(vals[i2][cO] || '').trim();
+      if (oids.indexOf(oid) < 0) continue;
+      var code = String(vals[i2][cSal] || '').trim(); if (!code) continue;
+      var swh = '', sel = '';
+      try { swh = shipWhFor_(code); sel = sellWhFor_(code); } catch (e) {}
+      var row = i2 + 2, did = false;
+      if (swh && String(vals[i2][cWhs] || '').trim() !== swh){ t.sh.getRange(row, cWhs + 1).setValue(swh); did = true; }
+      if (cWh >= 0 && sel && String(vals[i2][cWh] || '').trim() !== sel){ t.sh.getRange(row, cWh + 1).setValue(sel); did = true; }
+      if (did){ n++; touched[oid] = 1; }
+    }
+    if (n){
+      SpreadsheetApp.flush();
+      Object.keys(touched).forEach(function(oid){ try { syncOrderIdToSupabase(t.sh, null, oid, t.tb); } catch (e) {} });
+      out.push({ tab:t.nm, rows:n, bills:Object.keys(touched) });
+    }
+  });
+  return { ok:true, fixed:out };
+}
 /* 🏪 v2.02 — หา "เบอร์ร้านส่ง" จาก LINE uid (คอลัมน์ User ID ในชีทร้านทำราคาพิเศษ)
    ใช้กับกรณีลูกค้าร้านส่งล็อกอินด้วยไลน์ แต่เบอร์ที่ลงทะเบียนไม่ตรงกับเบอร์ในชีทร้านพิเศษ
    -> แอปฝั่งลูกค้า (ก่อน v4.46) ส่งมาเป็น "ลูกค้าทั่วไป" ทำให้บิลลงแท็บผิด + ราคาผิด */
@@ -3938,6 +3976,13 @@ function moveOrdersToSpecial(orderIdsStr, phone, opts){
   if (idn.salemanName) OVR['ชื่อ-สกุล'] = idn.salemanName;
   if (idn.salemanCode) OVR['รหัสเซลล์'] = idn.salemanCode;
   if (idn.warehouse)   OVR['คลัง'] = idn.warehouse;
+  /* 🚚 v2.03 — เดิมย้ายแล้ว "คลังส่ง" ว่าง (ตัวเขียนออเดอร์ปกติเติมให้เสมอ แต่ตัวย้ายลืม)
+     ผล: Picker/ใบจัด ไม่รู้คลัง + Supabase คอลัมน์คลังส่งเป็น NULL → แอดมินต้องมาพิมพ์เองในชีท */
+  try {
+    var _swh = shipWhFor_(idn.salemanCode), _sel = sellWhFor_(idn.salemanCode);
+    if (_swh) OVR['คลังส่ง'] = _swh;
+    if (_sel) OVR['คลัง'] = _sel;
+  } catch (e) {}
   if (idn.route)       OVR['ชื่อรูท'] = idn.route;
   if (idn.shipDay)     OVR['วันส่ง'] = idn.shipDay;
   var L = [], out = [], totOld = 0, totNew = 0, nDown = 0, nSame = 0, nNoSp = 0;
