@@ -1,5 +1,10 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.07
+ * Rattana Online Order — Apps Script Backend  v2.11
+ *   v2.11: เติมข้อมูลทีละช่อง (เขียนทับทั้งแถวทำให้เบอร์โทรกลายเป็นตัวเลข 0 นำหน้าหาย)
+ *   v2.10: ลงทะเบียนซ้ำวันเดียวกัน = เติมข้อมูลลงแถวเดิม (เฉพาะช่องว่าง) ไม่ทิ้งใบที่สอง — ของจริงใบแรกกรอกไม่ครบ
+ *   v2.09: 🐛 ตัวกันลงทะเบียนซ้ำ v2.08 ไม่ทำงาน — ชีทแปลงวันที่เป็น Date object ทำให้เทียบสตริงไม่ตรง (_dmyOf_)
+ *          + action regDiag / regDelRows (ลบแถวซ้ำแบบมีการ์ด เบอร์+วันต้องตรง)
+ *   v2.08: 🚫 กันลงทะเบียนซ้ำ (เบอร์/uid เดิม + วันเดียวกัน = ไม่เขียนแถวใหม่) — แอดมินไม่ต้องมานั่งลบเอง
  *   v2.07: 🚨 สั่งสินค้าตัวเดิมซ้ำในบิลเดิมไม่ได้เลย (frozen ถาวรหลังเคยยืนยัน) -> จำกัดเหลือ 15 นาที
  *   v2.06: restoreRows รับพารามิเตอร์ status (คืนเป็นรออนุมัติ หรือยกเลิกเป็นไม่อนุมัติ ก็ได้)
  *   v2.05: ♻️ action restoreRows - ดึงแถวที่ถูกยกเลิกกลับมาเป็น "รออนุมัติ" (กู้ตะกร้าที่โดนเครื่องอื่นล้าง)
@@ -354,6 +359,8 @@ function doPost(e) {
     /* ♻️ v2.05 — ดึงของที่ถูกยกเลิก (ไม่อนุมัติ) กลับมาเป็น "รออนุมัติ" ตามเลขแถวที่ระบุ
        ใช้กู้เคสตะกร้าโดนเครื่องอื่นล้าง (ก่อนแพตช์ v2.04) โดยไม่ต้องให้ลูกค้าคีย์ใหม่
        ระบุแถวตรง ๆ เท่านั้น (ไม่เดาเอง) + ต้องบอก orderId กำกับกันพลาดแถวอื่น */
+    if (data.action === 'regDiag') return json(regDiag_(data));            /* 🔎 v2.09: ตรวจแถวลงทะเบียนท้าย ๆ */
+    if (data.action === 'regDelRows') return json(regDeleteRows_(data));   /* 🗑️ v2.09: ลบแถวลงทะเบียนซ้ำ (เบอร์+วันต้องตรง) */
     if (data.action === 'restoreRows') return json(restorePendingRows_(data));
     if (data.action === 'fixWh') return json(fixWhForOrders_(String(data.orderIds||'')));   /* 🚚 v2.03: เติมคลัง/คลังส่งให้บิลที่ระบุ */
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
@@ -421,7 +428,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.07-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.11-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -738,6 +745,75 @@ function ensureCols_(sh, names){
 }
 
 /* ───────── ลงทะเบียนลูกค้า ───────── */
+/* 🔎 v2.09 — ดูแถวลงทะเบียนท้าย ๆ (ไว้ตรวจว่าตัวกันซ้ำอ่านเซลล์วันที่ได้ถูกไหม) */
+function regDiag_(d) {
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = getSheetByGid(ss, REG_SHEET_GID);
+  if (!sh) return { ok:false, error:'reg sheet not found' };
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var iDt = -1, iPh = -1, iU = -1, iNm = -1;
+  for (var h = 0; h < head.length; h++) {
+    var n = normHead(head[h]);
+    if (n === normHead('วันที่ลงทะเบียน')) iDt = h;
+    else if (n === normHead('เบอร์โทรศัพท์')) iPh = h;
+    else if (n === normHead('User ID')) iU = h;
+    else if (n === normHead('ชื่อ / ร้านค้า')) iNm = h;
+  }
+  var last = sh.getLastRow(), n = Math.min(+(d && d.n) || 6, 50);
+  var from = Math.max(2, last - n + 1);
+  var vals = sh.getRange(from, 1, last - from + 1, head.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) out.push({
+    row: from + i,
+    dtRaw: String(vals[i][iDt]).slice(0, 40),
+    dtType: (vals[i][iDt] instanceof Date) ? 'Date' : typeof vals[i][iDt],
+    dmy: _dmyOf_(vals[i][iDt]),
+    name: String(vals[i][iNm] || '').slice(0, 30),
+    phone: String(vals[i][iPh] || ''),
+    uid: String(vals[i][iU] || '').slice(0, 12)
+  });
+  return { ok:true, today: Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy'),
+           lastRow:last, cols:{ dt:iDt, ph:iPh, uid:iU }, rows:out };
+}
+
+/* 🗑️ v2.09 — ลบแถวลงทะเบียนซ้ำแบบมีการ์ด: ลบได้เฉพาะแถวที่ "เบอร์ตรง + วันตรง" กับที่ระบุมาเท่านั้น
+   (แอดมินเคยต้องเปิดชีทลบเอง) · ลบจากล่างขึ้นบน + จับล็อกกันชนกับ appendRow */
+function regDeleteRows_(d) {
+  var rows = (d && d.rows) || [];
+  var phone = String((d && d.phone) || '').replace(/\D/g, '');
+  var dmy = String((d && d.dmy) || '').trim();
+  if (!rows.length || !phone || !dmy) return { ok:false, error:'need rows[], phone, dmy' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { ok:false, error:'busy' };
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = getSheetByGid(ss, REG_SHEET_GID);
+    if (!sh) return { ok:false, error:'reg sheet not found' };
+    var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var iDt = -1, iPh = -1;
+    for (var h = 0; h < head.length; h++) {
+      var n = normHead(head[h]);
+      if (n === normHead('วันที่ลงทะเบียน')) iDt = h;
+      else if (n === normHead('เบอร์โทรศัพท์')) iPh = h;
+    }
+    if (iDt < 0 || iPh < 0) return { ok:false, error:'header not found' };
+    var nums = rows.map(Number).filter(function(x){ return x > 1; }).sort(function(a, b){ return b - a; });
+    var done = [], skip = [];
+    for (var k = 0; k < nums.length; k++) {
+      var r = nums[k];
+      if (r > sh.getLastRow()) { skip.push({ row:r, why:'เกินท้ายชีท' }); continue; }
+      var v = sh.getRange(r, 1, 1, head.length).getValues()[0];
+      var ph = String(v[iPh] || '').replace(/\D/g, '');
+      var dm = _dmyOf_(v[iDt]);
+      if (ph !== phone || dm !== dmy) { skip.push({ row:r, why:'ไม่ตรง', phone:ph, dmy:dm }); continue; }
+      sh.deleteRow(r);
+      done.push(r);
+    }
+    SpreadsheetApp.flush();
+    return { ok:true, deleted:done, skipped:skip };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
 function handleRegister(d) {
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = getSheetByGid(ss, REG_SHEET_GID);
@@ -781,6 +857,55 @@ function handleRegister(d) {
   };
 
   var row = headers.map(function(h){ return values.hasOwnProperty(h) ? values[h] : ''; });
+
+  /* 🚫 v2.08-2.10 — กันลงทะเบียนซ้ำ (เคสจริง 29/08: รุ่งสุวรรณการค้า สาขาอัมพวา ได้ 3 แถว 13:18/13:19/13:20
+     · แอดมินต้องมานั่งลบเองทุกครั้ง) เหตุ: ปุ่มลงทะเบียนไม่มีตัวกันกดรัว + หลังบ้านต่อแถวใหม่ทุกครั้ง
+
+     ⚠️ v2.10 — ห้าม "ทิ้งใบที่สอง" ดื้อ ๆ  เพราะของจริงแถว 13:18 กรอกไม่ครบ (ไม่มีบ้านเลขที่/หมู่/วันเกิด)
+     แล้วลูกค้ากรอกเพิ่มส่งใหม่ 13:19 → ถ้าตัดทิ้งจะเสียข้อมูลที่ลูกค้าอุตส่าห์กรอก
+     กติกา: เบอร์เดียวกัน (หรือ LINE uid เดียวกัน) + ลงทะเบียนวันนี้แล้ว → **ไม่สร้างแถวใหม่**
+            แต่เอาค่าที่ส่งมาใหม่ไป *เติมเฉพาะช่องที่ยังว่าง* ในแถวเดิม (ไม่ทับของเดิมเด็ดขาด —
+            กัน สถานะ/รหัสร้าน/Saleman ที่แอดมินคีย์ไว้แล้วโดนล้าง)
+     คนละวัน = ยังลงใหม่ได้ตามปกติ (เผื่อเคสสมัครใหม่หลังถูกลบ) */
+  try {
+    var _ph0 = String(d['เบอร์โทรศัพท์'] || '').replace(/\D/g, '');
+    var _uid0 = String(d['User ID'] || '').trim();
+    var _iPh = -1, _iDt = -1, _iU = -1;
+    for (var _h = 0; _h < headers.length; _h++) {
+      var _n = normHead(headers[_h]);
+      if (_n === normHead('เบอร์โทรศัพท์')) _iPh = _h;
+      else if (_n === normHead('วันที่ลงทะเบียน')) _iDt = _h;
+      else if (_n === normHead('User ID')) _iU = _h;
+    }
+    var _last = sh.getLastRow();
+    if (_iPh >= 0 && _iDt >= 0 && _last > 1 && (_ph0 || _uid0)) {
+      var _from = Math.max(2, _last - 400);                       // ดูแค่ 400 แถวท้าย (เร็ว พอสำหรับ "วันนี้")
+      var _vals = sh.getRange(_from, 1, _last - _from + 1, headers.length).getValues();
+      var _today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy');
+      for (var _i = _vals.length - 1; _i >= 0; _i--) {
+        /* ⚠️ v2.09: เซลล์วันที่ในชีทเป็น Date object (ชีทแปลงให้เอง) — v2.08 เทียบสตริงเลยไม่เคยตรง */
+        if (_dmyOf_(_vals[_i][_iDt]) !== _today) continue;
+        var _rph = String(_vals[_i][_iPh] || '').replace(/\D/g, '');
+        var _ruid = _iU >= 0 ? String(_vals[_i][_iU] || '').trim() : '';
+        if (!((_ph0 && _rph === _ph0) || (_uid0 && _ruid && _ruid === _uid0))) continue;
+
+        /* ⚠️ v2.11 — เขียน "เฉพาะช่องที่เติม" ทีละช่อง ห้าม setValues ทั้งแถว
+           เขียนทับทั้งแถว = Sheets แปลงเบอร์โทรที่เป็น text กลับเป็น "ตัวเลข" → 0 นำหน้าหาย
+           (เจอจริงตอนทดสอบ: 0999000111 กลายเป็น 999000111 แล้วตัวกันซ้ำจับคู่ไม่เจออีกเลย) */
+        var _r = _from + _i, _cur = _vals[_i], _fill = [];
+        for (var _c = 0; _c < headers.length; _c++) {
+          if (_c === _iDt) continue;                                   // เก็บเวลาลงทะเบียนครั้งแรกไว้
+          var _cv = String(_cur[_c] == null ? '' : _cur[_c]).trim();
+          var _nv = String(row[_c] == null ? '' : row[_c]).trim().replace(/^'/, '');
+          if (_cv || !_nv) continue;                                   // มีค่าอยู่แล้ว = ไม่แตะ (กันของแอดมินโดนล้าง)
+          sh.getRange(_r, _c + 1).setValue(/^0\d+$/.test(_nv) ? ("'" + _nv) : row[_c]);
+          _fill.push(headers[_c]);
+        }
+        return { ok:true, dup:true, row:_r, filled:_fill, message:'already registered today' };
+      }
+    }
+  } catch (_eDup) { try { Logger.log('[register] dup-check: ' + _eDup); } catch (_) {} }
+
   sh.appendRow(row);
   try { pushDiscordNewShop(d); } catch (e) {}   // เด้งแจ้ง "เปิดร้านค้าใหม่" เข้า Discord
   try { syncFollowerShops(); } catch (e) {}     // จับคู่ชื่อร้านให้ผู้ติดตามที่ uid ตรงกับร้านนี้
@@ -2363,7 +2488,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.07-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.11-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
@@ -5269,6 +5394,15 @@ function handleLinkUid(d) {
     }
   }
   return { ok:false, error:'phone not found' };
+}
+/* v2.09 — คืน dd/MM/yyyy จากเซลล์ที่อาจเป็น Date object หรือ text (ชีทแปลงสตริงวันที่เป็น Date ให้เอง) */
+function _dmyOf_(v){
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', 'dd/MM/yyyy');
+  var s = String(v == null ? '' : v).trim(); if (!s) return '';
+  var m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+  if (m) return ('0' + m[1]).slice(-2) + '/' + ('0' + m[2]).slice(-2) + '/' + m[3];
+  var d = new Date(s);
+  return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, 'Asia/Bangkok', 'dd/MM/yyyy');
 }
 function normHead(s){ return String(s).replace(/\s+/g,'').replace(/[​-‍﻿]/g,'').toLowerCase(); }
 
