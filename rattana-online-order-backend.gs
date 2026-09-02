@@ -1,5 +1,8 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.12
+ * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.16: 🐛 ping เขียนแบบ "เติม ไม่ทับ" (ส่งมาว่าง = เก็บของเดิม) ไม่งั้นเบอร์/uid ที่เคยรู้หายแล้วเกิดแถวซ้ำ
+ *   v2.15: 🐛 ping: เบอร์ต้องเขียนเป็นข้อความ (ไม่งั้น 0 นำหน้าหาย → จับร้านเดิมไม่เจอ = แถวซ้ำ) + หาแถวไล่ รหัส→เบอร์→uid
+ *   v2.13: 📲 แท็บ "เข้าใช้งาน" — ร้านไหนเข้าแอปล่าสุดเมื่อไหร่ + เข้ากี่ครั้ง (1 แถว/ร้าน อัปเดตทับ ไม่ต่อแถว)
  *   v2.12: 🚚 "คลังส่ง" ในบิล ยึดคลังส่งของร้าน (ชีท Customer) ที่แอปส่งมา → ไม่มีค่อยใช้ของเซลล์เหมือนเดิม
  *   v2.11: เติมข้อมูลทีละช่อง (เขียนทับทั้งแถวทำให้เบอร์โทรกลายเป็นตัวเลข 0 นำหน้าหาย)
  *   v2.10: ลงทะเบียนซ้ำวันเดียวกัน = เติมข้อมูลลงแถวเดิม (เฉพาะช่องว่าง) ไม่ทิ้งใบที่สอง — ของจริงใบแรกกรอกไม่ครบ
@@ -360,6 +363,8 @@ function doPost(e) {
     /* ♻️ v2.05 — ดึงของที่ถูกยกเลิก (ไม่อนุมัติ) กลับมาเป็น "รออนุมัติ" ตามเลขแถวที่ระบุ
        ใช้กู้เคสตะกร้าโดนเครื่องอื่นล้าง (ก่อนแพตช์ v2.04) โดยไม่ต้องให้ลูกค้าคีย์ใหม่
        ระบุแถวตรง ๆ เท่านั้น (ไม่เดาเอง) + ต้องบอก orderId กำกับกันพลาดแถวอื่น */
+    if (data.action === 'ping') return json(handlePing(data));
+    if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
     if (data.action === 'regDiag') return json(regDiag_(data));            /* 🔎 v2.09: ตรวจแถวลงทะเบียนท้าย ๆ */
     if (data.action === 'regDelRows') return json(regDeleteRows_(data));   /* 🗑️ v2.09: ลบแถวลงทะเบียนซ้ำ (เบอร์+วันต้องตรง) */
     if (data.action === 'restoreRows') return json(restorePendingRows_(data));
@@ -429,7 +434,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.12-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.16-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2494,7 +2499,113 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.12-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.16-supa' };
+}
+
+/* ═══ 📲 v2.13 — "ร้านไหนเข้าแอปล่าสุดเมื่อไหร่ · เข้ากี่ครั้ง" (Surat 02/09) ═══
+   แท็บ "เข้าใช้งาน" ในไฟล์ ROO — **1 แถว/ร้าน อัปเดตทับที่เดิม ไม่ต่อแถวใหม่** (ชีทไม่โต)
+   ถ้าเก็บเป็น log ทุกครั้งที่เปิดแอป จะได้วันละหลายร้อยแถว = ชีทบวมภายในเดือนเดียว
+
+   🕐 นับยังไง: 1 ครั้ง = 1 "รอบการใช้งาน" (แอปยิงมาเมื่อห่างจากครั้งก่อน ≥ 30 นาที)
+      เพราะเปิดผ่าน LINE (LIFF) หน้าจะรีโหลดเองบ่อยมาก ถ้านับทุกครั้งที่โหลดหน้า ตัวเลขจะเฟ้อจนใช้ไม่ได้
+      (ปรับได้ที่ค่า PING_GAP ในแอป)
+
+   🔒 ห้ามแตะ ScriptLock — ตัวนั้นเป็นของ "การเขียนออเดอร์" ถ้ามาแย่งกันคิวออเดอร์จะตัน (บทเรียน v1.94/95)
+      ใช้ _bgLock_ + tryLock สั้น ๆ · ล็อกไม่ว่าง = ข้ามไปเลย (ตกหล่นบ้างไม่เป็นไร ห้ามให้ลูกค้ารอ) */
+var PING_SHEET_NAME = 'เข้าใช้งาน';
+var PING_HEAD = ['รหัสร้าน','ชื่อร้าน','เบอร์โทร','User ID','ประเภท','เข้าครั้งแรก','เข้าล่าสุด','จำนวนครั้ง','ช่องทาง','เวอร์ชันแอป','อุปกรณ์'];
+
+function ensurePingSheet_(ss){
+  var sh = ss.getSheetByName(PING_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(PING_SHEET_NAME);
+    sh.getRange(1,1,1,PING_HEAD.length).setValues([PING_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    var rows = sh.getMaxRows()-1;
+    sh.getRange(2,1,rows,1).setNumberFormat('@');   // รหัสร้าน = ข้อความ (0 นำหน้าไม่หาย)
+    sh.getRange(2,3,rows,2).setNumberFormat('@');   // เบอร์โทร + User ID
+    sh.setColumnWidth(2,220); sh.setColumnWidth(4,240); sh.setColumnWidth(11,260);
+  }
+  return sh;
+}
+
+/* v2.14 - ลบแถวในแท็บ "เข้าใช้งาน" (ล้างแถวทดสอบ/ซ้ำ) - ลบได้เฉพาะแถวที่เบอร์ตรงกับที่ระบุ */
+function pingDeleteRows_(d){
+  var phone = String((d && d.phone) || '').replace(/\D/g,'');
+  var code  = String((d && d.shopCode) || (d && d.code) || '').trim();   // v2.16: ลบด้วยรหัสร้านก็ได้
+  if (!phone && !code) return { ok:false, error:'need phone or shopCode' };
+  var lock = _bgLock_(); if (lock && !lock.tryLock(15000)) return { ok:false, error:'busy' };
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ss.getSheetByName(PING_SHEET_NAME); if (!sh) return { ok:false, error:'no sheet' };
+    var last = sh.getLastRow(); if (last < 2) return { ok:true, deleted:[] };
+    var v = sh.getRange(2,1,last-1,3).getValues(), done = [];   // รหัสร้าน | ชื่อร้าน | เบอร์โทร
+    for (var i = v.length-1; i >= 0; i--) {
+      var hitPh = phone && _phEq_(v[i][2], phone);
+      var hitCd = code && String(v[i][0]||'').trim() === code;
+      if (hitPh || hitCd) { sh.deleteRow(i+2); done.push(i+2); }
+    }
+    SpreadsheetApp.flush();
+    return { ok:true, deleted:done };
+  } finally { try{ if(lock) lock.releaseLock(); }catch(_){} }
+}
+
+/* v2.15 — ตัวช่วย 3 ตัวที่ต้องมี ไม่งั้นแถวซ้ำ/ลบไม่ออก (เจอจริงตอนทดสอบ 02/09) */
+function _pingTxt_(v){ var s=String(v==null?'':v).trim(); return /^\d+$/.test(s) ? ("'"+s) : s; }   // เขียนเลขเป็น "ข้อความ" กันชีทแปลงเป็นตัวเลขแล้ว 0 นำหน้าหาย
+function _pingWhen_(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy HH:mm') : String(v==null?'':v); }
+function _phEq_(a,b){ a=String(a||'').replace(/\D/g,''); b=String(b||'').replace(/\D/g,'');
+  if(!a||!b) return false;
+  return a===b || (a.length>=8 && b.length>=8 && (a.slice(-9)===b.slice(-9)));   // เผื่อแถวเก่าที่ 0 นำหน้าหายไปแล้ว
+}
+
+function handlePing(d){
+  var code = String((d && d['shopCode']) || '').trim();
+  var phone = String((d && d['phone']) || '').replace(/\D/g,'');
+  var uid = String((d && d['uid']) || '').trim();
+  var name = String((d && d['customerName']) || '').trim();
+  if (!code && !phone && !uid) return { ok:false, error:'no shop key' };
+
+  var lock = _bgLock_();
+  if (lock && !lock.tryLock(5000)) return { ok:true, skipped:'busy' };   // คิวไม่ว่าง = ข้าม ห้ามหน่วงลูกค้า
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ensurePingSheet_(ss);
+    var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm');
+    var last = sh.getLastRow(), found = -1, cnt = 0, first = now;
+
+    if (last > 1) {
+      var keys = sh.getRange(2,1,last-1,4).getValues();   // รหัสร้าน | ชื่อร้าน | เบอร์โทร | User ID
+      /* ⚠️ v2.15: ต้องหาแบบ "ไล่ลำดับ" รหัสร้าน → เบอร์ → LINE uid
+         ถ้าหาแบบ OR ครั้งเดียว ร้านที่ตอนแรกยังไม่มีรหัส (ลงทะเบียนใหม่) พอได้รหัสมาทีหลังจะกลายเป็นคนละร้าน = แถวซ้ำ */
+      function scan(f){ for (var i = keys.length-1; i >= 0; i--) if (f(keys[i])) return i + 2; return -1; }
+      if (code)  found = scan(function(k){ return String(k[0]||'').trim() === code; });
+      if (found < 0 && phone) found = scan(function(k){ return _phEq_(k[2], phone); });
+      if (found < 0 && uid)   found = scan(function(k){ return String(k[3]||'').trim() === uid; });
+    }
+    /* ⚠️ v2.16 — "เติม ไม่ทับ": ค่าที่ส่งมาว่าง = เก็บของเดิมไว้
+       ร้านเดียวกันเข้าคนละทางส่งข้อมูลไม่เท่ากัน (ล็อกอิน LINE = ไม่มีเบอร์ · ล็อกอินเบอร์ = ไม่มี uid)
+       ถ้าเขียนทับทั้งแถวทุกครั้ง เบอร์/uid ที่เคยรู้จะถูกลบทิ้ง แล้วรอบหน้าจับร้านเดิมไม่เจอ = แถวซ้ำ (เจอจริงตอนทดสอบ) */
+    var curRow = [];
+    for (var z = 0; z < PING_HEAD.length; z++) curRow.push('');
+    if (found > 0) {
+      curRow = sh.getRange(found,1,1,PING_HEAD.length).getValues()[0];
+      first = _pingWhen_(curRow[5]) || now;   // ⚠️ v2.15: ชีทแปลงวันที่เป็น Date object — ต้องแปลงกลับเป็นข้อความก่อนเขียนทับ
+      cnt = Number(curRow[7]) || 0;
+    }
+    function mrg(i, v){ var s = String(v == null ? '' : v).trim(); return s || String(curRow[i] == null ? '' : curRow[i]).trim(); }
+    cnt++;
+    var row = [ _pingTxt_(mrg(0, code)), mrg(1, name), _pingTxt_(mrg(2, phone)), _pingTxt_(mrg(3, uid)),
+                mrg(4, (d && d.kind)), first, now, cnt,
+                mrg(8, (d && d.via)), mrg(9, (d && d.ver)),
+                mrg(10, String((d && d.device) || '').slice(0,120)) ];
+    if (found > 0) sh.getRange(found,1,1,PING_HEAD.length).setValues([row]);
+    else           sh.appendRow(row);
+    return { ok:true, row:(found>0?found:sh.getLastRow()), count:cnt, first:String(first), last:now };
+  } catch(e) {
+    try { Logger.log('[ping] ' + e); } catch(_){}
+    return { ok:false, error:String(e) };
+  } finally { try { if(lock) lock.releaseLock(); } catch(_){} }
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
