@@ -1,5 +1,6 @@
 /****************************************************************
- * Rattana Online Order — Apps Script Backend  v2.11
+ * Rattana Online Order — Apps Script Backend  v2.12
+ *   v2.12: 🚚 "คลังส่ง" ในบิล ยึดคลังส่งของร้าน (ชีท Customer) ที่แอปส่งมา → ไม่มีค่อยใช้ของเซลล์เหมือนเดิม
  *   v2.11: เติมข้อมูลทีละช่อง (เขียนทับทั้งแถวทำให้เบอร์โทรกลายเป็นตัวเลข 0 นำหน้าหาย)
  *   v2.10: ลงทะเบียนซ้ำวันเดียวกัน = เติมข้อมูลลงแถวเดิม (เฉพาะช่องว่าง) ไม่ทิ้งใบที่สอง — ของจริงใบแรกกรอกไม่ครบ
  *   v2.09: 🐛 ตัวกันลงทะเบียนซ้ำ v2.08 ไม่ทำงาน — ชีทแปลงวันที่เป็น Date object ทำให้เทียบสตริงไม่ตรง (_dmyOf_)
@@ -317,7 +318,7 @@ function pushOrderToSupabase(d, table){
       'จำนวน': Number(it.qty)||0, 'หน่วย': it.unit||'',
       'ราคา': Number(it.price)||0, 'ยอดเงินรวม': Number(it.total)||0,
       'orderId': d.orderId||'', 'หมายเหตุ': d.note||'',
-      'คลังส่ง': (shipWhFor_(d.salemanCode) || d.warehouse || ''), 'สถานะอนุมัติ': it.status||d.status||'',   // v1.38
+      'คลังส่ง': (_shopShipWh_(d) || shipWhFor_(d.salemanCode) || d.warehouse || ''), 'สถานะอนุมัติ': it.status||d.status||'',   // v1.38 · v2.12 คลังส่งของร้านมาก่อน
       'โปรที่ใช้': it.promo||'', 'lineId': d.uid||'', 'billId': d.orderId||'',
       'รูปแบบการจัดส่ง': d.deliver||''
     };
@@ -428,7 +429,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.11-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.12-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1340,6 +1341,11 @@ function custRouteShip_(code, name){
 }
 
 /* Data Center (map ชื่อเซลล์) : คืน {rCode,rName,nCode,nName} ของเซลล์ชื่อนี้ — rCode = รหัส ROO (ขึ้นต้น "R") */
+/* ⭐ v2.12 (Surat 02/09) — คลังส่งของ "ร้าน" ที่แอปส่งมาพร้อมออเดอร์ (ชีท Customer คอลัมน์ "คลังส่ง")
+   ร้านที่มีชื่อในชีทแล้ว = ใช้คลังส่งจริงของร้านนั้น · ไม่มี/แอปเวอร์ชันเก่า = ใช้คลังส่งของเซลล์จาก Data Center เหมือนเดิม
+   ต้องตรงกับที่ลูกค้าเห็นในแอป ไม่งั้นเลือกของจากคลังหนึ่งแต่บิลสั่งอีกคลังไปจัด */
+function _shopShipWh_(d){ var w=String((d&&d.shipWh)||'').trim().toUpperCase(); return /^(W[1-4]|C4)$/.test(w) ? w : ''; }
+
 /* ⭐ v1.38 — "คลังส่ง" ของเซลล์แต่ละคน จากชีท Data Center (คอลัมน์ 'รหัส' → 'คลังส่ง')
    ทำไมต้องมี: คลังที่เซลล์สังกัด (คลังเซลล์) กับคลังที่จ่ายของ (คลังส่ง) ไม่จำเป็นต้องเป็นคลังเดียวกัน
    เจอจริง 7 รหัส เช่น ROW301 คลังเซลล์ W3 → คลังส่ง W1 · ROW303 คลังเซลล์ W3 → คลังส่ง W4
@@ -1870,7 +1876,7 @@ function buildOrderRow_(headers, d, it) {
     'email': d.uid || '',
     'ชื่อ-สกุล': _sN, 'รหัสเซลล์': _sC,   // v1.37: ตามตัวตนของบรรทัด (ร้านส่งที่แตกหลายรหัส)
     'คลัง': (sellWhFor_(_sC) || _wh),   // ⭐ v1.39: คลังเซลล์ จาก Data Center
-    'คลังส่ง': (shipWhFor_(_sC) || _wh),   // ⭐ v1.38: คลังส่งของเซลล์คนนั้นจาก Data Center (ไม่ใช่คลังเดียวกับ 'คลัง')
+    'คลังส่ง': (_shopShipWh_(d) || shipWhFor_(_sC) || _wh),   // ⭐ v2.12: คลังส่งของ "ร้าน" มาก่อน (ชีท Customer) → ไม่มีค่อยใช้ของเซลล์ (v1.38 Data Center)
     'ชื่อร้าน': it.shopName || d.customerName || '', 'รหัสร้าน': it.shopCode || d.shopCode || '',   // ร้านส่ง: ชื่อ/รหัสต่อชิ้นตามเงื่อนไข
     'รูปแบบ': typeKey(it.type), 'Barcode': String(it.barcode || ''), 'ชื่อสินค้า': it.name || '',   // บาร์โค้ดเป็นข้อความเสมอ (คอลัมน์ถูกตั้ง format '@' ก่อนเขียน)
     'ยกเลิก': '', 'จำนวน': it.qty || 0, 'หน่วย': it.unit || '', 'ราคา': it.price || 0,
@@ -2488,7 +2494,7 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.11-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.12-supa' };
 }
 
 /* ═══ 📋 v1.96 — ความยินยอม PDPA (แอป v4.39) ═══
