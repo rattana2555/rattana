@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.17: 🔌 แท็บ "ตั้งค่าแอป" — แอดมินเปิด/ปิดฟีเจอร์เองในชีท ไม่ต้อง deploy (เริ่มที่ ปรับราคา)
  *   v2.16: 🐛 ping เขียนแบบ "เติม ไม่ทับ" (ส่งมาว่าง = เก็บของเดิม) ไม่งั้นเบอร์/uid ที่เคยรู้หายแล้วเกิดแถวซ้ำ
  *   v2.15: 🐛 ping: เบอร์ต้องเขียนเป็นข้อความ (ไม่งั้น 0 นำหน้าหาย → จับร้านเดิมไม่เจอ = แถวซ้ำ) + หาแถวไล่ รหัส→เบอร์→uid
  *   v2.13: 📲 แท็บ "เข้าใช้งาน" — ร้านไหนเข้าแอปล่าสุดเมื่อไหร่ + เข้ากี่ครั้ง (1 แถว/ร้าน อัปเดตทับ ไม่ต่อแถว)
@@ -363,6 +364,7 @@ function doPost(e) {
     /* ♻️ v2.05 — ดึงของที่ถูกยกเลิก (ไม่อนุมัติ) กลับมาเป็น "รออนุมัติ" ตามเลขแถวที่ระบุ
        ใช้กู้เคสตะกร้าโดนเครื่องอื่นล้าง (ก่อนแพตช์ v2.04) โดยไม่ต้องให้ลูกค้าคีย์ใหม่
        ระบุแถวตรง ๆ เท่านั้น (ไม่เดาเอง) + ต้องบอก orderId กำกับกันพลาดแถวอื่น */
+    if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
     if (data.action === 'regDiag') return json(regDiag_(data));            /* 🔎 v2.09: ตรวจแถวลงทะเบียนท้าย ๆ */
@@ -434,7 +436,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.16-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.17-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2499,8 +2501,56 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.16-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.17-supa' };
 }
+
+/* ═══ 🔌 v2.17 — แท็บ "ตั้งค่าแอป" : สวิตช์เปิด/ปิดฟีเจอร์ (Surat 02/09) ═══
+   แอดมินอยากเปิด/ปิดฟีเจอร์เองโดยไม่ต้องรอ deploy → ทำเป็นแท็บเล็ก ๆ 1 แถว/ฟีเจอร์
+   ทำไมไม่ไปแปะในแท็บ "ขาย EA": แท็บนั้นเป็นลิสต์ CAT SIZE (1 คอลัมน์ ยาว ๆ) คนละรูปทรง
+   ถ้าเอาสวิตช์ไปปนกัน วันหลังใครมาแก้ลิสต์แล้วลากทับ = ฟีเจอร์ดับโดยไม่มีใครรู้
+   แท็บแยกยังต่อยอดได้: ฟีเจอร์ใหม่ = เพิ่ม 1 แถว (หัวร้าน / โควต้า / ฯลฯ)
+   แอปอ่านทุก 5 นาที → กดเปลี่ยนในชีทแล้วลูกค้าเห็นผลเองโดยไม่ต้องทำอะไรเพิ่ม */
+var SETTING_SHEET_NAME = 'ตั้งค่าแอป';
+var SETTING_HEAD = ['ฟีเจอร์','สถานะ','หมายเหตุ','แก้ล่าสุด'];
+var SETTING_ROWS = [
+  ['ปรับราคา','ปิด','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)','']
+];
+
+function ensureSettingSheet_(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(SETTING_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SETTING_SHEET_NAME);
+    sh.getRange(1,1,1,SETTING_HEAD.length).setValues([SETTING_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1,150); sh.setColumnWidth(2,90); sh.setColumnWidth(3,430); sh.setColumnWidth(4,140);
+  }
+  /* เติมแถวฟีเจอร์ที่ยังไม่มี (ของเดิมไม่แตะ — ค่าที่แอดมินตั้งไว้ต้องอยู่ครบ) */
+  var last = sh.getLastRow();
+  var have = {};
+  if (last > 1) {
+    var cur = sh.getRange(2,1,last-1,1).getValues();
+    for (var i=0;i<cur.length;i++) have[String(cur[i][0]).trim()] = true;
+  }
+  for (var k=0;k<SETTING_ROWS.length;k++) {
+    if (!have[SETTING_ROWS[k][0]]) {
+      var row = SETTING_ROWS[k].slice();
+      row[3] = Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm');
+      sh.appendRow(row);
+    }
+  }
+  /* ช่องสถานะ = dropdown เปิด/ปิด กันพิมพ์ผิด */
+  try {
+    var n = Math.max(1, sh.getLastRow()-1);
+    sh.getRange(2,2,n,1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['เปิด','ปิด'], true).setAllowInvalid(false).build());
+  } catch(e){}
+  return sh;
+}
+function setupSettingSheet(){ var sh = ensureSettingSheet_(); SpreadsheetApp.flush();
+  try { SpreadsheetApp.getUi().alert('สร้าง/อัปเดตแท็บ "' + SETTING_SHEET_NAME + '" เรียบร้อย'); } catch(e){}
+  return { ok:true, sheet:SETTING_SHEET_NAME, rows:sh.getLastRow()-1 }; }
 
 /* ═══ 📲 v2.13 — "ร้านไหนเข้าแอปล่าสุดเมื่อไหร่ · เข้ากี่ครั้ง" (Surat 02/09) ═══
    แท็บ "เข้าใช้งาน" ในไฟล์ ROO — **1 แถว/ร้าน อัปเดตทับที่เดิม ไม่ต่อแถวใหม่** (ชีทไม่โต)
@@ -4418,6 +4468,9 @@ function onOpenMenu(){
       .addItem('🔧 ซ่อมเลย: ร้านส่ง — เซลล์/รูท/วันส่ง ตามรหัสร้านรายบรรทัด', 'menuFixSpecial')
       .addToUi();
     /* ⭐ v1.46 — เมนูซ่อมข้อมูล: กดจากในชีทได้เลย ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน */
+    SpreadsheetApp.getUi().createMenu('🔌 ตั้งค่าแอป')
+      .addItem('สร้าง/อัปเดตแท็บ "ตั้งค่าแอป" (สวิตช์เปิด-ปิดฟีเจอร์)', 'setupSettingSheet')
+      .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
       .addItem('👀 ดูก่อน: แถวเบิ้ลใน Supabase (สแกนเอง)', 'menuPreviewDupLines')
