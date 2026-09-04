@@ -1,5 +1,8 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
+ *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.18: 💛 แท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ" — ลูกค้ากด ♡ ของคลัง C4 ที่ร้านยังสั่งไม่ได้ (แอป v4.56)
  *   v2.17: 🔌 แท็บ "ตั้งค่าแอป" — แอดมินเปิด/ปิดฟีเจอร์เองในชีท ไม่ต้อง deploy (เริ่มที่ ปรับราคา)
  *   v2.16: 🐛 ping เขียนแบบ "เติม ไม่ทับ" (ส่งมาว่าง = เก็บของเดิม) ไม่งั้นเบอร์/uid ที่เคยรู้หายแล้วเกิดแถวซ้ำ
  *   v2.15: 🐛 ping: เบอร์ต้องเขียนเป็นข้อความ (ไม่งั้น 0 นำหน้าหาย → จับร้านเดิมไม่เจอ = แถวซ้ำ) + หาแถวไล่ รหัส→เบอร์→uid
@@ -364,6 +367,9 @@ function doPost(e) {
     /* ♻️ v2.05 — ดึงของที่ถูกยกเลิก (ไม่อนุมัติ) กลับมาเป็น "รออนุมัติ" ตามเลขแถวที่ระบุ
        ใช้กู้เคสตะกร้าโดนเครื่องอื่นล้าง (ก่อนแพตช์ v2.04) โดยไม่ต้องให้ลูกค้าคีย์ใหม่
        ระบุแถวตรง ๆ เท่านั้น (ไม่เดาเอง) + ต้องบอก orderId กำกับกันพลาดแถวอื่น */
+    if (data.action === 'interest') return json(handleInterest(data));       /* 💛 v2.18: ลูกค้ากดสนใจสินค้า */
+    if (data.action === 'intDel') return json(intDeleteRows_(data));         /* 💛 v2.18: ล้างแถวทดสอบ */
+    if (data.action === 'setupInterest') return json(setupInterestSheets()); /* 💛 v2.18 */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
@@ -436,7 +442,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.17-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.20-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2501,7 +2507,200 @@ function _lockDiag_(){
   function chk(f){ try { var l = f(); if (!l) return 'null'; var got = l.tryLock(1); if (got) { try{ l.releaseLock(); }catch(e){} return 'ok(ว่าง)'; } return 'ok(ไม่ว่าง)'; } catch(e){ return 'error: ' + e; } }
   return { user: chk(function(){ return LockService.getUserLock(); }),
            document: chk(function(){ return LockService.getDocumentLock(); }),
-           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.17-supa' };
+           script: chk(function(){ return LockService.getScriptLock(); }), ver: 'v2.20-supa' };
+}
+
+/* ═══ 💛 v2.18 — "สินค้าที่ลูกค้ากดสนใจ" (แอป v4.56) ═══
+   ร้านคลัง W1/W2/W3 เห็นของคลัง C4 แบบกดสนใจได้ (ยังสั่งไม่ได้) → เก็บไว้ให้จัดซื้อตัดสินใจโอนของ
+   2 แท็บ:
+     "สินค้าสนใจ"      = ของดิบ 1 แถว/ร้าน/สินค้า · กดซ้ำ = อัปเดตแถวเดิม (ชีทไม่โต)
+     "สรุปสินค้าสนใจ"  = รวมรายสินค้า (กี่ร้าน · รวมกี่ลัง) — เปิดแท็บเดียวตัดสินใจได้
+   🔒 ใช้ _bgLock_ ไม่แตะ ScriptLock (คิวเขียนออเดอร์) · ล็อกไม่ว่าง = ข้าม
+   ⚠️ เบอร์/บาร์โค้ดเขียนเป็นข้อความเสมอ (_pingTxt_) ไม่งั้น 0 นำหน้าหาย แล้วจับแถวเดิมไม่เจอ (บทเรียน v2.11/v2.15) */
+var INT_SHEET_NAME = 'สินค้าสนใจ';
+var INT_SUM_NAME   = 'สรุปสินค้าสนใจ';
+var INT_HEAD = ['วันที่กดล่าสุด','ชื่อร้าน','รหัสร้าน','เบอร์โทร','คลังร้าน','เซลล์ผู้ดูแล','บาร์โค้ด','ชื่อสินค้า','ยี่ห้อ','หมวด',
+                'ราคา/ลัง','อยากได้ (ลัง)','คลังที่มีของ','สต๊อกคลังนั้น','ขายเฉลี่ย 60 วัน','กดครั้งแรก','กดกี่ครั้ง','สถานะ','ผู้ตรวจ','หมายเหตุ'];
+var INT_SUM_HEAD = ['ชื่อสินค้า','ยี่ห้อ','หมวด','ราคา/ลัง','ร้านที่สนใจ','รวมลังที่อยากได้','คลังปลายทาง','คลังที่มีของ','สต๊อกคงเหลือ','ขายเฉลี่ย 60 วัน','กดล่าสุด','สถานะรวม'];
+var INT_STATUS = ['ใหม่','กำลังตรวจ','โอนของแล้ว','ไม่ทำ'];
+
+/* ⚠️ v2.19 — ชีทที่ "ไม่มีแถวหัวคอลัมน์" ทำให้ตัวหาแถวเดิม (เริ่มอ่านแถว 2) มองไม่เห็นแถวแรก
+   → กดซ้ำแล้วต่อแถวใหม่เรื่อย ๆ (เจอจริงตอนทดสอบ 04/09: แท็บสรุปได้ 2 แถวของสินค้าตัวเดียว)
+   ตัวนี้ซ่อมให้เอง: ไม่มีหัว/หัวเพี้ยน = แทรกแถวหัวคืนโดยไม่ทับข้อมูลเดิม */
+function _intFixHead_(sh, head){
+  try {
+    if (sh.getLastRow() >= 1) {
+      var w = Math.min(head.length, Math.max(1, sh.getLastColumn()));
+      var h = sh.getRange(1,1,1,w).getValues()[0].map(function(x){ return String(x).trim(); });
+      if (h[0] === head[0]) return;          // หัวถูกอยู่แล้ว
+      sh.insertRowBefore(1);
+    }
+    sh.getRange(1,1,1,head.length).setValues([head])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  } catch(e) { try { Logger.log('[intFixHead] ' + e); } catch(_){} }
+}
+
+function ensureIntSheet_(ss){
+  var sh = ss.getSheetByName(INT_SHEET_NAME);
+  if (sh) { _intFixHead_(sh, INT_HEAD); return sh; }
+  if (!sh) {
+    sh = ss.insertSheet(INT_SHEET_NAME);
+    sh.getRange(1,1,1,INT_HEAD.length).setValues([INT_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    var rows = sh.getMaxRows()-1;
+    sh.getRange(2,3,rows,2).setNumberFormat('@');    // รหัสร้าน + เบอร์โทร
+    sh.getRange(2,7,rows,1).setNumberFormat('@');    // บาร์โค้ด
+    sh.setColumnWidth(2,210); sh.setColumnWidth(6,160); sh.setColumnWidth(8,290); sh.setColumnWidth(20,220);
+    try {
+      sh.getRange(2,18,rows,1).setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(INT_STATUS, true).setAllowInvalid(true).build());
+    } catch(e){}
+  }
+  return sh;
+}
+function ensureIntSum_(ss){
+  var sh = ss.getSheetByName(INT_SUM_NAME);
+  if (sh) { _intFixHead_(sh, INT_SUM_HEAD); return sh; }
+  if (!sh) {
+    sh = ss.insertSheet(INT_SUM_NAME);
+    sh.getRange(1,1,1,INT_SUM_HEAD.length).setValues([INT_SUM_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1,300); sh.setColumnWidth(12,150);
+  }
+  return sh;
+}
+
+/* คีย์ร้าน: รหัสร้าน > เบอร์ > uid (เหมือนที่แอปใช้จับตัวตน) */
+function _intShopKey_(d){
+  var code = String((d && d.shopCode) || '').trim();
+  var ph = String((d && d.phone) || '').replace(/\D/g,'');
+  var uid = String((d && d.uid) || '').trim();
+  return code ? ('C'+code) : (ph ? ('P'+ph) : (uid ? ('U'+uid) : ''));
+}
+function _intRowKey_(code, phone, uid){
+  code = String(code||'').trim(); phone = String(phone||'').replace(/\D/g,''); uid = String(uid||'').trim();
+  return code ? ('C'+code) : (phone ? ('P'+phone) : (uid ? ('U'+uid) : ''));
+}
+
+function handleInterest(d){
+  var name = String((d && d.productName) || '').trim();
+  var shopKey = _intShopKey_(d);
+  if (!name || !shopKey) return { ok:false, error:'need productName + shop' };
+  var cancel = !!(d && d.cancel);
+
+  var lock = _bgLock_();
+  if (lock && !lock.tryLock(6000)) return { ok:true, skipped:'busy' };
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ensureIntSheet_(ss);
+    var now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm');
+    var last = sh.getLastRow(), found = -1, cur = [];
+    for (var z = 0; z < INT_HEAD.length; z++) cur.push('');
+
+    if (last > 1) {
+      var vals = sh.getRange(2,1,last-1,INT_HEAD.length).getValues();
+      for (var i = vals.length-1; i >= 0; i--) {
+        if (String(vals[i][7]||'').trim() !== name) continue;                       // ชื่อสินค้า
+        if (_intRowKey_(vals[i][2], vals[i][3], '') === shopKey ||
+            (String(vals[i][2]||'').trim()==='' && String(vals[i][3]||'').trim()==='' && shopKey.charAt(0)==='U')) {
+          found = i + 2; cur = vals[i]; break;
+        }
+      }
+    }
+
+    if (cancel) {
+      if (found > 0) { sh.deleteRow(found); _intRebuildSum_(ss, name); }
+      return { ok:true, cancelled:true, row:found };
+    }
+
+    var cnt = (found > 0 ? (Number(cur[16]) || 0) : 0) + 1;
+    var first = (found > 0 && cur[15]) ? _pingWhen_(cur[15]) : now;
+    function mrg(i, v){ var x = String(v == null ? '' : v).trim(); return x || String(cur[i] == null ? '' : cur[i]).trim(); }
+    var row = [ now, mrg(1, d.customerName), _pingTxt_(mrg(2, d.shopCode)), _pingTxt_(mrg(3, String((d.phone)||'').replace(/\D/g,''))),
+                mrg(4, d.wh), mrg(5, d.salesman), _pingTxt_(mrg(6, d.barcode)), name, mrg(8, d.brand), mrg(9, d.cat),
+                (Number(d.price)||cur[10]||''), (Number(d.qty)||cur[11]||''), mrg(12, d.srcWh || 'C4'),
+                (d.srcStock!=null && d.srcStock!=='' ? Number(d.srcStock) : cur[13]),
+                (d.avg60!=null && d.avg60!=='' ? Number(d.avg60) : cur[14]),
+                first, cnt, (found>0 ? (cur[17]||'ใหม่') : 'ใหม่'), (found>0?cur[18]:''), (found>0?cur[19]:'') ];
+    if (found > 0) sh.getRange(found,1,1,INT_HEAD.length).setValues([row]);
+    else           sh.appendRow(row);
+    _intRebuildSum_(ss, name);
+    return { ok:true, row:(found>0?found:sh.getLastRow()), count:cnt };
+  } catch(e) {
+    try { Logger.log('[interest] ' + e); } catch(_){}
+    return { ok:false, error:String(e) };
+  } finally { try { if(lock) lock.releaseLock(); } catch(_){} }
+}
+
+/* รวมยอดของ "สินค้า 1 ตัว" ใหม่ทั้งแถว (เรียกทุกครั้งที่มีคนกด/ยกเลิก) */
+function _intRebuildSum_(ss, name){
+  try {
+    var sh = ss.getSheetByName(INT_SHEET_NAME); if (!sh) return;
+    var sum = ensureIntSum_(ss);
+    var last = sh.getLastRow();
+    var shops = {}, qty = 0, latest = '', brand = '', cat = '', price = '', srcWh = '', stock = '', avg = '', wh = {};
+    if (last > 1) {
+      var v = sh.getRange(2,1,last-1,INT_HEAD.length).getValues();
+      for (var i = 0; i < v.length; i++) {
+        if (String(v[i][7]||'').trim() !== name) continue;
+        var k = _intRowKey_(v[i][2], v[i][3], '') || ('R'+i);
+        shops[k] = 1; qty += (Number(v[i][11]) || 0);
+        var w = String(v[i][4]||'').trim(); if (w) wh[w] = (wh[w]||0)+1;
+        brand = brand || v[i][8]; cat = cat || v[i][9]; price = price || v[i][10];
+        srcWh = srcWh || v[i][12]; stock = (v[i][13] !== '' ? v[i][13] : stock); avg = (v[i][14] !== '' ? v[i][14] : avg);
+        var dt = _pingWhen_(v[i][0]); if (dt > latest) latest = dt;
+      }
+    }
+    var nShop = 0; for (var kk in shops) nShop++;
+    /* คลังปลายทาง = คลังของร้านที่สนใจมากที่สุด */
+    var best = '', bestN = -1; for (var ww in wh) { if (wh[ww] > bestN) { bestN = wh[ww]; best = ww; } }
+
+    /* v2.20: หาให้ครบทุกแถวของสินค้าตัวนี้ แล้วลบตัวเกินทิ้ง (กันแถวค้างจากชีทเก่าที่เคยไม่มีหัวคอลัมน์) */
+    var sLast = sum.getLastRow(), ats = [], old = [];
+    if (sLast > 1) {
+      var sv = sum.getRange(2,1,sLast-1,INT_SUM_HEAD.length).getValues();
+      for (var j = 0; j < sv.length; j++) if (String(sv[j][0]||'').trim() === name) ats.push(j+2);
+    }
+    for (var q = ats.length-1; q >= 1; q--) sum.deleteRow(ats[q]);
+    var at = ats.length ? ats[0] : -1;
+    if (at > 0) old = sum.getRange(at,1,1,INT_SUM_HEAD.length).getValues()[0];
+    if (!nShop) { if (at > 0) sum.deleteRow(at); return; }          // ไม่มีใครสนใจแล้ว = เอาออก
+    var row = [ name, brand, cat, price, nShop, qty, best, srcWh, stock, avg, latest, (at>0 ? (old[11]||'') : '') ];
+    if (at > 0) sum.getRange(at,1,1,INT_SUM_HEAD.length).setValues([row]);
+    else        sum.appendRow(row);
+  } catch(e) { try { Logger.log('[interest sum] ' + e); } catch(_){} }
+}
+
+/* ล้างแถวทดสอบ: ระบุเบอร์ (และชื่อสินค้าถ้าต้องการ) */
+function intDeleteRows_(d){
+  var phone = String((d && d.phone) || '').replace(/\D/g,'');
+  var name = String((d && d.productName) || '').trim();
+  if (!phone) return { ok:false, error:'need phone' };
+  var lock = _bgLock_(); if (lock && !lock.tryLock(15000)) return { ok:false, error:'busy' };
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ss.getSheetByName(INT_SHEET_NAME); if (!sh) return { ok:true, deleted:[] };
+    var last = sh.getLastRow(); if (last < 2) return { ok:true, deleted:[] };
+    var v = sh.getRange(2,1,last-1,INT_HEAD.length).getValues(), done = [], names = {};
+    for (var i = v.length-1; i >= 0; i--) {
+      if (!_phEq_(v[i][3], phone)) continue;
+      if (name && String(v[i][7]||'').trim() !== name) continue;
+      names[String(v[i][7]||'').trim()] = 1;
+      sh.deleteRow(i+2); done.push(i+2);
+    }
+    SpreadsheetApp.flush();
+    for (var nm in names) _intRebuildSum_(ss, nm);
+    return { ok:true, deleted:done };
+  } finally { try { if(lock) lock.releaseLock(); } catch(_){} }
+}
+function setupInterestSheets(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  ensureIntSheet_(ss); ensureIntSum_(ss); ensureSettingSheet_(); SpreadsheetApp.flush();
+  try { SpreadsheetApp.getUi().alert('สร้างแท็บ "' + INT_SHEET_NAME + '" + "' + INT_SUM_NAME + '" เรียบร้อย'); } catch(e){}
+  return { ok:true };
 }
 
 /* ═══ 🔌 v2.17 — แท็บ "ตั้งค่าแอป" : สวิตช์เปิด/ปิดฟีเจอร์ (Surat 02/09) ═══
@@ -2511,9 +2710,10 @@ function _lockDiag_(){
    แท็บแยกยังต่อยอดได้: ฟีเจอร์ใหม่ = เพิ่ม 1 แถว (หัวร้าน / โควต้า / ฯลฯ)
    แอปอ่านทุก 5 นาที → กดเปลี่ยนในชีทแล้วลูกค้าเห็นผลเองโดยไม่ต้องทำอะไรเพิ่ม */
 var SETTING_SHEET_NAME = 'ตั้งค่าแอป';
-var SETTING_HEAD = ['ฟีเจอร์','สถานะ','หมายเหตุ','แก้ล่าสุด'];
+var SETTING_HEAD = ['ฟีเจอร์','สถานะ','ค่า','หมายเหตุ','แก้ล่าสุด'];   /* v2.18: +คอลัมน์ "ค่า" (ตัวเลขตั้งค่าของฟีเจอร์) */
 var SETTING_ROWS = [
-  ['ปรับราคา','ปิด','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)','']
+  ['ปรับราคา','ปิด','','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)',''],
+  ['สินค้าแนะนำ','ปิด','1','โซน "ยังไม่มีที่ร้าน" + ปุ่ม ♡ สนใจ (ของคลัง C4 ที่ร้าน W1/W2/W3 ยังสั่งไม่ได้) · ช่อง "ค่า" = เกณฑ์ขายเฉลี่ย 60 วัน (1 = ~497 ตัว · 3 = ~160 ตัว)','']
 ];
 
 function ensureSettingSheet_(){
@@ -2524,8 +2724,18 @@ function ensureSettingSheet_(){
     sh.getRange(1,1,1,SETTING_HEAD.length).setValues([SETTING_HEAD])
       .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
     sh.setFrozenRows(1);
-    sh.setColumnWidth(1,150); sh.setColumnWidth(2,90); sh.setColumnWidth(3,430); sh.setColumnWidth(4,140);
+    sh.setColumnWidth(1,150); sh.setColumnWidth(2,90); sh.setColumnWidth(3,70); sh.setColumnWidth(4,470); sh.setColumnWidth(5,140);
   }
+  /* v2.18: ชีทที่สร้างไว้ก่อน (4 คอลัมน์) → แทรกคอลัมน์ "ค่า" ให้ตรงหัวใหม่ โดยไม่แตะค่าที่ตั้งไว้ */
+  try {
+    var h0 = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(function(x){ return String(x).trim(); });
+    if (h0.indexOf('ค่า') < 0) {
+      sh.insertColumnAfter(2);
+      sh.getRange(1,3).setValue('ค่า').setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+      sh.setColumnWidth(3,70);
+    }
+  } catch(e){}
+
   /* เติมแถวฟีเจอร์ที่ยังไม่มี (ของเดิมไม่แตะ — ค่าที่แอดมินตั้งไว้ต้องอยู่ครบ) */
   var last = sh.getLastRow();
   var have = {};
@@ -2536,7 +2746,7 @@ function ensureSettingSheet_(){
   for (var k=0;k<SETTING_ROWS.length;k++) {
     if (!have[SETTING_ROWS[k][0]]) {
       var row = SETTING_ROWS[k].slice();
-      row[3] = Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm');
+      row[4] = Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy HH:mm');
       sh.appendRow(row);
     }
   }
@@ -4470,6 +4680,7 @@ function onOpenMenu(){
     /* ⭐ v1.46 — เมนูซ่อมข้อมูล: กดจากในชีทได้เลย ไม่ต้องเข้า Apps Script ไปหาชื่อฟังก์ชัน */
     SpreadsheetApp.getUi().createMenu('🔌 ตั้งค่าแอป')
       .addItem('สร้าง/อัปเดตแท็บ "ตั้งค่าแอป" (สวิตช์เปิด-ปิดฟีเจอร์)', 'setupSettingSheet')
+      .addItem('สร้างแท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ"', 'setupInterestSheets')
       .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')

@@ -1,0 +1,133 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
+  <style>
+    body{margin:0;font-family:Sarabun,system-ui,sans-serif;background:#eef1f6;color:#16233f}
+    table{border-collapse:collapse;width:100%}
+    th,td{border:1px solid #dfe4ee;padding:5px 8px;font-size:11px;white-space:nowrap;text-align:left}
+    th{background:#0d1b3e;color:#fff;font-weight:700;font-size:10.5px}
+    td.n{text-align:right;font-variant-numeric:tabular-nums}
+    .rn{background:#f2f5fa;color:#98a3ba;text-align:center;font-size:10px;width:26px}
+    a{color:#a8862f}a:hover{color:#8a6d22}
+  </style>
+</helmet>
+
+<div style="width:1180px;min-height:820px;padding:20px;display:flex;flex-direction:column;gap:16px">
+
+  <div>
+    <div style="font-size:19px;font-weight:800">📥 ชีทที่ต้องเพิ่ม — เก็บสินค้าที่ลูกค้ากดสนใจ</div>
+    <div style="font-size:12.5px;color:#7b87a4;margin-top:3px;line-height:1.6;text-wrap:pretty">2 แท็บในไฟล์ ROO เดิม · แท็บบน = ของดิบรายร้าน (แอปเขียนเอง) · แท็บล่าง = สรุปรายสินค้าไว้ตัดสินใจโอนของ (ระบบสรุปให้ทุกครั้งที่มีคนกด)</div>
+  </div>
+
+  <!-- แท็บ 1 -->
+  <div style="background:#fff;border:1px solid #dfe4ee;border-radius:12px;overflow:hidden;box-shadow:0 3px 12px rgba(15,27,51,.06)">
+    <div style="background:#f7f9fc;border-bottom:1px solid #dfe4ee;padding:9px 13px;display:flex;align-items:center;gap:9px">
+      <div style="font-size:13.5px;font-weight:800">แท็บ “สินค้าสนใจ”</div>
+      <div style="font-size:11.5px;color:#7b87a4">1 แถว = 1 ร้าน × 1 สินค้า · กดซ้ำ = อัปเดตแถวเดิม ไม่เพิ่มแถวใหม่</div>
+    </div>
+    <div style="overflow:auto">
+      <table>
+        <tr>
+          <th class="rn"></th><th>วันที่กดล่าสุด</th><th>ชื่อร้าน</th><th>รหัสร้าน</th><th>เบอร์โทร</th><th>คลังร้าน</th><th>เซลล์ผู้ดูแล</th>
+          <th>บาร์โค้ด</th><th>ชื่อสินค้า</th><th>ยี่ห้อ</th><th>หมวด</th><th>ราคา/ลัง</th><th>อยากได้ (ลัง)</th>
+          <th>คลังที่มีของ</th><th>สต๊อกคลังนั้น</th><th>กดครั้งแรก</th><th>กดกี่ครั้ง</th><th>สถานะ</th><th>ผู้ตรวจ</th><th>หมายเหตุ</th>
+        </tr>
+        <tr>
+          <td class="rn">2</td><td>04/09/2026 09:12</td><td>ร้านป้าแอน (อัมพวา)</td><td>7500300662</td><td>0915922615</td><td>W1</td><td>คุณ ปวริศ ทองก้อน</td>
+          <td>8850123456789</td><td>โฟโมสต์ โอเมก้า 180มล.แพ็ก12</td><td>โฟโมสต์</td><td>นมพร้อมดื่ม</td><td class="n">325</td><td class="n">2</td>
+          <td>C4</td><td class="n">22</td><td>02/09/2026</td><td class="n">3</td>
+          <td style="background:#fff4e0;color:#9a6400;font-weight:700">ใหม่</td><td></td><td></td>
+        </tr>
+        <tr>
+          <td class="rn">3</td><td>04/09/2026 08:55</td><td>เจ๊ลั้ง แพรกหนามแดง</td><td>7000300335</td><td>0822536182</td><td>W1</td><td>คุณ ปวริศ ทองก้อน</td>
+          <td>8850123456789</td><td>โฟโมสต์ โอเมก้า 180มล.แพ็ก12</td><td>โฟโมสต์</td><td>นมพร้อมดื่ม</td><td class="n">325</td><td class="n">5</td>
+          <td>C4</td><td class="n">22</td><td>04/09/2026</td><td class="n">1</td>
+          <td style="background:#fff4e0;color:#9a6400;font-weight:700">ใหม่</td><td></td><td></td>
+        </tr>
+        <tr>
+          <td class="rn">4</td><td>03/09/2026 17:40</td><td>รุ่งสุวรรณการค้า อัมพวา</td><td>7014000029</td><td>0621040720</td><td>W1</td><td>คุณ จิรายุ วันจันทร์</td>
+          <td>8850987654321</td><td>ดัชมิลล์ เจ็นไอโอเมก้า รสจืด 180มล.</td><td>ดัชมิลล์</td><td>นมพร้อมดื่ม</td><td class="n">220</td><td class="n">3</td>
+          <td>C4</td><td class="n">13</td><td>03/09/2026</td><td class="n">2</td>
+          <td style="background:#e7f0ff;color:#2c5aa0;font-weight:700">กำลังตรวจ</td><td>อ้อย</td><td>รอเช็คสต๊อก C4</td>
+        </tr>
+        <tr>
+          <td class="rn">5</td><td>03/09/2026 14:22</td><td>ร้านสมใจ พาณิชย์</td><td>7500090148</td><td>0812345678</td><td>W2</td><td>คุณ นพดล พุทธรักษา</td>
+          <td>8851112223334</td><td>ฮีโร่บอยส์ เยลลี่ถ้วย 20ก.30ถ้วย</td><td>ฮีโร่ บอยส์</td><td>ขนมขบเคี้ยว</td><td class="n">260</td><td class="n">1</td>
+          <td>C4</td><td class="n">2</td><td>01/09/2026</td><td class="n">4</td>
+          <td style="background:#e6f5ed;color:#0f7d46;font-weight:700">โอนของแล้ว</td><td>อ้อย</td><td>โอน C4→W2 5 ลัง 03/09</td>
+        </tr>
+        <tr>
+          <td class="rn">6</td><td>02/09/2026 11:03</td><td>บ้านกะทิสด</td><td>7614000003</td><td>0891112223</td><td>W1</td><td>คุณ วรพันธ์ เพ็งจันทร์</td>
+          <td>8859876543210</td><td>โลโบ ผงทำแหนม 70ก.</td><td>โลโบ</td><td>วัตถุดิบทำอาหาร</td><td class="n">2,945</td><td class="n">1</td>
+          <td>C4</td><td class="n">7</td><td>02/09/2026</td><td class="n">1</td>
+          <td style="background:#f3f4f8;color:#7b87a4;font-weight:700">ไม่ทำ</td><td>อ้อย</td><td>ขายช้า ไม่คุ้มโอน</td>
+        </tr>
+      </table>
+    </div>
+    <div style="padding:9px 13px;border-top:1px solid #dfe4ee;background:#fbfcfe;font-size:11.5px;color:#7b87a4;line-height:1.6">
+      <b style="color:#16233f">สถานะ</b> เป็น dropdown 4 ค่า: <b>ใหม่</b> · <b>กำลังตรวจ</b> · <b>โอนของแล้ว</b> · <b>ไม่ทำ</b> — แอดมินกดเลือกได้เลย ไม่ต้องพิมพ์
+    </div>
+  </div>
+
+  <!-- แท็บ 2 -->
+  <div style="background:#fff;border:1px solid #dfe4ee;border-radius:12px;overflow:hidden;box-shadow:0 3px 12px rgba(15,27,51,.06)">
+    <div style="background:#f7f9fc;border-bottom:1px solid #dfe4ee;padding:9px 13px;display:flex;align-items:center;gap:9px">
+      <div style="font-size:13.5px;font-weight:800">แท็บ “สรุปสินค้าสนใจ”</div>
+      <div style="font-size:11.5px;color:#7b87a4">ระบบสรุปให้เอง · เรียงร้านที่สนใจมากสุดอยู่บน — เปิดแท็บนี้แท็บเดียวก็ตัดสินใจได้</div>
+    </div>
+    <div style="overflow:auto">
+      <table>
+        <tr>
+          <th class="rn"></th><th>ชื่อสินค้า</th><th>ยี่ห้อ</th><th>หมวด</th><th>ราคา/ลัง</th>
+          <th>ร้านที่สนใจ</th><th>รวมลังที่อยากได้</th><th>คลังปลายทาง</th><th>คลังที่มีของ</th><th>สต๊อกคงเหลือ</th><th>ขายเฉลี่ย 60 วัน</th><th>กดล่าสุด</th><th>สถานะรวม</th>
+        </tr>
+        <tr style="background:#fffdf5">
+          <td class="rn">2</td><td><b>โฟโมสต์ โอเมก้า 180มล.แพ็ก12</b></td><td>โฟโมสต์</td><td>นมพร้อมดื่ม</td><td class="n">325</td>
+          <td class="n" style="font-weight:800;color:#8a6412">7 ร้าน</td><td class="n" style="font-weight:800">24</td><td>W1</td><td>C4</td><td class="n">22</td><td class="n">31.0</td><td>04/09/2026</td>
+          <td style="background:#fff4e0;color:#9a6400;font-weight:700">ยังไม่ตัดสินใจ</td>
+        </tr>
+        <tr>
+          <td class="rn">3</td><td>ดัชมิลล์ เจ็นไอโอเมก้า รสจืด 180มล.</td><td>ดัชมิลล์</td><td>นมพร้อมดื่ม</td><td class="n">220</td>
+          <td class="n" style="font-weight:800;color:#8a6412">5 ร้าน</td><td class="n" style="font-weight:800">11</td><td>W1</td><td>C4</td><td class="n">13</td><td class="n">29.7</td><td>03/09/2026</td>
+          <td style="background:#e7f0ff;color:#2c5aa0;font-weight:700">กำลังตรวจ</td>
+        </tr>
+        <tr>
+          <td class="rn">4</td><td>ฮีโร่บอยส์ เยลลี่ถ้วย 20ก.30ถ้วย</td><td>ฮีโร่ บอยส์</td><td>ขนมขบเคี้ยว</td><td class="n">260</td>
+          <td class="n" style="font-weight:800;color:#8a6412">3 ร้าน</td><td class="n" style="font-weight:800">6</td><td>W2</td><td>C4</td><td class="n">2</td><td class="n">19.0</td><td>03/09/2026</td>
+          <td style="background:#e6f5ed;color:#0f7d46;font-weight:700">โอนของแล้ว</td>
+        </tr>
+        <tr>
+          <td class="rn">5</td><td>ว้อนท์ ว้อนท์ โรลมี่ รสชีส 18ก.</td><td>ว้อนท์ ว้อนท์</td><td>ขนมขบเคี้ยว</td><td class="n">490</td>
+          <td class="n" style="font-weight:800;color:#8a6412">2 ร้าน</td><td class="n" style="font-weight:800">4</td><td>W1</td><td>C4</td><td class="n">0.9</td><td class="n">19.7</td><td>02/09/2026</td>
+          <td style="background:#fff4e0;color:#9a6400;font-weight:700">ยังไม่ตัดสินใจ</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+    <div style="background:#fff;border:1px solid #dfe4ee;border-radius:12px;padding:12px 14px">
+      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px">ทำไมแยก 2 แท็บ</div>
+      <div style="font-size:11.5px;color:#7b87a4;line-height:1.65;text-wrap:pretty">แท็บดิบไว้ตอบลูกค้ารายร้าน (ใครกด กี่ลัง เซลใครดูแล) · แท็บสรุปไว้ตัดสินใจโอนของ — ดูบรรทัดเดียวจบว่ามีกี่ร้านสนใจ รวมกี่ลัง คุ้มโอนไหม</div>
+    </div>
+    <div style="background:#fff;border:1px solid #dfe4ee;border-radius:12px;padding:12px 14px">
+      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px">กดซ้ำไม่บวมแถว</div>
+      <div style="font-size:11.5px;color:#7b87a4;line-height:1.65;text-wrap:pretty">ร้านเดิม+สินค้าเดิม = อัปเดตแถวเดิม (เวลาล่าสุด + จำนวนครั้ง + จำนวนลังล่าสุด) ชีทไม่โต — กติกาเดียวกับแท็บ “เข้าใช้งาน”</div>
+    </div>
+    <div style="background:#fff;border:1px solid #dfe4ee;border-radius:12px;padding:12px 14px">
+      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px">ปิดได้ทุกเมื่อ</div>
+      <div style="font-size:11.5px;color:#7b87a4;line-height:1.65;text-wrap:pretty">เพิ่มแถว <b style="color:#16233f">สินค้าแนะนำ</b> ในแท็บ “ตั้งค่าแอป” ที่ทำไว้แล้ว — เลือก ปิด แล้วปุ่ม ♡ กับแท็บหายทั้งระบบใน 5 นาที</div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

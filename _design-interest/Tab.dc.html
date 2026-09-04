@@ -1,0 +1,150 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
+  <style>
+    body{margin:0;font-family:Sarabun,system-ui,sans-serif;background:#f5f6fa;color:#16233f}
+    a{color:#a8862f}a:hover{color:#8a6d22}
+  </style>
+</helmet>
+
+<div style="width:390px;min-height:940px;background:#f5f6fa;display:flex;flex-direction:column">
+
+  <div style="background:#0d1b3e;border-bottom:3px solid #c9a84c;padding:12px 14px;display:flex;align-items:center;gap:10px">
+    <div style="width:34px;height:34px;border-radius:9px;background:#c9a84c;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#0d1b3e">ROO</div>
+    <div style="flex-grow:1">
+      <div style="color:#fff;font-size:14px;font-weight:800;letter-spacing:1px">RATTANA</div>
+      <div style="color:rgba(255,255,255,.6);font-size:9.5px;letter-spacing:1.4px">ONLINE ORDER</div>
+    </div>
+    <div style="background:#c9a84c;color:#0d1b3e;border-radius:11px;padding:7px 13px;font-size:13px;font-weight:800">฿0</div>
+  </div>
+
+  <!-- แถบ 4 ปุ่ม -->
+  <div style="padding:12px 14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+    <div style="border:1px solid #e6eaf2;background:#fff;color:#7b87a4;padding:9px;border-radius:11px;font-size:13px;font-weight:700;text-align:center">🎁 โปรโมชั่น</div>
+    <div style="border:1px solid #e6eaf2;background:#fff;color:#7b87a4;padding:9px;border-radius:11px;font-size:13px;font-weight:700;text-align:center">🆕 สินค้าใหม่</div>
+    <div style="border:1px solid #e6eaf2;background:#fff;color:#7b87a4;padding:9px;border-radius:11px;font-size:13px;font-weight:700;text-align:center">💹 ปรับราคา</div>
+    <div style="border:1px solid #0d1b3e;background:#0d1b3e;color:#c9a84c;padding:9px;border-radius:11px;font-size:13px;font-weight:700;text-align:center;box-shadow:0 3px 8px rgba(13,27,62,.22)">✨ สินค้าแนะนำ</div>
+  </div>
+
+  <div style="margin:14px 14px 0;background:#fff8ec;border:1px solid #f0dcb4;border-radius:14px;padding:12px 13px;display:flex;gap:9px;align-items:flex-start">
+    <div style="font-size:18px;line-height:1.2">✨</div>
+    <div style="flex-grow:1">
+      <div style="font-size:13px;font-weight:800;color:#8a6412;line-height:1.45;text-wrap:pretty">ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</div>
+      <div style="font-size:11.5px;color:#9a7a3a;line-height:1.6;margin-top:3px;text-wrap:pretty">รวมของขายดีจากคลังอื่น ที่ร้านคุณยังสั่งไม่ได้</div>
+    </div>
+  </div>
+
+  <div style="padding:12px 14px 0;display:flex;align-items:center;justify-content:space-between">
+    <div style="font-size:12px;color:#7b87a4">เรียงจาก <b style="color:#16233f">ขายดีที่สุด</b> ในคลังต้นทาง</div>
+    <div style="font-size:11.5px;font-weight:800;color:#7b87a4;background:#eef1f8;border-radius:999px;padding:3px 10px">497 รายการ</div>
+  </div>
+
+  <div style="padding:10px 14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #1</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">โฟโมสต์ โอเมก้า 180มล. แพ็ก12</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿325</b><small style="font-size:10.5px;color:#9aa6c0">/ลังx12</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">♡ สนใจ</div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #2</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">ดัชมิลล์ เจ็นไอ โอเมก้า รสจืด 180มล.</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿220</b><small style="font-size:10.5px;color:#9aa6c0">/ลังx12</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #1E9E5A;color:#0f7d46;background:#e6f5ed;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">✓ บอกแล้ว</div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #3</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">โลโบ ผงทำแหนม 70ก.</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿2,945</b><small style="font-size:10.5px;color:#9aa6c0">/ลัง</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">♡ สนใจ</div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #4</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">ว้อนท์ ว้อนท์ โรลมี่ รสชีส 18ก.</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿490</b><small style="font-size:10.5px;color:#9aa6c0">/ลัง</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">♡ สนใจ</div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #5</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">ฮีโร่บอยส์ เยลลี่ถ้วย 20ก. 30ถ้วย</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿260</b><small style="font-size:10.5px;color:#9aa6c0">/ลังx30</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">♡ สนใจ</div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="position:relative;height:100px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="44" height="54" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+        <span style="position:absolute;top:8px;left:8px;background:#8a6412;color:#fff;font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:999px">ขายดี #6</span>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">เบงเบง ช็อกโกแลต 20ก. 24ชิ้น</div>
+        <div style="display:flex;align-items:baseline;gap:4px;padding-top:6px">
+          <b style="font-size:16px;font-weight:800;color:#5b6885">฿1,119</b><small style="font-size:10.5px;color:#9aa6c0">/ลัง</small>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;margin-top:9px;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px;font-size:12.5px;font-weight:800">♡ สนใจ</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="text-align:center;font-size:11.5px;color:#9aa6c0;padding:16px 14px 24px">เลื่อนดูต่อ · หน้า 1 จาก 13</div>
+
+  <div style="position:sticky;bottom:0;background:#0d1b3e;border-top:3px solid #c9a84c;display:flex;padding:9px 4px 11px;margin-top:auto">
+    <div style="flex-grow:1;text-align:center;color:rgba(255,255,255,.6);font-size:11px;font-weight:600"><div style="font-size:20px;line-height:1.3">🏠</div>หน้าหลัก</div>
+    <div style="flex-grow:1;text-align:center;color:#c9a84c;font-size:11px;font-weight:600"><div style="font-size:20px;line-height:1.3">🔔</div>อัปเดตสินค้า</div>
+    <div style="flex-grow:1;text-align:center;color:rgba(255,255,255,.6);font-size:11px;font-weight:600"><div style="font-size:20px;line-height:1.3">🛒</div>ตะกร้า</div>
+    <div style="flex-grow:1;text-align:center;color:rgba(255,255,255,.6);font-size:11px;font-weight:600"><div style="font-size:20px;line-height:1.3">📋</div>สรุป</div>
+    <div style="flex-grow:1;text-align:center;color:rgba(255,255,255,.6);font-size:11px;font-weight:600"><div style="font-size:20px;line-height:1.3">👤</div>Profile</div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

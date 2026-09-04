@@ -1,0 +1,90 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
+  <style>
+    body{margin:0;font-family:Sarabun,system-ui,sans-serif;background:#fff;color:#16233f}
+    a{color:#a8862f}a:hover{color:#8a6d22}
+  </style>
+</helmet>
+
+<div style="width:660px;min-height:800px;background:#fff;padding:22px 24px;display:flex;flex-direction:column;gap:15px">
+
+  <div>
+    <div style="font-size:19px;font-weight:800">📋 กติกาที่เคาะแล้ว + ตัวเลขจริง</div>
+    <div style="font-size:12.5px;color:#7b87a4;margin-top:4px;line-height:1.65;text-wrap:pretty">
+      ร้านคลัง <b style="color:#16233f">W1</b> มองไม่เห็นของที่คลัง C4 มีอยู่ <b style="color:#d92d2d">9,253 ตัว</b>
+      (W2 = 11,142 · W3 = 10,690) — เอามาโชว์หมดไม่ได้ ต้องคัดก่อน
+    </div>
+  </div>
+
+  <div style="background:#f7f9fc;border:1px solid #e2e7f2;border-radius:14px;padding:14px 16px">
+    <div style="font-size:13px;font-weight:800;margin-bottom:10px">เกณฑ์คัด (ตัวเลขจริง ร้านคลัง W1)</div>
+    <div style="display:flex;flex-direction:column;gap:7px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:200px;font-size:12px;color:#7b87a4">ทั้งหมดที่ C4 มี แต่ W1 ไม่มี</div>
+        <div style="flex-grow:1;height:22px;background:#fdeaea;border-radius:6px;position:relative">
+          <div style="position:absolute;left:8px;top:2px;font-size:11.5px;font-weight:800;color:#d92d2d;line-height:18px">9,253 ตัว — เยอะเกินไป</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:200px;font-size:12px;color:#7b87a4">+ เฉพาะที่ C4 มีของจริง</div>
+        <div style="flex-grow:1;height:22px;background:#fdeaea;border-radius:6px;position:relative">
+          <div style="position:absolute;left:8px;top:2px;font-size:11.5px;font-weight:800;color:#d92d2d;line-height:18px">8,374 ตัว — ยังเยอะ</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:200px;font-size:12px;font-weight:800;color:#0f7d46">+ ขายเฉลี่ย ≥ 1 ลัง/60 วัน</div>
+        <div style="flex-grow:1;height:28px;background:#e6f5ed;border:1.5px solid #bfe6d2;border-radius:6px;position:relative">
+          <div style="position:absolute;left:8px;top:4px;font-size:12px;font-weight:800;color:#0f7d46;line-height:19px">497 ตัว ✓ ใช้เกณฑ์นี้ — ร้านมีตัวเลือกเยอะกว่า</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:200px;font-size:12px;color:#9aa6c0">≥ 3 ลัง/60 วัน</div>
+        <div style="flex-grow:1;height:20px;background:#f3f4f8;border-radius:6px;position:relative">
+          <div style="position:absolute;left:8px;top:1px;font-size:11px;font-weight:700;color:#9aa6c0;line-height:18px">160 ตัว</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:200px;font-size:12px;color:#9aa6c0">≥ 5 ลัง/60 วัน</div>
+        <div style="flex-grow:1;height:20px;background:#f3f4f8;border-radius:6px;position:relative">
+          <div style="position:absolute;left:8px;top:1px;font-size:11px;font-weight:700;color:#9aa6c0;line-height:18px">79 ตัว</div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:#7b87a4;line-height:1.65;margin-top:11px;text-wrap:pretty">
+      เลขนี้ตั้งในแท็บ <b style="color:#16233f">ตั้งค่าแอป</b> (แถว <b>สินค้าแนะนำ · เกณฑ์ขายเฉลี่ย = 1</b>) — วันหลังอยากได้น้อยลง เปลี่ยนเป็น 3 ในชีทได้เลย ไม่ต้องแก้แอป
+    </div>
+  </div>
+
+  <div style="background:#fff8ec;border:1px solid #f0dcb4;border-radius:14px;padding:14px 16px">
+    <div style="font-size:13px;font-weight:800;color:#8a6412;margin-bottom:6px">กติกาอื่นที่ใส่ไว้ให้แล้ว</div>
+    <div style="font-size:12px;color:#8a6412;line-height:1.85">
+      • ขึ้นเฉพาะร้านที่ <b>ล็อกอินแล้ว</b> (เหมือนป้ายปรับราคา)<br>
+      • ร้านคลัง <b>W4 ไม่เห็นโซนนี้เลย</b> — เพราะสั่งของ C4 ได้อยู่แล้ว<br>
+      • อยู่ <b>ท้ายสุดเสมอ</b> ทั้งหน้าหลัก หมวดหมู่ และผลค้นหา · มีเส้นคั่น + หัวข้อบอกชัด<br>
+      • ตัวที่ <b>จัดซื้อสั่งปิดขาย</b> หรือ <b>เหล้าข้ามเขต</b> ไม่เอามาโชว์ (ผ่านด่านเดิมทุกด่าน)<br>
+      • กด ♡ = <b>ไม่ใช่การสั่งซื้อ</b> ไม่เข้าตะกร้า ไม่มีผลกับบิล · ราคาที่โชว์เป็น <b>ราคาประมาณ</b><br>
+      • ใส่ <b>จำนวนลังประมาณที่ร้านซื้อ/ครั้ง</b> ได้ (ไม่ใส่ก็กดสนใจได้)
+    </div>
+  </div>
+
+  <div style="background:#f2f5fb;border:1px dashed #bcc7de;border-radius:14px;padding:14px 16px">
+    <div style="font-size:13px;font-weight:800;color:#3b4763;margin-bottom:5px">⏭️ เฟส 2 — พักไว้ก่อน (ยังไม่ทำรอบนี้)</div>
+    <div style="font-size:12px;color:#5b6885;line-height:1.8;text-wrap:pretty">
+      พอจัดซื้อ <b>ย้ายของเข้าคลังแล้ว</b> (สต๊อกคลังร้านขึ้น) ให้เด้งไลน์ OA ไปบอกเฉพาะร้านที่เคยกดสนใจตัวนั้นว่า
+      <b>“สินค้ามาแล้ว สนใจสั่งไหม”</b> พร้อมปุ่มเปิดแอปไปที่สินค้าตัวนั้นเลย<br>
+      <span style="color:#7b87a4">ของที่มีอยู่แล้วพร้อมทำ: รายชื่อร้าน+uid ในแท็บสินค้าสนใจ · ตัวส่งไลน์ OA ตัวเดิมของ ROO · เช็คสต๊อกคลังทุกวันอยู่แล้ว</span>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

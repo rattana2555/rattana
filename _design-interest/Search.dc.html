@@ -1,0 +1,137 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap">
+  <style>
+    body{margin:0;font-family:Sarabun,system-ui,sans-serif;background:#f5f6fa;color:#16233f}
+    a{color:#a8862f}a:hover{color:#8a6d22}
+  </style>
+</helmet>
+
+<div style="width:390px;min-height:860px;background:#f5f6fa;display:flex;flex-direction:column">
+
+  <div style="background:#0d1b3e;border-bottom:3px solid #c9a84c;padding:12px 14px;display:flex;align-items:center;gap:10px">
+    <div style="width:34px;height:34px;border-radius:9px;background:#c9a84c;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#0d1b3e">ROO</div>
+    <div style="flex-grow:1">
+      <div style="color:#fff;font-size:14px;font-weight:800;letter-spacing:1px">RATTANA</div>
+      <div style="color:rgba(255,255,255,.6);font-size:9.5px;letter-spacing:1.4px">ONLINE ORDER</div>
+    </div>
+    <div style="background:#c9a84c;color:#0d1b3e;border-radius:11px;padding:7px 13px;font-size:13px;font-weight:800">฿0</div>
+  </div>
+
+  <div style="padding:11px 14px 6px;display:flex;gap:8px">
+    <div style="flex-grow:1;background:#fff;border:1.5px solid #c9a84c;border-radius:13px;padding:9px 13px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px">
+      <span>🔍</span><span style="flex-grow:1">นม</span><span style="color:#9aa6c0;font-size:15px">✕</span>
+    </div>
+  </div>
+
+  <div style="padding:6px 14px 0;font-size:12px;color:#7b87a4">เจอ <b style="color:#16233f">6</b> รายการที่สั่งได้</div>
+
+  <div style="padding:8px 14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="height:104px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="46" height="58" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6"><rect x="13" y="14" width="20" height="40" rx="3"/><path d="M19 14V7h8v7"/><path d="M13 26h20"/></svg>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">หนองโพ นมยูเอชที รสจืด 225มล.</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px">
+          <div style="flex-grow:1;display:flex;align-items:baseline;gap:4px">
+            <b style="font-size:18px;font-weight:800">฿296</b><small style="font-size:10.5px;color:#7b87a4">/ลังx36</small>
+          </div>
+          <div style="width:38px;height:38px;background:#c9a84c;color:#0d1b3e;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700">+</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:18px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;display:flex;flex-direction:column">
+      <div style="height:104px;background:#f7f8fc;display:flex;align-items:center;justify-content:center">
+        <svg width="46" height="58" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="1.6"><rect x="13" y="14" width="20" height="40" rx="3"/><path d="M19 14V7h8v7"/><path d="M13 26h20"/></svg>
+      </div>
+      <div style="padding:11px 12px 13px;display:flex;flex-direction:column;flex-grow:1">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35;min-height:34px">โฟร์โมสต์ นมจืด 225มล.</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px">
+          <div style="flex-grow:1;display:flex;align-items:baseline;gap:4px">
+            <b style="font-size:18px;font-weight:800">฿382</b><small style="font-size:10.5px;color:#7b87a4">/ลังx36</small>
+          </div>
+          <div style="width:38px;height:38px;background:#c9a84c;color:#0d1b3e;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700">+</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- โซนคั่นในผลค้นหา -->
+  <div style="margin:20px 14px 0;border-top:2px dashed #d7dced;padding-top:14px">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="font-size:16px">🛒</div>
+      <div style="flex-grow:1">
+        <div style="font-size:12.5px;font-weight:800;color:#8a6412;line-height:1.45;text-wrap:pretty">ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</div>
+      </div>
+      <div style="font-size:11.5px;font-weight:800;color:#7b87a4;background:#eef1f8;border-radius:999px;padding:3px 10px">4</div>
+    </div>
+  </div>
+
+  <div style="padding:12px 14px 0;display:flex;flex-direction:column;gap:10px">
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:16px;box-shadow:0 4px 14px rgba(15,27,51,.05);padding:10px;display:flex;gap:11px;align-items:center">
+      <div style="width:60px;height:60px;border-radius:12px;background:#f7f8fc;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <svg width="26" height="34" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="2" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+      </div>
+      <div style="flex-grow:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35">โฟโมสต์ โอเมก้า 180มล. แพ็ก12</div>
+        <div style="display:flex;align-items:baseline;gap:5px;margin-top:3px">
+          <b style="font-size:14.5px;font-weight:800;color:#5b6885">฿325</b>
+          <small style="font-size:10.5px;color:#9aa6c0">/ลังx12</small>
+          <span style="font-size:9.5px;font-weight:700;color:#5b6885;background:#eef1f8;border:1px solid #dbe1ee;border-radius:999px;padding:2px 7px">ยังไม่มีที่ร้าน</span>
+        </div>
+      </div>
+      <div style="flex-shrink:0;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px 12px;font-size:12.5px;font-weight:800;white-space:nowrap">♡ สนใจ</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:16px;box-shadow:0 4px 14px rgba(15,27,51,.05);padding:10px;display:flex;gap:11px;align-items:center">
+      <div style="width:60px;height:60px;border-radius:12px;background:#f7f8fc;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <svg width="26" height="34" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="2" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+      </div>
+      <div style="flex-grow:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35">ดัชมิลล์ เจ็นไอ โอเมก้า รสจืด 180มล.</div>
+        <div style="display:flex;align-items:baseline;gap:5px;margin-top:3px">
+          <b style="font-size:14.5px;font-weight:800;color:#5b6885">฿220</b>
+          <small style="font-size:10.5px;color:#9aa6c0">/ลังx12</small>
+          <span style="font-size:9.5px;font-weight:700;color:#5b6885;background:#eef1f8;border:1px solid #dbe1ee;border-radius:999px;padding:2px 7px">ยังไม่มีที่ร้าน</span>
+        </div>
+      </div>
+      <div style="flex-shrink:0;border:1.5px solid #1E9E5A;color:#0f7d46;background:#e6f5ed;border-radius:11px;padding:9px 12px;font-size:12.5px;font-weight:800;white-space:nowrap">✓ บอกแล้ว</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #ECEFF5;border-radius:16px;box-shadow:0 4px 14px rgba(15,27,51,.05);padding:10px;display:flex;gap:11px;align-items:center">
+      <div style="width:60px;height:60px;border-radius:12px;background:#f7f8fc;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <svg width="26" height="34" viewBox="0 0 46 58" fill="none" stroke="#c3cbdd" stroke-width="2" opacity=".75"><rect x="11" y="18" width="24" height="34" rx="3"/><path d="M11 27h24"/></svg>
+      </div>
+      <div style="flex-grow:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.35">ดูเม็กซ์ ดูโกร UHT 180มล. แพ็ก4</div>
+        <div style="display:flex;align-items:baseline;gap:5px;margin-top:3px">
+          <b style="font-size:14.5px;font-weight:800;color:#5b6885">฿353</b>
+          <small style="font-size:10.5px;color:#9aa6c0">/ลังx48</small>
+          <span style="font-size:9.5px;font-weight:700;color:#5b6885;background:#eef1f8;border:1px solid #dbe1ee;border-radius:999px;padding:2px 7px">ยังไม่มีที่ร้าน</span>
+        </div>
+      </div>
+      <div style="flex-shrink:0;border:1.5px solid #c9a84c;color:#8a6412;background:#faf6ea;border-radius:11px;padding:9px 12px;font-size:12.5px;font-weight:800;white-space:nowrap">♡ สนใจ</div>
+    </div>
+
+  </div>
+
+  <div style="padding:18px 16px 26px;font-size:11.5px;color:#9aa6c0;line-height:1.65;text-wrap:pretty">
+    ผลค้นหาเรียงแบบเดิมทุกอย่าง — <b style="color:#7b87a4">ของที่สั่งได้อยู่บนเสมอ</b> ตัวที่ยังไม่มีอยู่ล่างสุด ไม่ปนกัน
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>
