@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROO — บรีฟฟีเจอร์สำหรับเซลล์ v1.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0d1b3e;--navy-mid:#1a2f5e;--gold:#c9a84c;--gold-light:#e8c86a;
+  --bg:#f4f6fb;--text:#0d1b3e;--card-bg:#fff;--border:#dde3f0;--muted:#6b7896;--row-alt:#fafbfd;
+  --shadow-lg:0 12px 34px rgba(15,27,51,.16);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Sarabun','Leelawadee UI','Tahoma',sans-serif;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
+img{max-width:100%}
+
+/* ═══ หัวเรื่อง ═══ */
+.hero{background:linear-gradient(135deg,#0d1b3e,#1a2f5e 60%,#243b73);color:#fff;padding:34px 20px 30px;position:relative;overflow:hidden}
+.hero::after{content:'';position:absolute;right:-70px;top:-70px;width:260px;height:260px;border-radius:50%;background:rgba(201,168,76,.13)}
+.hero-in{max-width:1180px;margin:0 auto;position:relative;z-index:2}
+.hero .kicker{color:var(--gold);font-size:13px;font-weight:800;letter-spacing:1.5px}
+.hero h1{font-size:31px;font-weight:800;line-height:1.25;margin:5px 0 8px}
+.hero p{font-size:15px;color:#c3cde6;max-width:730px}
+.hero-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.hpill{background:rgba(255,255,255,.11);border:1px solid rgba(201,168,76,.4);color:#fff;font-size:12.5px;font-weight:700;padding:5px 13px;border-radius:999px}
+.hpill b{color:var(--gold)}
+
+/* ═══ แถบกระโดด ═══ */
+.jump{position:sticky;top:0;z-index:50;background:rgba(244,246,251,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:9px 20px}
+.jump-in{max-width:1180px;margin:0 auto;display:flex;gap:7px;overflow-x:auto;padding-bottom:2px}
+.jump a{flex:0 0 auto;text-decoration:none;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--card-bg);border:1px solid var(--border);border-radius:999px;padding:6px 13px;transition:.15s;white-space:nowrap}
+.jump a:hover{color:var(--navy);border-color:var(--gold);background:#fffdf6}
+
+.wrap{max-width:1180px;margin:0 auto;padding:26px 20px 70px}
+
+/* ═══ กล่องนำ ═══ */
+.lead{background:var(--card-bg);border:1px solid var(--border);border-left:5px solid var(--gold);border-radius:15px;padding:18px 20px;margin-bottom:30px;box-shadow:0 4px 14px rgba(15,27,51,.05)}
+.lead h3{font-size:16px;font-weight:800;margin-bottom:6px}
+.lead p{font-size:14px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}
+.lg{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:8px;padding:4px 10px;border:1px solid var(--border);background:var(--row-alt);color:var(--muted)}
+.lg .dot{width:8px;height:8px;border-radius:50%}
+
+/* ═══ หนึ่งฟีเจอร์ ═══ */
+.feat{background:var(--card-bg);border:1px solid var(--border);border-radius:20px;overflow:hidden;margin-bottom:26px;box-shadow:0 6px 20px rgba(15,27,51,.06);scroll-margin-top:64px}
+.f-head{background:var(--navy);color:#fff;padding:15px 20px;display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+.f-num{flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:var(--gold);color:var(--navy);font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.f-ttl{flex:1;min-width:210px}
+.f-ttl h2{font-size:19px;font-weight:800;line-height:1.3}
+.f-ttl .sub{font-size:12.5px;color:#a9b6d4;font-weight:600}
+.f-status{flex:0 0 auto;font-size:11.5px;font-weight:800;padding:5px 12px;border-radius:999px;white-space:nowrap}
+.st-on{background:#16a34a;color:#fff}
+.st-off{background:#5b6885;color:#dfe4f0}
+.f-body{display:grid;grid-template-columns:1fr 340px;gap:24px;padding:22px 20px 24px}
+@media(max-width:900px){.f-body{grid-template-columns:1fr}}
+
+.blk{margin-bottom:17px}
+.blk:last-child{margin-bottom:0}
+.blk h4{font-size:13px;font-weight:800;color:var(--navy);margin-bottom:7px;display:flex;align-items:center;gap:7px}
+.blk h4::before{content:'';width:4px;height:14px;border-radius:2px;background:var(--gold)}
+.blk p{font-size:14px;color:#3d4a68}
+.blk ul{list-style:none;font-size:14px;color:#3d4a68}
+.blk li{padding-left:20px;position:relative;margin-bottom:5px}
+.blk li::before{content:'▸';position:absolute;left:4px;color:var(--gold);font-weight:800}
+.blk b{color:var(--navy)}
+code{font-family:ui-monospace,'Consolas',monospace;font-size:12.5px;background:#eef1f8;color:#3a4a70;padding:1px 6px;border-radius:5px;font-weight:600}
+
+/* ขั้นตอนที่ลูกค้ากด */
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{display:flex;gap:11px;align-items:flex-start;background:var(--row-alt);border:1px solid var(--border);border-radius:12px;padding:10px 13px}
+.step .n{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--navy);color:var(--gold);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.step .t{font-size:13.5px;color:#3d4a68}
+.step .t b{color:var(--navy)}
+
+/* กล่องเตือน / เคล็ดลับ */
+.note{border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.6;margin-top:13px;border:1px solid}
+.note b{display:block;margin-bottom:2px}
+.note.warn{background:#fdf6e6;border-color:#f0dcb4;color:#7a5c14}
+.note.tip{background:#e9f3ff;border-color:#c5dcf7;color:#1c4f8a}
+.note.bad{background:#fdeaea;border-color:#f6c9c9;color:#a32424}
+.note.ok{background:#e6f5ed;border-color:#bfe6d2;color:#0f6b3e}
+
+/* ที่ตั้งค่า */
+.where{margin-top:15px;background:#f7f8fc;border:1px dashed #c9d2e6;border-radius:12px;padding:11px 14px;font-size:12.5px;color:#4a5878}
+.where b{color:var(--navy)}
+
+/* ═══ โทรศัพท์จำลอง ═══ */
+.ph-col{display:flex;flex-direction:column;gap:14px;align-items:center}
+.ph-cap{font-size:11.5px;font-weight:800;color:var(--muted);text-align:center;letter-spacing:.2px}
+.ph{width:300px;max-width:100%;background:#fff;border:8px solid #101a33;border-radius:30px;overflow:hidden;box-shadow:0 14px 34px rgba(15,27,51,.24);flex:0 0 auto}
+.ph-hd{background:var(--navy);color:#fff;padding:9px 12px;display:flex;align-items:center;gap:8px}
+.ph-hd .lg2{width:26px;height:26px;border-radius:8px;background:var(--gold);color:var(--navy);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.ph-hd .nm{flex:1;min-width:0}
+.ph-hd .nm b{display:block;font-size:11.5px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-hd .nm small{font-size:9.5px;color:#a9b6d4}
+.ph-search{background:#fff;padding:8px 10px;border-bottom:1px solid #eceff5}
+.ph-search div{background:#f2f5fb;border:1px solid #e3e8f3;border-radius:11px;padding:7px 11px;font-size:11.5px;color:#9aa6c0}
+.ph-body{background:#f4f6fb;padding:10px;min-height:60px}
+.ph-nav{display:flex;background:#fff;border-top:1px solid #eceff5;padding:5px 0 7px}
+.ph-nav div{flex:1;text-align:center;font-size:8.5px;color:#9aa6c0;font-weight:700;line-height:1.5}
+.ph-nav div span{display:block;font-size:14px}
+.ph-nav div.on{color:var(--navy)}
+.ph-nav div.on span{filter:none}
+
+/* การ์ดสินค้า (ยกจากแอปจริง) */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.pcard{background:#fff;border:1px solid #ECEFF5;border-radius:16px;box-shadow:0 4px 14px rgba(15,27,51,.05);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.pcard .p-thumb{position:relative;height:86px;display:flex;align-items:center;justify-content:center;font-size:37px}
+.pcard .p-body{padding:9px 10px 11px;display:flex;flex-direction:column;gap:3px;flex:1}
+.pcard .p-name{font-size:11px;font-weight:600;line-height:1.35;color:var(--text);min-height:30px}
+.pcard .p-price{display:flex;align-items:baseline;gap:4px;margin-top:4px;flex-wrap:wrap}
+.pcard .p-price b{font-size:15.5px;font-weight:800;color:var(--text)}
+.pcard .p-price small{font-size:9.5px;color:var(--muted);font-weight:500}
+.pcard .p-priceRow{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:7px}
+.pcard .p-priceRow .p-price{flex:1;min-width:0;margin-top:0}
+.pcard .p-add{flex:0 0 auto;width:33px;height:33px;background:var(--gold);color:var(--navy);border-radius:10px;border:none;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;line-height:1}
+.pcard .p-botrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+.pcard .p-chip{display:inline-flex;align-items:baseline;gap:1px;border:.5px solid #dcc78a;background:#faf6ea;color:#a8862f;border-radius:8px;padding:3px 7px;font-size:10.5px;font-weight:700}
+.pcard .p-chip .pu{font-size:8px;opacity:.85;font-weight:400}
+.p-tag{position:absolute;top:7px;right:7px;font-size:9px;font-weight:800;padding:3px 8px;border-radius:999px;z-index:2}
+.tag-promo{background:#e2564f;color:#fff}
+.tag-new{background:#2b6fd0;color:#fff}
+.pcard.in-cart{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,168,76,.5)}
+
+/* แถบปรับราคา (v4.54) */
+.p-chgstrip{padding:4px 9px;font-size:9.5px;font-weight:800;text-align:center;color:#fff;line-height:1.5}
+.p-chgstrip.up{background:#d92d2d}.p-chgstrip.down{background:#0f7d46}
+
+/* แฟลชเซล / ล็อกดีล */
+.fs-wrap{background:#fff;border:1px solid var(--gold);border-radius:14px;overflow:hidden;box-shadow:0 4px 14px rgba(15,27,51,.06)}
+.fs-bar{background:var(--navy);padding:8px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fs-ttl{color:var(--gold);font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px}
+.fs-cnt{background:rgba(255,255,255,.16);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px}
+.fs-cd{color:#fff;font-size:10.5px;font-weight:600;white-space:nowrap}
+.fs-cd b{background:var(--gold);color:var(--navy);border-radius:4px;padding:1px 4px;margin:0 1px;display:inline-block;text-align:center}
+.fs-row{display:flex;gap:9px;overflow-x:auto;padding:10px}
+.fs-card{flex:0 0 47%}
+.fs-off{position:absolute;top:0;left:0;z-index:3;background:#e2564f;color:#fff;font-size:9.5px;font-weight:800;padding:2px 8px;border-radius:14px 0 9px 0}
+.fs-card .p-price b.fs-price{color:#e2564f}
+.fs-full{font-size:9.5px;color:var(--muted);text-decoration:line-through;font-weight:600}
+.fs-best{position:absolute;top:5px;left:5px;z-index:2;background:#16a34a;color:#fff;font-size:8.5px;font-weight:700;line-height:1.25;padding:3px 6px;border-radius:8px}
+.dl-wrap{border-color:#7c3aed}
+.dl-bar{background:#4c1d95}
+.dl-ttl{color:#e9d5ff}
+.dl-prog{padding:9px 11px 0}
+.dl-ptxt{font-size:10.5px;font-weight:700;color:var(--text);display:flex;justify-content:space-between;gap:8px;margin-bottom:5px}
+.dl-ptxt em{font-style:normal;color:#7c3aed;font-weight:800}
+.dl-track{height:7px;border-radius:99px;background:var(--row-alt);border:1px solid var(--border);overflow:hidden}
+.dl-fill{height:100%;background:linear-gradient(90deg,#7c3aed,#a855f7)}
+.dl-lockbadge{position:absolute;top:0;left:0;z-index:3;background:#4c1d95;color:#e9d5ff;font-size:9.5px;font-weight:800;padding:2px 8px;border-radius:14px 0 9px 0}
+.dl-card.locked{opacity:.62;filter:grayscale(.35)}
+
+/* โซนสนใจ */
+.int-head{margin:12px 2px 0;border-top:2px dashed var(--border);padding-top:12px}
+.int-box{display:flex;align-items:flex-start;gap:8px;background:#fff8ec;border:1px solid #f0dcb4;border-radius:13px;padding:10px 11px}
+.int-box .ic{font-size:16px;line-height:1.2}
+.int-box b{display:block;font-size:11px;font-weight:800;color:#8a6412;line-height:1.45}
+.int-box small{display:block;font-size:10px;color:#9a7a3a;line-height:1.55;margin-top:2px}
+.p-inttag{position:absolute;top:7px;left:7px;background:#eef1f8;color:#5b6885;font-size:8.5px;font-weight:700;padding:3px 7px;border-radius:999px;border:1px solid #dbe1ee;z-index:2}
+.p-intprice{display:flex;align-items:baseline;gap:4px;padding-top:5px}
+.p-intprice b{font-size:14px;font-weight:800;color:#5b6885}
+.p-intprice small{font-size:9.5px;color:var(--muted)}
+.int-btn{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:8px;border:1.5px solid var(--gold);color:#8a6412;background:#faf6ea;border-radius:10px;padding:7px;font-size:11px;font-weight:800;width:100%}
+.int-btn.on{border-color:#1E9E5A;color:#0f7d46;background:#e6f5ed}
+.int-more{margin:10px 2px 0;border:1.5px solid var(--border);background:#fff;color:var(--muted);border-radius:11px;padding:9px;font-size:11.5px;font-weight:700;width:100%}
+.int-ok{background:#e6f5ed;border:1px solid #bfe6d2;border-radius:12px;padding:10px 11px;display:flex;gap:8px;align-items:flex-start;margin:9px 0}
+.int-ok b{display:block;font-size:12px;color:#0f6b3e}
+.int-ok small{display:block;font-size:10.5px;color:#3f8a63;line-height:1.5}
+
+/* หน้ารายละเอียดสินค้า (จำลอง) */
+.pd{background:#fff;border-radius:14px;padding:11px;border:1px solid var(--border)}
+.pd-img{height:96px;display:flex;align-items:center;justify-content:center;font-size:46px;background:#f3f7fd;border-radius:11px}
+.pd-name{font-size:13px;font-weight:700;margin-top:9px;line-height:1.4}
+.pd-meta{font-size:10.5px;color:var(--muted)}
+.pd-price{font-size:22px;font-weight:800;color:var(--navy);margin-top:5px}
+.pd-price span{font-size:11px;color:var(--muted);font-weight:500}
+.pd-tiers-title{font-size:10.5px;font-weight:700;color:var(--muted);margin:9px 0 5px}
+.pd-chevs{display:flex;gap:4px}
+.pd-chev{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:9px 8px;background:var(--row-alt);text-align:center;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%,8px 50%)}
+.pd-chev:first-child{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%)}
+.pd-chev-cond{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1.1;white-space:nowrap}
+.pd-chev-price{font-size:13px;font-weight:800;color:var(--navy)}
+.pd-chev.active{background:var(--navy)}
+.pd-chev.active .pd-chev-cond{color:#c3cde6}
+.pd-chev.active .pd-chev-price{color:#fff}
+.pd-tier-row{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:700;padding:7px 11px;border-radius:8px;background:var(--row-alt);border:1px solid var(--border)}
+.pd-chg{border-radius:10px;padding:8px 11px;font-size:11px;font-weight:700;line-height:1.5;margin:8px 0;border:1px solid transparent;display:flex;align-items:center;gap:7px}
+.pd-chg.up{background:#fdeaea;color:#d92d2d;border-color:#f6c9c9}
+.pd-chg.down{background:#e6f5ed;color:#0f7d46;border-color:#bfe6d2}
+.pd-chg .tri{font-size:15px;line-height:1}
+.pd-chg small{display:block;font-weight:500;font-size:9.5px;opacity:.85}
+.pd-promo{background:#fff4f3;border:1px solid #f6cdc9;border-radius:10px;padding:8px 11px;font-size:11px;color:#b53a33;font-weight:700}
+.pd-int{background:#f7f8fc;border:1px solid var(--border);border-radius:12px;padding:10px 11px;margin:9px 0}
+.pd-int .lbl{font-size:11px;font-weight:700}
+.pd-int .lbl span{font-weight:500;color:var(--muted)}
+.stepper{display:flex;align-items:center;border:1.5px solid var(--gold);border-radius:10px;overflow:hidden;margin-top:7px;width:118px}
+.stepper button{width:30px;height:32px;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;border:none}
+.stepper button:first-child{background:#D64550}.stepper button:last-child{background:#1F9D5B}
+.stepper span{flex:1;text-align:center;font-size:13px;font-weight:700}
+.btn-gold{width:100%;background:var(--gold);color:var(--navy);border:none;border-radius:11px;padding:10px;font-size:12.5px;font-weight:800;margin-top:4px}
+.txt-mini{font-size:9.5px;color:var(--muted);text-align:center;margin-top:5px}
+
+/* แท็บ seg */
+.seg-tabs{display:flex;gap:5px;margin-bottom:9px}
+.seg-tab{flex:1;border:1px solid var(--border);background:#fff;color:var(--muted);padding:6px 3px;border-radius:9px;font-size:9.5px;font-weight:700;text-align:center}
+.seg-tab.on{background:var(--navy);color:var(--gold);border-color:var(--navy)}
+
+/* ภาษา */
+.prof-head{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:12px;padding:10px 11px;border:1px solid var(--border)}
+.prof-head h5{font-size:14px;font-weight:800}
+.sg-open{display:inline-flex;align-items:center;gap:4px;height:29px;padding:0 10px;border:1.5px solid var(--gold);background:#faf6ea;color:var(--navy);border-radius:9px;font-size:10.5px;font-weight:700}
+.lang-btn{background:rgba(43,111,208,.1);border:1.5px solid var(--gold);color:var(--navy);border-radius:999px;width:30px;height:30px;font-size:14px;display:flex;align-items:center;justify-content:center;margin-left:6px}
+.lang-menu{background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg);overflow:hidden;margin-top:7px;width:172px;margin-left:auto}
+.lang-menu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:none;padding:9px 13px;font-size:12.5px;font-weight:600;color:var(--text)}
+.lang-menu button.on{background:rgba(201,168,76,.14)}
+.lang-menu .flg{width:21px;height:14px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.lang-check{margin-left:auto;color:#16a34a;font-weight:800}
+
+/* ตารางสรุป */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:16px;background:#fff;box-shadow:0 6px 20px rgba(15,27,51,.06)}
+table{border-collapse:collapse;width:100%;min-width:820px;font-size:13px}
+thead th{background:var(--navy);color:#fff;font-size:12px;font-weight:800;text-align:left;padding:11px 13px;white-space:nowrap}
+thead th:first-child{border-radius:16px 0 0 0}
+thead th:last-child{border-radius:0 16px 0 0}
+tbody td{padding:10px 13px;border-top:1px solid var(--border);vertical-align:top;color:#3d4a68}
+tbody tr:nth-child(even){background:var(--row-alt)}
+tbody td b{color:var(--navy)}
+.pill{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.pill.on{background:#e6f5ed;color:#0f6b3e}
+.pill.who{background:#eef1f8;color:#4a5878}
+
+/* สคริปต์คุยลูกค้า */
+.say{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:13px;margin-top:14px}
+.say-card{background:#fff;border:1px solid var(--border);border-left:4px solid var(--gold);border-radius:13px;padding:13px 15px}
+.say-card .q{font-size:12px;font-weight:800;color:var(--muted);margin-bottom:5px}
+.say-card .a{font-size:13.5px;color:var(--navy);line-height:1.65}
+
+h2.sec{font-size:21px;font-weight:800;margin:36px 0 14px;display:flex;align-items:center;gap:10px}
+h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var(--gold)}
+
+.foot{text-align:center;font-size:12px;color:var(--muted);margin-top:34px;padding-top:18px;border-top:1px solid var(--border)}
+
+@media print{
+  body{background:#fff}
+  .jump{display:none}
+  .feat,.tbl-wrap,.say-card{break-inside:avoid;box-shadow:none}
+  .hero{background:#0d1b3e!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<div class="hero"><div class="hero-in">
+  <div class="kicker">RATTANA ONLINE ORDER · บรีฟทีมขาย</div>
+  <h1>7 ฟีเจอร์ในแอป ROO<br>ลูกค้าเห็นอะไร · กดตรงไหน · เราตอบยังไง</h1>
+  <p>หน้านี้เอาไว้เปิดให้เซลล์ดูรอบเดียวจบ — ทุกภาพคือหน้าตาจริงที่ลูกค้าเห็นในแอป ไม่ใช่ภาพร่าง</p>
+  <div class="hero-pills">
+    <span class="hpill">แอป <b>v4.57</b></span>
+    <span class="hpill">หลังบ้าน <b>v2.20</b></span>
+    <span class="hpill">ข้อมูล ณ <b>6 ก.ย. 69</b></span>
+    <span class="hpill">เอกสาร <b>v1.0</b></span>
+  </div>
+</div></div>
+
+<div class="jump"><div class="jump-in">
+  <a href="#f1">🏪 ร้านค้าทำราคา</a>
+  <a href="#f2">⚡ แฟลชเซล</a>
+  <a href="#f3">🔒 รัตนล็อกดีล</a>
+  <a href="#f4">✨ สินค้าแนะนำ</a>
+  <a href="#f5">💛 สินค้าที่สนใจ</a>
+  <a href="#f6">💹 การปรับราคา</a>
+  <a href="#f7">🌐 แปลภาษา</a>
+  <a href="#sum">📋 ตารางสรุป</a>
+  <a href="#say">💬 คำพูดใช้ได้เลย</a>
+</div></div>
+
+<div class="wrap">
+
+<div class="lead">
+  <h3>อ่านยังไงให้เร็วที่สุด</h3>
+  <p>ทุกหัวข้อจัดเหมือนกันหมด — ซ้ายคือ “มันคืออะไร + ลูกค้ากด 1-2-3 ยังไง + เซลล์ต้องรู้อะไร”, ขวาคือ “จอที่ลูกค้าเห็นจริง”. ถ้ามีเวลา 5 นาที ให้ดูแค่รูปฝั่งขวาก็เข้าใจแล้ว</p>
+  <div class="legend">
+    <span class="lg"><span class="dot" style="background:#16a34a"></span> เปิดใช้อยู่ = ลูกค้าเห็นแล้ววันนี้</span>
+    <span class="lg">👁️ ต้องล็อกอินก่อนถึงเห็น</span>
+    <span class="lg">🏬 เห็นเฉพาะบางคลัง/บางร้าน</span>
+    <span class="lg">🛒 กดแล้วเข้าตะกร้าจริง</span>
+    <span class="lg">💛 กดแล้ว “ไม่ใช่” การสั่งซื้อ</span>
+  </div>
+</div>
+
+
+<!-- ══════════ 1. ร้านค้าทำราคา ══════════ -->
+<section class="feat" id="f1">
+  <div class="f-head">
+    <div class="f-num">1</div>
+    <div class="f-ttl"><h2>🏪 ร้านค้าทำราคา</h2><div class="sub">ร้านที่ตกลงราคาไว้กับบริษัทแล้ว (ร้านส่ง / ร้านทำราคาพิเศษ)</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร</h4>
+        <p>ร้านที่มีชื่ออยู่ในชีท <b>“ร้านทำราคาพิเศษ”</b> — พอเข้าแอปด้วย<b>เบอร์ที่ลงไว้</b> แอปจะไม่คิดราคาหน้าร้านทั่วไปให้ แต่ดึง<b>ราคาของร้านนั้นโดยเฉพาะ</b>มาแสดง (Step S00–S03 ที่ตกลงกันไว้)</p>
+      </div>
+      <div class="blk">
+        <h4>ต่างจากร้านทั่วไปยังไง (จุดที่เซลล์มักโดนถาม)</h4>
+        <ul>
+          <li><b>ร้านทั่วไป</b> = ราคาขั้นบันได “ยิ่งซื้อยิ่งถูก” (1 / 2 / 5 ลัง หรือ 1/5/10 แล้วแต่เกรดร้าน) — ในหน้าสินค้าจะเห็นลูกศร 3 ขั้นให้กด</li>
+          <li><b>ร้านทำราคา</b> = <b>ราคาเดียวทุกจำนวน</b> ซื้อ 1 ลังกับ 50 ลังราคาเท่ากัน → ไม่มีลูกศรขั้นบันได แต่มีปุ่ม <b>“สั่งเต็มเลท”</b> กดทีเดียวได้จำนวนเต็มพาเลท</li>
+          <li>1 เบอร์ผูกได้<b>หลายชื่อร้าน/หลายใบกำกับ</b> → ตอนเข้าแอปให้เลือกว่าจะสั่งในนามไหน</li>
+          <li>ตั้ง<b>ราคารายสินค้า</b>ได้ (บางยี่ห้อ/บางกลุ่ม Step คนละตัว) และ<b>บวกเพิ่มเป็นบาท</b>ได้</li>
+          <li>ออเดอร์ลงคนละแท็บกับร้านทั่วไป (<code>Order ร้านส่ง</code>) — ไม่ปนกัน</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">เข้าแอป → ใส่<b>เบอร์ที่ลงทะเบียนไว้</b> (หรือเปิดผ่านไลน์)</span></div>
+          <div class="step"><span class="n">2</span><span class="t">ถ้าเบอร์นั้นมีหลายร้าน → แอปให้<b>เลือกชื่อร้าน/ใบกำกับ</b>ก่อน</span></div>
+          <div class="step"><span class="n">3</span><span class="t">ราคาที่เห็นทุกหน้า = <b>ราคาของร้านนั้น</b>แล้ว ไม่ต้องขออนุมัติซ้ำ</span></div>
+        </div>
+      </div>
+      <div class="note warn"><b>⚠️ เจอบ่อย: “ราคาในแอปไม่ตรงที่ตกลง”</b>
+        ให้ไปดู<b>ชีทร้านทำราคาพิเศษ</b> ช่อง <code>Step</code> / <code>บวกราคา</code> ของเบอร์นั้นก่อน — อย่าไปแก้ราคาใน Stocksync เพราะจะกระทบร้านทั้งประเทศ</div>
+      <div class="where">📍 <b>ตั้งค่าที่:</b> ไฟล์ ROO → ชีท <b>ร้านทำราคาพิเศษ</b> (เบอร์ · รหัสร้าน · ชื่อร้าน · Step · บวกราคา · เงื่อนไขสินค้า)</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">ร้านทั่วไป — มีขั้นบันได</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1 · ร้านทั่วไป</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🍜</div>
+            <div class="pd-name">มาม่า ต้มยำกุ้ง 55ก. (ลังx180)</div>
+            <div class="pd-meta">มาม่า • บะหมี่กึ่งสำเร็จรูป</div>
+            <div class="pd-price">฿1,584 <span>/ ลังx180</span></div>
+            <div class="pd-tiers-title">💰 ราคาตามจำนวน (ยิ่งซื้อยิ่งถูก) — แตะเพื่อเลือก</div>
+            <div class="pd-chevs">
+              <div class="pd-chev"><span class="pd-chev-cond">1 ลัง+</span><b class="pd-chev-price">฿1,602</b></div>
+              <div class="pd-chev active"><span class="pd-chev-cond">2 ลัง+</span><b class="pd-chev-price">฿1,584</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ph-cap">ร้านทำราคา — ราคาเดียว + เต็มเลท</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>เจ๊ลั้ง ค้าส่ง (สาขาวัดคู้)</b><small>คลัง W1 · ร้านทำราคา · Step S01</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🍜</div>
+            <div class="pd-name">มาม่า ต้มยำกุ้ง 55ก. (ลังx180)</div>
+            <div class="pd-meta">มาม่า • บะหมี่กึ่งสำเร็จรูป</div>
+            <div class="pd-price">฿1,540 <span>/ ลังx180</span></div>
+            <div class="pd-tiers-title">📦 สั่งเต็มเลท — แตะเพื่อเลือกจำนวน</div>
+            <div class="pd-tier-row"><span>เต็มเลท (1 เลท)</span><b>40 ลัง</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 2. แฟลชเซล ══════════ -->
+<section class="feat" id="f2">
+  <div class="f-head">
+    <div class="f-num">2</div>
+    <div class="f-ttl"><h2>⚡ แฟลชเซล</h2><div class="sub">ลดทันที ไม่มีเงื่อนไข · มีนับถอยหลัง</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร</h4>
+        <p>แถบสินค้าลดราคา<b>ช่วงเวลาสั้น ๆ</b> อยู่ใต้ช่องค้นหาบนหน้าแรก กดซื้อได้เลยไม่มีเงื่อนไข — ตัวเร่งให้ลูกค้าเปิดแอปบ่อยขึ้น</p>
+      </div>
+      <div class="blk">
+        <h4>รายละเอียดที่ต้องรู้</h4>
+        <ul>
+          <li><b>โชว์เฉพาะหน้าแรก</b> — พอลูกค้าพิมพ์ค้นหาหรือเลือกหมวด แถบจะซ่อนไว้ก่อน (กลับหน้าแรกก็ขึ้นเหมือนเดิม)</li>
+          <li>นับถอยหลัง: เหลือเกิน 1 วันโชว์เป็น “เหลือ X วัน” · <b>วันสุดท้ายนับเป็นวินาที</b></li>
+          <li>ป้ายแดง “ลด ฿xx” คิดจาก<b>ราคาที่ลูกค้ารายนั้นจ่ายจริง</b> ไม่ใช่ราคาป้าย → ร้านที่ได้ราคาถูกอยู่แล้วจะขึ้นป้ายเขียว <b>“😊 คุณได้ราคานี้อยู่แล้ว”</b> แทน (กันป้ายโกหก)</li>
+          <li>กดซื้อได้ตั้งแต่หน้าแรก — ปุ่ม <b>+</b> ใส่เป็นลัง หรือกดชิป <b>👉฿xxx/แพ็ค</b> ใส่เป็นแพ็คได้เลย</li>
+          <li>สินค้าที่จัดซื้อสั่งปิดขาย จะไม่ขึ้นแถบนี้</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">เปิดแอป → เห็นแถบ <b>⚡ แฟลชเซล</b> ใต้ช่องค้นหาทันที</span></div>
+          <div class="step"><span class="n">2</span><span class="t">เลื่อนซ้าย-ขวาดูสินค้าในดีล</span></div>
+          <div class="step"><span class="n">3</span><span class="t">กด <b>+</b> ใส่ตะกร้า หรือแตะการ์ดเข้าไปดูรายละเอียดก่อน</span></div>
+        </div>
+      </div>
+      <div class="where">📍 <b>ตั้งค่าที่:</b> ชีท <b>Promotion</b> → <code>Warehouses</code> ใส่คำว่า <b>flash sale</b> · <code>ลดราคา</code> = S00–S03 · <code>วิธีวัด</code>+<code>ชื่อ</code> = สินค้าที่เข้าดีล · <code>รูปแบบขาย</code> = CS/PA · <code>เริ่มโปร</code>/<code>จบโปร</code> = ช่วงวัน<br>ใส่คลัง (W1,W3) ปนไปด้วยได้ = จำกัดเฉพาะคลังนั้น · ไม่ใส่ = ทุกคลัง</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">หน้าแรก — แถบแฟลชเซล</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-search"><div>🔍 ค้นหาสินค้า / ยิงบาร์โค้ด</div></div>
+        <div class="ph-body">
+          <div class="fs-wrap">
+            <div class="fs-bar">
+              <div class="fs-ttl">⚡ แฟลชเซล<span class="fs-cnt">6 รายการ</span></div>
+              <div class="fs-cd">จบใน <b>04</b>:<b>17</b>:<b>52</b></div>
+            </div>
+            <div class="fs-row">
+              <div class="pcard fs-card">
+                <div class="p-thumb" style="background:#fff3e8">🧃<span class="fs-off">ลด ฿45</span></div>
+                <div class="p-body">
+                  <div class="p-name">โฟโมสต์ โอเมก้า 180มล.</div>
+                  <div class="p-priceRow"><div class="p-price"><b class="fs-price">฿280</b><s class="fs-full">฿325</s><small>/ลังx12</small></div></div>
+                  <div class="p-botrow"><span class="p-chip"><span class="pf">👉</span>฿72<span class="pu">/แพ็ค</span></span><button class="p-add">+</button></div>
+                </div>
+              </div>
+              <div class="pcard fs-card">
+                <div class="p-thumb" style="background:#eaf4ff">🥤<span class="fs-best">😊 คุณได้ราคานี้อยู่แล้ว</span></div>
+                <div class="p-body">
+                  <div class="p-name">คาราบาวแดง 150มล.</div>
+                  <div class="p-priceRow"><div class="p-price"><b>฿590</b><small>/ลังx50</small></div></div>
+                  <div class="p-botrow"><span></span><button class="p-add">+</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ph-nav">
+          <div class="on"><span>🏠</span>หน้าหลัก</div><div><span>🔔</span>อัปเดตสินค้า</div><div><span>🛒</span>ตะกร้า</div><div><span>📋</span>ออเดอร์</div><div><span>👤</span>โปรไฟล์</div>
+        </div>
+      </div>
+      <div class="note ok" style="width:300px;max-width:100%"><b>เซลล์ใช้ประโยชน์</b>ถ่ายจอแถบนี้ส่งไลน์กลุ่มลูกค้าตอนเช้าได้เลย มีเวลาจบชัดเจน ลูกค้ารู้สึกต้องรีบ</div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 3. รัตนล็อกดีล ══════════ -->
+<section class="feat" id="f3">
+  <div class="f-head">
+    <div class="f-num">3</div>
+    <div class="f-ttl"><h2>🔒 รัตนล็อกดีล</h2><div class="sub">ราคาพิเศษที่ต้อง “ปลดล็อก” ด้วยการซื้อสินค้าอื่นก่อน</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร</h4>
+        <p>ดีลราคาถูกที่<b>ยังกดซื้อไม่ได้</b> จนกว่าจะมีสินค้า<b>อื่น</b>ในตะกร้าครบตามจำนวนที่ตั้งไว้ (ค่ามาตรฐาน = <b>3 รายการ</b>) — เป้าหมายคือดันบิลให้ใหญ่ขึ้น ไม่ใช่ให้มาหยิบของถูกตัวเดียวแล้วจบ</p>
+      </div>
+      <div class="blk">
+        <h4>กติกาที่ต้องอธิบายให้ถูก</h4>
+        <ul>
+          <li>นับเป็น <b>“ชื่อสินค้าที่ไม่ซ้ำกัน”</b> ไม่ใช่จำนวนลัง — ซื้อมาม่า 10 ลัง = ยังนับได้ 1 รายการ</li>
+          <li>ต้อง<b>ติ๊กเลือกอยู่ในตะกร้า</b>ด้วย ติ๊กออก = ตัวเลขลดลงทันที ราคาเด้งกลับ</li>
+          <li><b>ตัวที่เป็นดีลเองไม่นับ</b> — เอาของในดีล 3 ตัวมาปลดล็อกกันเองไม่ได้</li>
+          <li>ปลดล็อกแล้ว <b>ซื้อกี่ลังก็ได้</b> ไม่มีโควต้าจำกัด</li>
+          <li>ยังไม่ครบ = การ์ดเป็นสีเทากดไม่ได้ + เด้งข้อความบอกว่าขาดอีกกี่รายการ</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">หน้าแรกเห็นแถบม่วง <b>🔒 รัตนล็อกดีล</b> พร้อมหลอดความคืบหน้า</span></div>
+          <div class="step"><span class="n">2</span><span class="t">ช้อปของอื่นตามปกติจนหลอดขึ้นครบ <b>3/3</b></span></div>
+          <div class="step"><span class="n">3</span><span class="t">หลอดเปลี่ยนเป็น <b>🎉 ปลดล็อกแล้ว!</b> → การ์ดกดได้ ราคาลดโชว์เต็ม</span></div>
+        </div>
+      </div>
+      <div class="note bad"><b>⚠️ สายที่ลูกค้าโทรเข้ามาบ่อย: “กดดีลไม่ได้ แอปพัง”</b>
+        ไม่ได้พังครับ — ให้ถามว่าตอนนี้ในตะกร้ามีของ<b>กี่ชื่อ</b> ถ้ายังไม่ถึง 3 ชื่อ (และต้องติ๊กอยู่) ดีลจะยังไม่ปลด</div>
+      <div class="where">📍 <b>ตั้งค่าที่:</b> ชีท <b>Promotion</b> แถวเดียวกับแฟลช แต่ <code>Warehouses</code> ใส่ <b>deal lock</b> + คอลัมน์ <code>จำนวน</code> = ต้องมีกี่รายการถึงปลด (ว่าง = 3)</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">ยังไม่ครบ — กดไม่ได้</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="fs-wrap dl-wrap">
+            <div class="fs-bar dl-bar">
+              <div class="fs-ttl dl-ttl">🔒 รัตนล็อกดีล<span class="fs-cnt">4 รายการ</span></div>
+              <div class="fs-cd">เหลือ <b>3</b> วัน</div>
+            </div>
+            <div class="dl-prog">
+              <div class="dl-ptxt"><span>ซื้อสินค้าอื่นครบ <em>3 รายการ</em> ปลดล็อกราคาดีล</span><span><em>2</em>/3 รายการ</span></div>
+              <div class="dl-track"><div class="dl-fill" style="width:66%"></div></div>
+            </div>
+            <div class="fs-row">
+              <div class="pcard fs-card dl-card locked">
+                <div class="p-thumb" style="background:#f3ecff">🍫<span class="dl-lockbadge">🔒 ลด ฿120</span></div>
+                <div class="p-body">
+                  <div class="p-name">จินยี่ เวเฟอร์ 20ก.</div>
+                  <div class="p-priceRow"><div class="p-price"><b class="fs-price">฿470</b><s class="fs-full">฿590</s><small>/ลัง</small></div></div>
+                </div>
+              </div>
+              <div class="pcard fs-card dl-card locked">
+                <div class="p-thumb" style="background:#eefaf0">🧴<span class="dl-lockbadge">🔒 ลด ฿85</span></div>
+                <div class="p-body">
+                  <div class="p-name">เกสร แป้งเย็น 300ก.</div>
+                  <div class="p-priceRow"><div class="p-price"><b class="fs-price">฿505</b><s class="fs-full">฿590</s><small>/ลัง</small></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ph-cap">ครบ 3 แล้ว — ปลดล็อก</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="fs-wrap dl-wrap">
+            <div class="fs-bar dl-bar">
+              <div class="fs-ttl dl-ttl">🔒 รัตนล็อกดีล<span class="fs-cnt">4 รายการ</span></div>
+              <div class="fs-cd">เหลือ <b>3</b> วัน</div>
+            </div>
+            <div class="dl-prog">
+              <div class="dl-ptxt"><span>🎉 ปลดล็อกแล้ว! ซื้อดีลได้เลย</span><span><em>3</em>/3 รายการ</span></div>
+              <div class="dl-track"><div class="dl-fill" style="width:100%"></div></div>
+            </div>
+            <div class="fs-row">
+              <div class="pcard fs-card dl-card">
+                <div class="p-thumb" style="background:#f3ecff">🍫<span class="fs-off">ลด ฿120</span></div>
+                <div class="p-body">
+                  <div class="p-name">จินยี่ เวเฟอร์ 20ก.</div>
+                  <div class="p-priceRow"><div class="p-price"><b class="fs-price">฿470</b><s class="fs-full">฿590</s><small>/ลัง</small></div><button class="p-add">+</button></div>
+                </div>
+              </div>
+              <div class="pcard fs-card dl-card">
+                <div class="p-thumb" style="background:#eefaf0">🧴<span class="fs-off">ลด ฿85</span></div>
+                <div class="p-body">
+                  <div class="p-name">เกสร แป้งเย็น 300ก.</div>
+                  <div class="p-priceRow"><div class="p-price"><b class="fs-price">฿505</b><s class="fs-full">฿590</s><small>/ลัง</small></div><button class="p-add">+</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 4. สินค้าแนะนำ ══════════ -->
+<section class="feat" id="f4">
+  <div class="f-head">
+    <div class="f-num">4</div>
+    <div class="f-ttl"><h2>✨ สินค้าแนะนำ</h2><div class="sub">ของขายดีจากคลัง C4 ที่ร้านคลัง W1/W2/W3 ยังสั่งไม่ได้</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>ปัญหาที่แก้</h4>
+        <p>ของหลายตัวมีเก็บอยู่<b>เฉพาะคลัง C4</b> ร้านที่รับของจากคลัง W1/W2/W3 เลย<b>ไม่เห็นเลยว่ามีขาย</b> — ร้านคลัง W1 ร้านเดียวมองไม่เห็นของถึง <b>9,253 ตัว</b></p>
+      </div>
+      <div class="blk">
+        <h4>เอามาโชว์ทั้งหมดไม่ได้ เลยคัดด้วยยอดขาย</h4>
+        <ul>
+          <li>ต้องเป็นของที่ <b>C4 มีของจริง</b> (สต๊อกมากกว่า 0)</li>
+          <li>และ <b>ขายเฉลี่ย 60 วัน ≥ 1 ลัง</b> → เหลือประมาณ <b>450–500 ตัว</b> ที่ขายดีจริง</li>
+          <li>เรียง<b>ขายดีที่สุดขึ้นก่อน</b> · ผ่านด่านเดิมครบ (ของที่จัดซื้อสั่งปิด / เหล้าข้ามเขต / ของแถมล้วน ไม่ขึ้น)</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้าเห็นตรงไหนบ้าง (2 ที่)</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t"><b>ท้ายหน้าสินค้าทุกหน้า</b> (หน้าหลัก / เลือกหมวด / ผลค้นหา) — มีเส้นประคั่นชัดเจน โชว์ 12 ตัว แล้วมีปุ่มดูทั้งหมด</span></div>
+          <div class="step"><span class="n">2</span><span class="t">แท็บ <b>✨ สินค้าแนะนำ</b> ในหน้า <b>🔔 อัปเดตสินค้า</b> (แถบล่าง) — ดูรวมทั้งหมด</span></div>
+        </div>
+      </div>
+      <div class="note tip"><b>💡 อยู่ล่างสุดเสมอ ไม่รบกวนของที่สั่งได้</b>
+        ของที่ร้าน<b>สั่งได้จริง</b>ยังอยู่บนเหมือนเดิมทุกประการ ตัวแนะนำอยู่ใต้เส้นประเสมอ ลูกค้าไม่สับสนว่ากดสั่งได้หรือไม่ได้</div>
+      <div class="note warn"><b>⚠️ ใครไม่เห็น</b>ร้านคลัง <b>W4 ไม่เห็น</b> (เพราะสั่งของ C4 ได้อยู่แล้ว) · ยังไม่ล็อกอินก็ไม่เห็น · บัญชีหัวร้านไม่เห็น</div>
+      <div class="where">📍 <b>เปิด/ปิดที่:</b> ไฟล์ ROO → ชีท <b>ตั้งค่าแอป</b> แถว <b>สินค้าแนะนำ</b> · ช่อง <code>ค่า</code> = เกณฑ์ลัง/60 วัน (ใส่ 1 = ~500 ตัว, ใส่ 3 = ~160 ตัว) · มีผลใน 5 นาที</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">ท้ายหน้าสินค้า — โซนใต้เส้นประ</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="grid2" style="opacity:.5">
+            <div class="pcard"><div class="p-thumb" style="background:#eef5ff">🍜</div><div class="p-body"><div class="p-name">มาม่า ต้มยำกุ้ง 55ก.</div><div class="p-priceRow"><div class="p-price"><b>฿1,584</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#fff3e8">🧃</div><div class="p-body"><div class="p-name">โฟโมสต์ โอเมก้า 180มล.</div><div class="p-priceRow"><div class="p-price"><b>฿325</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
+          </div>
+          <div class="int-head"><div class="int-box"><span class="ic">🛒</span><div style="flex:1"><b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b></div></div></div>
+          <div class="grid2" style="margin-top:10px">
+            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+                <div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div>
+                <button class="int-btn">♡ สนใจ</button></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#eefaf0">🍚<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ข้าวหอมมะลิ ฉัตร 5กก.</div>
+                <div class="p-intprice"><b>฿1,180</b><small>/ลังx5</small></div>
+                <button class="int-btn on">✓ บอกแล้ว</button></div></div>
+          </div>
+          <button class="int-more">ดูทั้งหมด 445 รายการ →</button>
+        </div>
+      </div>
+
+      <div class="ph-cap">แท็บ ✨ ในหน้า 🔔 อัปเดตสินค้า</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="seg-tabs">
+            <div class="seg-tab">🎁 โปรโมชั่น</div><div class="seg-tab">🆕 สินค้าใหม่</div>
+            <div class="seg-tab">💹 ปรับราคา</div><div class="seg-tab on">✨ สินค้าแนะนำ</div>
+          </div>
+          <div class="int-box" style="margin-bottom:10px"><span class="ic">✨</span><div style="flex:1">
+            <b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b>
+            <small>รวมของขายดีจากคลังอื่น ที่ร้านคุณยังสั่งไม่ได้</small></div></div>
+          <div class="grid2">
+            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div><div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div><button class="int-btn">♡ สนใจ</button></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#fff6e8">🍪<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">บิสชิน บลูเบอร์รี่ 22ก.</div><div class="p-intprice"><b>฿438</b><small>/ลังx24</small></div><button class="int-btn">♡ สนใจ</button></div></div>
+          </div>
+        </div>
+        <div class="ph-nav"><div><span>🏠</span>หน้าหลัก</div><div class="on"><span>🔔</span>อัปเดตสินค้า</div><div><span>🛒</span>ตะกร้า</div><div><span>📋</span>ออเดอร์</div><div><span>👤</span>โปรไฟล์</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 5. สินค้าที่สนใจ ══════════ -->
+<section class="feat" id="f5">
+  <div class="f-head">
+    <div class="f-num">5</div>
+    <div class="f-ttl"><h2>💛 สินค้าที่สนใจ (ปุ่ม ♡)</h2><div class="sub">ลูกค้าบอกความต้องการ → เข้าชีทให้จัดซื้อตัดสินใจโอนของ</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร — และ “ไม่ใช่” อะไร</h4>
+        <p>ปุ่ม <b>♡ สนใจ</b> คือการ<b>บอกความต้องการล่วงหน้า</b> ไม่ใช่การสั่งซื้อ — <b>ไม่เข้าตะกร้า ไม่ขึ้นบิล ไม่มีค่าใช้จ่าย ไม่ผูกมัดอะไรทั้งสิ้น</b> ต้องย้ำประโยคนี้กับร้านให้ชัด</p>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">แตะการ์ดในโซน “ยังไม่มีที่ร้าน” → เข้าหน้ารายละเอียดแบบพิเศษ (<b>ไม่มีปุ่มใส่ตะกร้า</b>)</span></div>
+          <div class="step"><span class="n">2</span><span class="t">เห็น<b>ราคาลังอย่างเดียว</b> + หมายเหตุ “ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง”</span></div>
+          <div class="step"><span class="n">3</span><span class="t">ใส่ <b>จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง</b> (ไม่ใส่ก็ได้)</span></div>
+          <div class="step"><span class="n">4</span><span class="t">กด <b>♡ สนใจสินค้านี้</b> → ปุ่มบนการ์ดเปลี่ยนเป็น <b>✓ บอกแล้ว</b> · กด<b>ยกเลิก</b>ได้ตลอด</span></div>
+        </div>
+      </div>
+      <div class="blk">
+        <h4>ข้อมูลไปไหนต่อ</h4>
+        <ul>
+          <li>ชีท <b>สินค้าสนใจ</b> — <b>1 แถว / 1 ร้าน / 1 สินค้า</b> กดซ้ำ = อัปเดตแถวเดิม (เก็บว่ากดกี่ครั้ง, ล่าสุดกี่ลัง) ไม่ทำแถวบวม</li>
+          <li>ชีท <b>สรุปสินค้าสนใจ</b> — รวมให้อัตโนมัติ: สินค้านี้<b>กี่ร้านสนใจ · รวมกี่ลัง · คลังปลายทาง · สต๊อก C4 · ขายเฉลี่ย</b> → จัดซื้อเปิดแท็บเดียวตัดสินใจได้เลยว่าคุ้มโอนไหม</li>
+          <li>มีช่อง <b>สถานะ</b> ให้ติ๊ก: ใหม่ / กำลังตรวจ / โอนของแล้ว / ไม่ทำ</li>
+        </ul>
+      </div>
+      <div class="note tip"><b>🎯 นี่คือจุดที่เซลล์ช่วยได้มากที่สุด</b>
+        ยิ่งชวนร้านกด ♡ เยอะ ยิ่งมีน้ำหนักไปบอกจัดซื้อว่า<b>ควรโอนของอะไรเข้าคลังเรา</b> — จากเดิมที่ต้องเดา กลายเป็นมีตัวเลขจริงว่า “ของตัวนี้ 12 ร้านอยากได้ รวม 40 ลัง”</div>
+      <div class="note warn"><b>⏭️ กำลังจะทำต่อ (เฟส 2)</b>พอจัดซื้อโอนของเข้าคลังแล้ว ระบบจะเด้ง<b>ไลน์ OA</b> ไปบอกเฉพาะร้านที่เคยกดสนใจตัวนั้นว่า “สินค้ามาแล้ว สนใจสั่งไหม”</div>
+      <div class="where">📍 <b>ดูข้อมูลที่:</b> ไฟล์ ROO → แท็บ <b>สินค้าสนใจ</b> (รายละเอียดรายร้าน) และ <b>สรุปสินค้าสนใจ</b> (มุมมองจัดซื้อ)</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">หน้าสินค้าแบบ “สนใจ” — ก่อนกด</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🧴</div>
+            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div class="pd-meta">ซันไลต์ • ของใช้ในครัวเรือน</div>
+            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
+            <div style="font-size:10px;color:#6b7896;margin-top:2px">ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง</div>
+            <div class="pd-int">
+              <div class="lbl">จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง <span>(ไม่ใส่ก็ได้)</span></div>
+              <div style="display:flex;align-items:center;gap:9px">
+                <div class="stepper"><button>−</button><span>2</span><button>+</button></div>
+                <div style="font-size:10.5px;color:#6b7896">ลัง / ครั้ง</div>
+              </div>
+            </div>
+            <button class="btn-gold">♡ สนใจสินค้านี้</button>
+            <div class="txt-mini">กดแล้วยังไม่ใช่การสั่งซื้อ · ไม่มีค่าใช้จ่าย</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ph-cap">หลังกด — ยกเลิกได้</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🧴</div>
+            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
+            <div class="int-ok"><span style="font-size:15px">✓</span><div style="flex:1">
+              <b>รับเรื่องแล้ว ขอบคุณค่ะ</b>
+              <small>เราบันทึกไว้ว่าร้านคุณสนใจ 2 ลัง · ทีมจัดซื้อจะดูให้</small></div></div>
+            <button class="int-more" style="margin:0">ยกเลิกความสนใจ</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="width:300px;max-width:100%">
+        <div class="ph-cap" style="margin-bottom:7px">สิ่งที่จัดซื้อเห็นในชีท “สรุปสินค้าสนใจ”</div>
+        <div style="background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;font-size:10.5px">
+          <div style="background:var(--navy);color:#fff;font-weight:800;padding:6px 9px">สรุปสินค้าสนใจ</div>
+          <div style="padding:9px 10px;line-height:1.9;color:#3d4a68">
+            <div><b>สินค้า</b> · ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div><b>กี่ร้านสนใจ</b> · 12 ร้าน</div>
+            <div><b>รวมที่อยากได้</b> · 40 ลัง / ครั้ง</div>
+            <div><b>คลังปลายทาง</b> · W1</div>
+            <div><b>สต๊อกต้นทาง C4</b> · 220 ลัง</div>
+            <div><b>ขายเฉลี่ย 60 วัน</b> · 31 ลัง</div>
+            <div><b>สถานะรวม</b> · <span style="background:#fff4d9;color:#8a6412;padding:1px 8px;border-radius:99px;font-weight:800">กำลังตรวจ</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 6. การปรับราคา ══════════ -->
+<section class="feat" id="f6">
+  <div class="f-head">
+    <div class="f-num">6</div>
+    <div class="f-ttl"><h2>💹 การปรับราคา</h2><div class="sub">บอกลูกค้าตรง ๆ ว่าตัวไหนราคาขึ้น/ลง มีผลวันไหน</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร</h4>
+        <p>สินค้าที่<b>เพิ่งปรับราคา</b>จะติดแถบสีที่<b>ขอบบนสุดของการ์ด</b> — <b style="color:#d92d2d">▲ ปรับราคาขึ้น (แดง)</b> / <b style="color:#0f7d46">▼ ปรับราคาลง (เขียว)</b> พร้อมวันที่มีผล ลูกค้าเห็นตั้งแต่เดินดูโดยไม่ต้องกดเข้าไป</p>
+      </div>
+      <div class="blk">
+        <h4>กติกาที่ตกลงกันไว้</h4>
+        <ul>
+          <li>ย้อนหลัง <b>7 วัน</b> จากวันนี้เท่านั้น — เก่ากว่านั้นแถบหายเอง</li>
+          <li><b>ไม่เอาวันล่วงหน้า</b> — ที่ประกาศไว้ว่าจะขึ้นสัปดาห์หน้า จะยังไม่โผล่จนถึงวันมีผลจริง</li>
+          <li>สินค้าเดียวมีหลายรอบ → เอา<b>รอบล่าสุด</b>อันเดียว</li>
+          <li><b>ไม่บอกจำนวนบาท</b> บอกแค่ขึ้น/ลง + วันที่ (ราคาจริงดูที่ตัวเลขราคาในการ์ดอยู่แล้ว)</li>
+          <li>เห็นเฉพาะ<b>ตอนล็อกอินแล้ว</b> — คนเดินดูเฉย ๆ ไม่เห็น</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้าเห็น 3 ที่</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t"><b>แถบสีบนการ์ด</b>ทุกหน้าที่สินค้านั้นโผล่</span></div>
+          <div class="step"><span class="n">2</span><span class="t"><b>ในหน้าสินค้า</b> — บรรทัดใต้บล็อกโปรโมชั่น บอกวันที่เต็ม</span></div>
+          <div class="step"><span class="n">3</span><span class="t">แท็บ <b>💹 ปรับราคา</b> ในหน้า 🔔 อัปเดตสินค้า — รวมทุกตัว <b>ใหม่สุดอยู่บน</b></span></div>
+        </div>
+      </div>
+      <div class="note tip"><b>💬 ใช้เปิดบทสนทนาได้ดี</b>“ตัวนี้เพิ่งปรับขึ้นเมื่อวาน ถ้าจะเก็บสต๊อกแนะนำรีบครับ” หรือ “ตัวนี้เพิ่งลง ลองรับเพิ่มไหม” — ลูกค้าเห็นในแอปอยู่แล้ว คุยแล้วน่าเชื่อถือ</div>
+      <div class="where">📍 <b>ที่มาข้อมูล:</b> ไฟล์ Mart → ชีท <b>ปรับราคาหน้าร้าน</b> คอลัมน์ <b>หมายเหตุ</b> (ต้องมีคำว่า “ปรับขึ้น/ปรับลง” + วันที่)<br>📍 <b>เปิด/ปิดที่:</b> ไฟล์ ROO → ชีท <b>ตั้งค่าแอป</b> แถว <b>ปรับราคา</b></div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">การ์ดสินค้า — แถบบนสุด</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="grid2">
+            <div class="pcard">
+              <div class="p-chgstrip up">▲ ปรับราคาขึ้น 3 ก.ย.</div>
+              <div class="p-thumb" style="background:#eef5ff">🍜</div>
+              <div class="p-body"><div class="p-name">มาม่า ต้มยำกุ้ง 55ก.</div>
+                <div class="p-priceRow"><div class="p-price"><b>฿1,602</b><small>/ลัง</small></div><button class="p-add">+</button></div></div>
+            </div>
+            <div class="pcard">
+              <div class="p-chgstrip down">▼ ปรับราคาลง 5 ก.ย.</div>
+              <div class="p-thumb" style="background:#fff3e8">🧃</div>
+              <div class="p-body"><div class="p-name">โฟโมสต์ โอเมก้า 180มล.</div>
+                <div class="p-priceRow"><div class="p-price"><b>฿310</b><small>/ลัง</small></div><button class="p-add">+</button></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ph-cap">ในหน้าสินค้า — ใต้บล็อกโปรโมชั่น</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🍜</div>
+            <div class="pd-name">มาม่า ต้มยำกุ้ง 55ก. (ลังx180)</div>
+            <div class="pd-price">฿1,602 <span>/ ลังx180</span></div>
+            <div class="pd-promo" style="margin-top:9px">🎁 ซื้อ 5 ลัง แถมน้ำดื่ม 1 แพ็ค</div>
+            <div class="pd-chg up"><span class="tri">▲</span><span>สินค้านี้มีการปรับราคาขึ้น<small>มีผลตั้งแต่ 3 ก.ย. 69</small></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 7. แปลภาษา ══════════ -->
+<section class="feat" id="f7">
+  <div class="f-head">
+    <div class="f-num">7</div>
+    <div class="f-ttl"><h2>🌐 แปลภาษา</h2><div class="sub">ไทย / မြန်မာ (พม่า) / English — สลับได้ในคลิกเดียว</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร / ทำไมต้องมี</h4>
+        <p>หลายร้านมี<b>ลูกจ้างเป็นคนพม่า</b>เป็นคนสั่งของจริง — ปุ่มโลกในหน้าโปรไฟล์สลับภาษาทั้งแอปได้ทันที ไม่ต้องติดตั้งอะไรเพิ่ม</p>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">แถบล่าง → <b>👤 โปรไฟล์</b></span></div>
+          <div class="step"><span class="n">2</span><span class="t">มุมขวาบนของหัวข้อ “โปรไฟล์” กดปุ่ม <b>🌐</b></span></div>
+          <div class="step"><span class="n">3</span><span class="t">เลือก <b>ไทย / မြန်မာ / English</b> → แปลทั้งแอปทันที และ<b>จำไว้</b> ครั้งหน้าเปิดมาก็เป็นภาษานั้น</span></div>
+          <div class="step"><span class="n">4</span><span class="t">กด <b>ไทย</b> เมื่อไหร่ = กลับเป็นต้นฉบับ</span></div>
+        </div>
+      </div>
+      <div class="note warn"><b>⚠️ บอกลูกค้าไว้ก่อน</b>
+        ตัวแปลเป็นของ Google — มัน<b>แปลชื่อสินค้าด้วย</b> บางชื่ออ่านแล้วแปลก ๆ ให้ดู<b>รูปสินค้ากับบาร์โค้ด</b>ประกอบ หรือสลับกลับเป็นไทยตอนจะยืนยันบิล</div>
+      <div class="note tip"><b>💡 อย่าสับสน 2 ปุ่มที่ชื่อคล้ายกัน</b>
+        ปุ่ม <b>💡 แนะนำสินค้า</b> ที่อยู่ข้าง ๆ ปุ่มโลก = ให้<b>ลูกค้ายิงบาร์โค้ดสินค้าที่เรายังไม่มีขาย</b> ถ่ายรูปหน้า-หลัง ส่งเข้าจัดซื้อ · คนละตัวกับแท็บ <b>✨ สินค้าแนะนำ</b> (ข้อ 4) ที่เป็นของ C4 ที่เรามีอยู่แล้ว</div>
+      <div class="where">📍 ไม่ต้องตั้งค่าอะไร มีให้ทุกคนอยู่แล้ว รวมถึงคนที่ยังไม่ล็อกอิน</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">หน้าโปรไฟล์ — ปุ่มโลกมุมขวา</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="prof-head">
+            <h5>โปรไฟล์</h5>
+            <div style="display:flex;align-items:center">
+              <span class="sg-open">💡 แนะนำสินค้า</span>
+              <span class="lang-btn">🌐</span>
+            </div>
+          </div>
+          <div class="lang-menu">
+            <button class="on">
+              <svg viewBox="0 0 30 20" class="flg"><rect width="30" height="20" fill="#A51931"/><rect y="3.33" width="30" height="13.34" fill="#fff"/><rect y="6.67" width="30" height="6.66" fill="#2D2A4A"/></svg>
+              <span>ไทย</span><span class="lang-check">✓</span></button>
+            <button>
+              <svg viewBox="0 0 30 20" class="flg"><rect width="30" height="6.67" fill="#FECB00"/><rect y="6.67" width="30" height="6.66" fill="#34B233"/><rect y="13.33" width="30" height="6.67" fill="#EA2839"/><polygon points="15,3 16.65,7.73 21.66,7.84 17.66,10.87 19.11,15.66 15,12.8 10.89,15.66 12.34,10.87 8.34,7.84 13.35,7.73" fill="#fff"/></svg>
+              <span>မြန်မာ</span></button>
+            <button>
+              <svg viewBox="0 0 30 20" class="flg"><rect width="30" height="20" fill="#012169"/><path d="M0,0 L30,20 M30,0 L0,20" stroke="#fff" stroke-width="4"/><path d="M0,0 L30,20 M30,0 L0,20" stroke="#C8102E" stroke-width="2"/><rect x="12" width="6" height="20" fill="#fff"/><rect y="7" width="30" height="6" fill="#fff"/><rect x="13.5" width="3" height="20" fill="#C8102E"/><rect y="8.5" width="30" height="3" fill="#C8102E"/></svg>
+              <span>English</span></button>
+          </div>
+        </div>
+        <div class="ph-nav"><div><span>🏠</span>หน้าหลัก</div><div><span>🔔</span>อัปเดตสินค้า</div><div><span>🛒</span>ตะกร้า</div><div><span>📋</span>ออเดอร์</div><div class="on"><span>👤</span>โปรไฟล์</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ ตารางสรุป ══════════ -->
+<h2 class="sec" id="sum">📋 ตารางสรุป — หน้าเดียวจบ</h2>
+<div class="tbl-wrap">
+<table>
+<thead><tr><th>ฟีเจอร์</th><th>ลูกค้าเห็นตรงไหน</th><th>ใครเห็น</th><th>กดแล้วเกิดอะไร</th><th>ตั้งค่าที่</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>🏪 ร้านค้าทำราคา</b></td>
+  <td>ทุกหน้า — ราคาเปลี่ยนทั้งแอป · ไม่มีขั้นบันได มีปุ่มเต็มเลท</td>
+  <td><span class="pill who">เฉพาะเบอร์ที่อยู่ในชีท</span></td>
+  <td>🛒 สั่งได้ปกติ ลง <code>Order ร้านส่ง</code></td>
+  <td>ชีท <b>ร้านทำราคาพิเศษ</b></td>
+</tr>
+<tr>
+  <td><b>⚡ แฟลชเซล</b></td>
+  <td>แถบใต้ช่องค้นหา <b>หน้าแรกเท่านั้น</b></td>
+  <td><span class="pill who">👁️ ล็อกอินแล้ว</span></td>
+  <td>🛒 ใส่ตะกร้าได้ทันที ไม่มีเงื่อนไข</td>
+  <td>ชีท <b>Promotion</b> (flash sale)</td>
+</tr>
+<tr>
+  <td><b>🔒 รัตนล็อกดีล</b></td>
+  <td>แถบม่วง หน้าแรก + หลอดความคืบหน้า</td>
+  <td><span class="pill who">👁️ ล็อกอินแล้ว</span></td>
+  <td>🛒 ต้องมีของอื่นครบ <b>3 ชื่อ</b> ก่อนถึงกดได้</td>
+  <td>ชีท <b>Promotion</b> (deal lock)</td>
+</tr>
+<tr>
+  <td><b>✨ สินค้าแนะนำ</b></td>
+  <td>ท้ายทุกหน้าสินค้า (ใต้เส้นประ) + แท็บใน 🔔 อัปเดตสินค้า</td>
+  <td><span class="pill who">🏬 W1/W2/W3 · ไม่รวม W4</span></td>
+  <td>💛 ดูอย่างเดียว สั่งไม่ได้</td>
+  <td>ชีท <b>ตั้งค่าแอป</b> → สินค้าแนะนำ</td>
+</tr>
+<tr>
+  <td><b>💛 สินค้าที่สนใจ</b></td>
+  <td>ปุ่ม ♡ บนการ์ด + หน้ารายละเอียดแบบไม่มีตะกร้า</td>
+  <td><span class="pill who">🏬 เหมือนข้อบน</span></td>
+  <td>💛 <b>ไม่ใช่การสั่งซื้อ</b> · ลงชีท สินค้าสนใจ + สรุป</td>
+  <td>ชีท <b>สินค้าสนใจ / สรุปสินค้าสนใจ</b></td>
+</tr>
+<tr>
+  <td><b>💹 การปรับราคา</b></td>
+  <td>แถบสีบนการ์ด · บรรทัดในหน้าสินค้า · แท็บ 💹</td>
+  <td><span class="pill who">👁️ ล็อกอินแล้ว</span></td>
+  <td>ℹ️ แจ้งให้ทราบ ไม่เปลี่ยนวิธีสั่ง</td>
+  <td>ชีท <b>ตั้งค่าแอป</b> → ปรับราคา</td>
+</tr>
+<tr>
+  <td><b>🌐 แปลภาษา</b></td>
+  <td>หน้าโปรไฟล์ มุมขวาบน ปุ่ม 🌐</td>
+  <td><span class="pill who">ทุกคน แม้ไม่ล็อกอิน</span></td>
+  <td>ℹ️ แปลทั้งแอป · จำค่าไว้</td>
+  <td>— ไม่ต้องตั้งค่า</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+
+<!-- ══════════ คำพูด ══════════ -->
+<h2 class="sec" id="say">💬 ประโยคที่เอาไปพูดกับร้านได้เลย</h2>
+<div class="say">
+  <div class="say-card"><div class="q">ลูกค้า: “ทำไมราคาในแอปไม่เท่าที่ตกลง?”</div>
+    <div class="a">“เดี๋ยวผมเช็คให้ครับ ราคาของร้านพี่ตั้งไว้เป็นราคาเฉพาะร้าน ถ้าไม่ตรงแปลว่าในระบบยังไม่ได้อัปเดต ผมแจ้งให้แก้ให้ครับ”</div></div>
+
+  <div class="say-card"><div class="q">ลูกค้า: “กดดีลไม่ได้ แอปพังหรือเปล่า?”</div>
+    <div class="a">“ไม่พังครับ ดีลตัวนี้ต้องมีของอื่นในตะกร้าครบ 3 อย่างก่อน พี่ลองหยิบของที่จะสั่งอยู่แล้วใส่ให้ครบ 3 ชื่อ เดี๋ยวราคาดีลจะเปิดให้เองเลย”</div></div>
+
+  <div class="say-card"><div class="q">ลูกค้า: “กดสนใจแล้วต้องจ่ายเงินไหม?”</div>
+    <div class="a">“ไม่ครับ กดสนใจคือบอกไว้เฉย ๆ ว่าอยากได้ ไม่เข้าตะกร้า ไม่ขึ้นบิล ไม่มีค่าใช้จ่าย พอของย้ายเข้าคลังเราแล้วค่อยเสนอราคาจริงอีกที”</div></div>
+
+  <div class="say-card"><div class="q">ลูกค้า: “ทำไมของตัวนี้แอปไม่ให้สั่ง?”</div>
+    <div class="a">“ตัวนี้ตอนนี้เก็บอยู่คลังอื่นครับ ยังไม่ได้ย้ายมาคลังที่ส่งให้ร้านพี่ ถ้าพี่กดปุ่มหัวใจ ‘สนใจ’ ไว้ ทางจัดซื้อจะเห็นว่ามีคนอยากได้ โอกาสย้ายของมาก็สูงขึ้น”</div></div>
+
+  <div class="say-card"><div class="q">ลูกค้า: “ราคาขึ้นตอนไหน ไม่เห็นมีใครบอก?”</div>
+    <div class="a">“ตอนนี้แอปขึ้นให้เห็นบนการ์ดสินค้าเลยครับ แถบแดง ▲ คือเพิ่งขึ้น แถบเขียว ▼ คือเพิ่งลง มีวันที่บอกด้วย ดูรวมทั้งหมดได้ที่แท็บ 🔔 อัปเดตสินค้า”</div></div>
+
+  <div class="say-card"><div class="q">ลูกค้า: “ลูกน้องผมเป็นพม่า อ่านไม่ออก”</div>
+    <div class="a">“แอปเปลี่ยนเป็นภาษาพม่าได้ครับ ไปหน้าโปรไฟล์ กดรูปลูกโลกมุมขวา เลือกภาษาพม่า เปลี่ยนทั้งแอปเลย ครั้งหน้าเปิดมาก็ยังเป็นภาษาพม่าอยู่”</div></div>
+</div>
+
+<div class="foot">
+  เอกสารบรีฟทีมขาย ROO · v1.0 · จัดทำ 6 ก.ย. 2569 · อ้างอิงแอปเวอร์ชัน v4.57 / หลังบ้าน v2.20<br>
+  ฟีเจอร์อาจถูกเปิด-ปิดได้จากชีท “ตั้งค่าแอป” — ถ้าลูกค้าบอกว่าไม่เห็น ให้เช็คชีทนี้ก่อน
+</div>
+
+</div>
+</body>
+</html>
