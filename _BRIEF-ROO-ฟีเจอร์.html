@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ROO — บรีฟฟีเจอร์สำหรับเซลล์ v1.1</title>
+<title>ROO — บรีฟฟีเจอร์สำหรับเซลล์ v1.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -75,7 +75,7 @@ code{font-family:ui-monospace,'Consolas',monospace;font-size:12.5px;background:#
 
 /* กล่องเตือน / เคล็ดลับ */
 .note{border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.6;margin-top:13px;border:1px solid}
-.note b{display:block;margin-bottom:2px}
+.note > b:first-child{display:block;margin-bottom:2px}   /* หัวข้อของกล่องเท่านั้น — b ตัวอื่นในเนื้อความต้องอยู่ในบรรทัดเดียวกัน */
 .note.warn{background:#fdf6e6;border-color:#f0dcb4;color:#7a5c14}
 .note.tip{background:#e9f3ff;border-color:#c5dcf7;color:#1c4f8a}
 .note.bad{background:#fdeaea;border-color:#f6c9c9;color:#a32424}
@@ -257,10 +257,10 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
   <h1>8 ฟีเจอร์ในแอป ROO<br>ลูกค้าเห็นอะไร · กดตรงไหน · เราตอบยังไง</h1>
   <p>หน้านี้เอาไว้เปิดให้เซลล์ดูรอบเดียวจบ — ทุกภาพคือหน้าตาจริงที่ลูกค้าเห็นในแอป ไม่ใช่ภาพร่าง</p>
   <div class="hero-pills">
-    <span class="hpill">แอป <b>v4.58</b></span>
+    <span class="hpill">แอป <b>v4.60</b></span>
     <span class="hpill">หลังบ้าน <b>v2.20</b></span>
     <span class="hpill">ข้อมูล ณ <b>6 ก.ย. 69</b></span>
-    <span class="hpill">เอกสาร <b>v1.1</b></span>
+    <span class="hpill">เอกสาร <b>v1.2</b></span>
   </div>
 </div></div>
 
@@ -268,9 +268,9 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
   <a href="#f1">🏪 ร้านค้าทำราคา</a>
   <a href="#f2">⚡ แฟลชเซล</a>
   <a href="#f3">🔒 รัตนล็อกดีล</a>
-  <a href="#f4">✨ สินค้าแนะนำ</a>
-  <a href="#f5">💛 สินค้าที่สนใจ</a>
-  <a href="#f6">💡 แนะนำสินค้า</a>
+  <a href="#f4">💡 แนะนำสินค้า</a>
+  <a href="#f5">✨ ของน่าสั่งเพิ่ม</a>
+  <a href="#f6">💛 สินค้าที่สนใจ</a>
   <a href="#f7">💹 การปรับราคา</a>
   <a href="#f8">🌐 แปลภาษา</a>
   <a href="#sum">📋 ตารางสรุป</a>
@@ -290,8 +290,8 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
     <span class="lg">💛 กดแล้ว “ไม่ใช่” การสั่งซื้อ</span>
   </div>
   <div class="note warn" style="margin-top:13px"><b>⚠️ มี 2 ชื่อที่คล้ายกันมาก อ่านให้ดี</b>
-    <b>✨ สินค้าแนะนำ</b> (หัวข้อ 4) = <b>เราแนะนำให้ลูกค้า</b> — ของที่เรามีในคลัง C4 · &nbsp;
-    <b>💡 แนะนำสินค้า</b> (หัวข้อ 6) = <b>ลูกค้าแนะนำมาให้เรา</b> — ของที่เราไม่มีขายเลย</div>
+    <b>💡 แนะนำสินค้า</b> (หัวข้อ 4) = <b>ลูกค้าแนะนำมาให้เรา</b> — ของที่<b>เราไม่มีขายเลย</b> · &nbsp;
+    <b>✨ ของน่าสั่งเพิ่ม</b> (หัวข้อ 5) = <b>เราแนะนำให้ลูกค้า</b> — ของที่เรามีในคลัง C4 แต่ร้านยังสั่งไม่ได้</div>
 </div>
 
 
@@ -551,189 +551,10 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
 </section>
 
 
-<!-- ══════════ 4. สินค้าแนะนำ ══════════ -->
+<!-- ══════════ 4. แนะนำสินค้า (ลูกค้าแนะนำมาให้เรา) ══════════ -->
 <section class="feat" id="f4">
   <div class="f-head">
     <div class="f-num">4</div>
-    <div class="f-ttl"><h2>✨ สินค้าแนะนำ <span style="font-size:12.5px;font-weight:600;color:#a9b6d4">(เราแนะนำให้ลูกค้า)</span></h2><div class="sub">ของขายดีจากคลัง C4 ที่ร้านคลัง W1/W2/W3 ยังสั่งไม่ได้ — คนละตัวกับ 💡 แนะนำสินค้า (หัวข้อ 6)</div></div>
-    <span class="f-status st-on">● เปิดใช้อยู่</span>
-  </div>
-  <div class="f-body">
-    <div>
-      <div class="blk">
-        <h4>ปัญหาที่แก้</h4>
-        <p>ของหลายตัวมีเก็บอยู่<b>เฉพาะคลัง C4</b> ร้านที่รับของจากคลัง W1/W2/W3 เลย<b>ไม่เห็นเลยว่ามีขาย</b> — ร้านคลัง W1 ร้านเดียวมองไม่เห็นของถึง <b>9,253 ตัว</b></p>
-      </div>
-      <div class="blk">
-        <h4>เอามาโชว์ทั้งหมดไม่ได้ เลยคัดด้วยยอดขาย</h4>
-        <ul>
-          <li>ต้องเป็นของที่ <b>C4 มีของจริง</b> (สต๊อกมากกว่า 0)</li>
-          <li>และ <b>ขายเฉลี่ย 60 วัน ≥ 1 ลัง</b> → เหลือประมาณ <b>450–500 ตัว</b> ที่ขายดีจริง</li>
-          <li>เรียง<b>ขายดีที่สุดขึ้นก่อน</b> · ผ่านด่านเดิมครบ (ของที่จัดซื้อสั่งปิด / เหล้าข้ามเขต / ของแถมล้วน ไม่ขึ้น)</li>
-        </ul>
-      </div>
-      <div class="blk">
-        <h4>ลูกค้าเห็นตรงไหนบ้าง (2 ที่)</h4>
-        <div class="steps">
-          <div class="step"><span class="n">1</span><span class="t"><b>ท้ายหน้าสินค้าทุกหน้า</b> (หน้าหลัก / เลือกหมวด / ผลค้นหา) — มีเส้นประคั่นชัดเจน โชว์ 12 ตัว แล้วมีปุ่มดูทั้งหมด</span></div>
-          <div class="step"><span class="n">2</span><span class="t">แท็บ <b>✨ สินค้าแนะนำ</b> ในหน้า <b>🔔 อัปเดตสินค้า</b> (แถบล่าง) — ดูรวมทั้งหมด</span></div>
-        </div>
-      </div>
-      <div class="note tip"><b>💡 อยู่ล่างสุดเสมอ ไม่รบกวนของที่สั่งได้</b>
-        ของที่ร้าน<b>สั่งได้จริง</b>ยังอยู่บนเหมือนเดิมทุกประการ ตัวแนะนำอยู่ใต้เส้นประเสมอ ลูกค้าไม่สับสนว่ากดสั่งได้หรือไม่ได้</div>
-      <div class="note warn"><b>⚠️ ใครไม่เห็น</b>ร้านคลัง <b>W4 ไม่เห็น</b> (เพราะสั่งของ C4 ได้อยู่แล้ว) · ยังไม่ล็อกอินก็ไม่เห็น · บัญชีหัวร้านไม่เห็น</div>
-      <div class="where">📍 <b>เปิด/ปิดที่:</b> ไฟล์ ROO → ชีท <b>ตั้งค่าแอป</b> แถว <b>สินค้าแนะนำ</b> · ช่อง <code>ค่า</code> = เกณฑ์ลัง/60 วัน (ใส่ 1 = ~500 ตัว, ใส่ 3 = ~160 ตัว) · มีผลใน 5 นาที</div>
-    </div>
-
-    <div class="ph-col">
-      <div class="ph-cap">ท้ายหน้าสินค้า — โซนใต้เส้นประ</div>
-      <div class="ph">
-        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
-        <div class="ph-body">
-          <div class="grid2" style="opacity:.5">
-            <div class="pcard"><div class="p-thumb" style="background:#eef5ff">🍜</div><div class="p-body"><div class="p-name">มาม่า ต้มยำกุ้ง 55ก.</div><div class="p-priceRow"><div class="p-price"><b>฿1,584</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
-            <div class="pcard"><div class="p-thumb" style="background:#fff3e8">🧃</div><div class="p-body"><div class="p-name">โฟโมสต์ โอเมก้า 180มล.</div><div class="p-priceRow"><div class="p-price"><b>฿325</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
-          </div>
-          <div class="int-head"><div class="int-box"><span class="ic">🛒</span><div style="flex:1"><b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b></div></div></div>
-          <div class="grid2" style="margin-top:10px">
-            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
-              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
-                <div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div>
-                <button class="int-btn">♡ สนใจ</button></div></div>
-            <div class="pcard"><div class="p-thumb" style="background:#eefaf0">🍚<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
-              <div class="p-body"><div class="p-name">ข้าวหอมมะลิ ฉัตร 5กก.</div>
-                <div class="p-intprice"><b>฿1,180</b><small>/ลังx5</small></div>
-                <button class="int-btn on">✓ บอกแล้ว</button></div></div>
-          </div>
-          <button class="int-more">ดูทั้งหมด 445 รายการ →</button>
-        </div>
-      </div>
-
-      <div class="ph-cap">แท็บ ✨ ในหน้า 🔔 อัปเดตสินค้า</div>
-      <div class="ph">
-        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
-        <div class="ph-body">
-          <div class="seg-tabs">
-            <div class="seg-tab">🎁 โปรโมชั่น</div><div class="seg-tab">🆕 สินค้าใหม่</div>
-            <div class="seg-tab">💹 ปรับราคา</div><div class="seg-tab on">✨ สินค้าแนะนำ</div>
-          </div>
-          <div class="int-box" style="margin-bottom:10px"><span class="ic">✨</span><div style="flex:1">
-            <b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b>
-            <small>รวมของขายดีจากคลังอื่น ที่ร้านคุณยังสั่งไม่ได้</small></div></div>
-          <div class="grid2">
-            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
-              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div><div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div><button class="int-btn">♡ สนใจ</button></div></div>
-            <div class="pcard"><div class="p-thumb" style="background:#fff6e8">🍪<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
-              <div class="p-body"><div class="p-name">บิสชิน บลูเบอร์รี่ 22ก.</div><div class="p-intprice"><b>฿438</b><small>/ลังx24</small></div><button class="int-btn">♡ สนใจ</button></div></div>
-          </div>
-        </div>
-        <div class="ph-nav"><div><span>🏠</span>หน้าหลัก</div><div class="on"><span>🔔</span>อัปเดตสินค้า</div><div><span>🛒</span>ตะกร้า</div><div><span>📋</span>ออเดอร์</div><div><span>👤</span>โปรไฟล์</div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-
-<!-- ══════════ 5. สินค้าที่สนใจ ══════════ -->
-<section class="feat" id="f5">
-  <div class="f-head">
-    <div class="f-num">5</div>
-    <div class="f-ttl"><h2>💛 สินค้าที่สนใจ (ปุ่ม ♡)</h2><div class="sub">ลูกค้าบอกความต้องการ → เข้าชีทให้จัดซื้อตัดสินใจโอนของ</div></div>
-    <span class="f-status st-on">● เปิดใช้อยู่</span>
-  </div>
-  <div class="f-body">
-    <div>
-      <div class="blk">
-        <h4>คืออะไร — และ “ไม่ใช่” อะไร</h4>
-        <p>ปุ่ม <b>♡ สนใจ</b> คือการ<b>บอกความต้องการล่วงหน้า</b> ไม่ใช่การสั่งซื้อ — <b>ไม่เข้าตะกร้า ไม่ขึ้นบิล ไม่มีค่าใช้จ่าย ไม่ผูกมัดอะไรทั้งสิ้น</b> ต้องย้ำประโยคนี้กับร้านให้ชัด</p>
-      </div>
-      <div class="blk">
-        <h4>ลูกค้ากดยังไง</h4>
-        <div class="steps">
-          <div class="step"><span class="n">1</span><span class="t">แตะการ์ดในโซน “ยังไม่มีที่ร้าน” → เข้าหน้ารายละเอียดแบบพิเศษ (<b>ไม่มีปุ่มใส่ตะกร้า</b>)</span></div>
-          <div class="step"><span class="n">2</span><span class="t">เห็น<b>ราคาลังอย่างเดียว</b> + หมายเหตุ “ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง”</span></div>
-          <div class="step"><span class="n">3</span><span class="t">ใส่ <b>จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง</b> (ไม่ใส่ก็ได้)</span></div>
-          <div class="step"><span class="n">4</span><span class="t">กด <b>♡ สนใจสินค้านี้</b> → ปุ่มบนการ์ดเปลี่ยนเป็น <b>✓ บอกแล้ว</b> · กด<b>ยกเลิก</b>ได้ตลอด</span></div>
-        </div>
-      </div>
-      <div class="blk">
-        <h4>ข้อมูลไปไหนต่อ</h4>
-        <ul>
-          <li>ชีท <b>สินค้าสนใจ</b> — <b>1 แถว / 1 ร้าน / 1 สินค้า</b> กดซ้ำ = อัปเดตแถวเดิม (เก็บว่ากดกี่ครั้ง, ล่าสุดกี่ลัง) ไม่ทำแถวบวม</li>
-          <li>ชีท <b>สรุปสินค้าสนใจ</b> — รวมให้อัตโนมัติ: สินค้านี้<b>กี่ร้านสนใจ · รวมกี่ลัง · คลังปลายทาง · สต๊อก C4 · ขายเฉลี่ย</b> → จัดซื้อเปิดแท็บเดียวตัดสินใจได้เลยว่าคุ้มโอนไหม</li>
-          <li>มีช่อง <b>สถานะ</b> ให้ติ๊ก: ใหม่ / กำลังตรวจ / โอนของแล้ว / ไม่ทำ</li>
-        </ul>
-      </div>
-      <div class="note tip"><b>🎯 นี่คือจุดที่เซลล์ช่วยได้มากที่สุด</b>
-        ยิ่งชวนร้านกด ♡ เยอะ ยิ่งมีน้ำหนักไปบอกจัดซื้อว่า<b>ควรโอนของอะไรเข้าคลังเรา</b> — จากเดิมที่ต้องเดา กลายเป็นมีตัวเลขจริงว่า “ของตัวนี้ 12 ร้านอยากได้ รวม 40 ลัง”</div>
-      <div class="note warn"><b>⏭️ กำลังจะทำต่อ (เฟส 2)</b>พอจัดซื้อโอนของเข้าคลังแล้ว ระบบจะเด้ง<b>ไลน์ OA</b> ไปบอกเฉพาะร้านที่เคยกดสนใจตัวนั้นว่า “สินค้ามาแล้ว สนใจสั่งไหม”</div>
-      <div class="where">📍 <b>ดูข้อมูลที่:</b> ไฟล์ ROO → แท็บ <b>สินค้าสนใจ</b> (รายละเอียดรายร้าน) และ <b>สรุปสินค้าสนใจ</b> (มุมมองจัดซื้อ)</div>
-    </div>
-
-    <div class="ph-col">
-      <div class="ph-cap">หน้าสินค้าแบบ “สนใจ” — ก่อนกด</div>
-      <div class="ph">
-        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
-        <div class="ph-body">
-          <div class="pd">
-            <div class="pd-img">🧴</div>
-            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
-            <div class="pd-meta">ซันไลต์ • ของใช้ในครัวเรือน</div>
-            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
-            <div style="font-size:10px;color:#6b7896;margin-top:2px">ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง</div>
-            <div class="pd-int">
-              <div class="lbl">จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง <span>(ไม่ใส่ก็ได้)</span></div>
-              <div style="display:flex;align-items:center;gap:9px">
-                <div class="stepper"><button>−</button><span>2</span><button>+</button></div>
-                <div style="font-size:10.5px;color:#6b7896">ลัง / ครั้ง</div>
-              </div>
-            </div>
-            <button class="btn-gold">♡ สนใจสินค้านี้</button>
-            <div class="txt-mini">กดแล้วยังไม่ใช่การสั่งซื้อ · ไม่มีค่าใช้จ่าย</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="ph-cap">หลังกด — ยกเลิกได้</div>
-      <div class="ph">
-        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
-        <div class="ph-body">
-          <div class="pd">
-            <div class="pd-img">🧴</div>
-            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
-            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
-            <div class="int-ok"><span style="font-size:15px">✓</span><div style="flex:1">
-              <b>รับเรื่องแล้ว ขอบคุณค่ะ</b>
-              <small>เราบันทึกไว้ว่าร้านคุณสนใจ 2 ลัง · ทีมจัดซื้อจะดูให้</small></div></div>
-            <button class="int-more" style="margin:0">ยกเลิกความสนใจ</button>
-          </div>
-        </div>
-      </div>
-
-      <div style="width:300px;max-width:100%">
-        <div class="ph-cap" style="margin-bottom:7px">สิ่งที่จัดซื้อเห็นในชีท “สรุปสินค้าสนใจ”</div>
-        <div style="background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;font-size:10.5px">
-          <div style="background:var(--navy);color:#fff;font-weight:800;padding:6px 9px">สรุปสินค้าสนใจ</div>
-          <div style="padding:9px 10px;line-height:1.9;color:#3d4a68">
-            <div><b>สินค้า</b> · ซันไลต์ น้ำยาล้างจาน 900มล.</div>
-            <div><b>กี่ร้านสนใจ</b> · 12 ร้าน</div>
-            <div><b>รวมที่อยากได้</b> · 40 ลัง / ครั้ง</div>
-            <div><b>คลังปลายทาง</b> · W1</div>
-            <div><b>สต๊อกต้นทาง C4</b> · 220 ลัง</div>
-            <div><b>ขายเฉลี่ย 60 วัน</b> · 31 ลัง</div>
-            <div><b>สถานะรวม</b> · <span style="background:#fff4d9;color:#8a6412;padding:1px 8px;border-radius:99px;font-weight:800">กำลังตรวจ</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-
-<!-- ══════════ 6. แนะนำสินค้า ══════════ -->
-<section class="feat" id="f6">
-  <div class="f-head">
-    <div class="f-num">6</div>
     <div class="f-ttl"><h2>💡 แนะนำสินค้า <span style="font-size:12.5px;font-weight:600;color:#a9b6d4">(ลูกค้าแนะนำมาให้เรา)</span></h2><div class="sub">ลูกค้าเจอของที่เรายังไม่มีขาย → ยิงบาร์โค้ด ถ่ายรูป ส่งเข้าจัดซื้อ</div></div>
     <span class="f-status st-on">● เปิดใช้อยู่</span>
   </div>
@@ -742,10 +563,10 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
       <div class="note warn" style="margin-top:0"><b>⚠️ 2 ชื่อนี้คนละเรื่องกัน — จำให้แม่นก่อนไปคุยกับร้าน</b>
         <table style="width:100%;min-width:0;font-size:13px;margin-top:7px">
           <tbody style="display:table-row-group">
-          <tr><td style="border:0;padding:3px 0;width:120px"><b>✨ สินค้าแนะนำ</b><br><span style="font-size:11.5px">(หัวข้อ 4)</span></td>
-              <td style="border:0;padding:3px 0"><b>เราแนะนำให้ลูกค้า</b> — ของที่เรามีอยู่ในคลัง C4 แต่ร้านยังสั่งไม่ได้ · ลูกค้ากด ♡ บอกว่าอยากได้</td></tr>
-          <tr><td style="border:0;padding:3px 0"><b>💡 แนะนำสินค้า</b><br><span style="font-size:11.5px">(หัวข้อนี้)</span></td>
+          <tr><td style="border:0;padding:3px 0;width:130px"><b>💡 แนะนำสินค้า</b><br><span style="font-size:11.5px">(หัวข้อนี้)</span></td>
               <td style="border:0;padding:3px 0"><b>ลูกค้าแนะนำมาให้เรา</b> — ของที่<b>เราไม่มีขายเลย</b> ลูกค้าเห็นที่อื่นแล้วอยากให้เราสั่งเข้ามา</td></tr>
+          <tr><td style="border:0;padding:3px 0"><b>✨ ของน่าสั่งเพิ่ม</b><br><span style="font-size:11.5px">(หัวข้อ 5)</span></td>
+              <td style="border:0;padding:3px 0"><b>เราแนะนำให้ลูกค้า</b> — ของที่เรามีอยู่ในคลัง C4 แต่ร้านยังสั่งไม่ได้ · ลูกค้ากด ♡ บอกว่าอยากได้</td></tr>
           </tbody>
         </table>
       </div>
@@ -838,6 +659,185 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
             <div style="font-size:30px">✅</div>
             <div style="font-size:12.5px;font-weight:800;color:#a8862f;margin-top:4px">ร้านคุณเคยแนะนำสินค้านี้แล้ว</div>
             <div style="font-size:10.5px;color:var(--muted)">ทางร้านรับเรื่องไว้แล้ว ไม่ต้องส่งซ้ำครับ</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 5. ของน่าสั่งเพิ่ม ══════════ -->
+<section class="feat" id="f5">
+  <div class="f-head">
+    <div class="f-num">5</div>
+    <div class="f-ttl"><h2>✨ ของน่าสั่งเพิ่ม <span style="font-size:12.5px;font-weight:600;color:#a9b6d4">(เราแนะนำให้ลูกค้า)</span></h2><div class="sub">ของขายดีจากคลัง C4 ที่ร้านคลัง W1/W2/W3 ยังสั่งไม่ได้ — คนละตัวกับ 💡 แนะนำสินค้า (หัวข้อ 4)</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>ปัญหาที่แก้</h4>
+        <p>ของหลายตัวมีเก็บอยู่<b>เฉพาะคลัง C4</b> ร้านที่รับของจากคลัง W1/W2/W3 เลย<b>ไม่เห็นเลยว่ามีขาย</b> — ร้านคลัง W1 ร้านเดียวมองไม่เห็นของถึง <b>9,253 ตัว</b></p>
+      </div>
+      <div class="blk">
+        <h4>เอามาโชว์ทั้งหมดไม่ได้ เลยคัดด้วยยอดขาย</h4>
+        <ul>
+          <li>ต้องเป็นของที่ <b>C4 มีของจริง</b> (สต๊อกมากกว่า 0)</li>
+          <li>และ <b>ขายเฉลี่ย 60 วัน ≥ 1 ลัง</b> → เหลือประมาณ <b>450–500 ตัว</b> ที่ขายดีจริง</li>
+          <li>เรียง<b>ขายดีที่สุดขึ้นก่อน</b> · ผ่านด่านเดิมครบ (ของที่จัดซื้อสั่งปิด / เหล้าข้ามเขต / ของแถมล้วน ไม่ขึ้น)</li>
+        </ul>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้าเห็นตรงไหนบ้าง (2 ที่)</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t"><b>ท้ายหน้าสินค้าทุกหน้า</b> (หน้าหลัก / เลือกหมวด / ผลค้นหา) — มีเส้นประคั่นชัดเจน โชว์ 12 ตัว แล้วมีปุ่มดูทั้งหมด</span></div>
+          <div class="step"><span class="n">2</span><span class="t">แท็บ <b>✨ ของน่าสั่งเพิ่ม</b> ในหน้า <b>🔔 อัปเดตสินค้า</b> (แถบล่าง) — ดูรวมทั้งหมด</span></div>
+        </div>
+      </div>
+      <div class="note tip"><b>💡 อยู่ล่างสุดเสมอ ไม่รบกวนของที่สั่งได้</b>
+        ของที่ร้าน<b>สั่งได้จริง</b>ยังอยู่บนเหมือนเดิมทุกประการ ตัวแนะนำอยู่ใต้เส้นประเสมอ ลูกค้าไม่สับสนว่ากดสั่งได้หรือไม่ได้</div>
+      <div class="note warn"><b>⚠️ ใครไม่เห็น</b>ร้านคลัง <b>W4 ไม่เห็น</b> (เพราะสั่งของ C4 ได้อยู่แล้ว) · ยังไม่ล็อกอินก็ไม่เห็น · บัญชีหัวร้านไม่เห็น</div>
+      <div class="where">📍 <b>เปิด/ปิดที่:</b> ไฟล์ ROO → ชีท <b>ตั้งค่าแอป</b> แถว <b>สินค้าแนะนำ</b> <span style="font-size:11.5px">(ชื่อแถวในชีทยังเป็นชื่อเดิม ไม่ได้เปลี่ยนตามแท็บ)</span> · ช่อง <code>ค่า</code> = เกณฑ์ลัง/60 วัน (ใส่ 1 = ~500 ตัว, ใส่ 3 = ~160 ตัว) · มีผลใน 5 นาที</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">ท้ายหน้าสินค้า — โซนใต้เส้นประ</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="grid2" style="opacity:.5">
+            <div class="pcard"><div class="p-thumb" style="background:#eef5ff">🍜</div><div class="p-body"><div class="p-name">มาม่า ต้มยำกุ้ง 55ก.</div><div class="p-priceRow"><div class="p-price"><b>฿1,584</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#fff3e8">🧃</div><div class="p-body"><div class="p-name">โฟโมสต์ โอเมก้า 180มล.</div><div class="p-priceRow"><div class="p-price"><b>฿325</b><small>/ลัง</small></div><button class="p-add">+</button></div></div></div>
+          </div>
+          <div class="int-head"><div class="int-box"><span class="ic">🛒</span><div style="flex:1"><b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b></div></div></div>
+          <div class="grid2" style="margin-top:10px">
+            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+                <div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div>
+                <button class="int-btn">♡ สนใจ</button></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#eefaf0">🍚<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ข้าวหอมมะลิ ฉัตร 5กก.</div>
+                <div class="p-intprice"><b>฿1,180</b><small>/ลังx5</small></div>
+                <button class="int-btn on">✓ บอกแล้ว</button></div></div>
+          </div>
+          <button class="int-more">ดูทั้งหมด 445 รายการ →</button>
+        </div>
+      </div>
+
+      <div class="ph-cap">แท็บ ✨ ของน่าสั่งเพิ่ม (ในหน้า 🔔)</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="seg-tabs">
+            <div class="seg-tab">🎁 โปรโมชั่น</div><div class="seg-tab">🆕 สินค้าใหม่</div>
+            <div class="seg-tab">💹 ปรับราคา</div><div class="seg-tab on">✨ ของน่าสั่งเพิ่ม</div>
+          </div>
+          <div class="int-box" style="margin-bottom:10px"><span class="ic">✨</span><div style="flex:1">
+            <b>ยังไม่มีที่ร้าน แต่ถ้าอยากได้ กด “สนใจ” ไว้ได้เลย 💛</b>
+            <small>รวมของขายดีจากคลังอื่น ที่ร้านคุณยังสั่งไม่ได้</small></div></div>
+          <div class="grid2">
+            <div class="pcard"><div class="p-thumb" style="background:#f6f0ff">🧴<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div><div class="p-intprice"><b>฿642</b><small>/ลังx12</small></div><button class="int-btn">♡ สนใจ</button></div></div>
+            <div class="pcard"><div class="p-thumb" style="background:#fff6e8">🍪<span class="p-inttag">ยังไม่มีที่ร้าน</span></div>
+              <div class="p-body"><div class="p-name">บิสชิน บลูเบอร์รี่ 22ก.</div><div class="p-intprice"><b>฿438</b><small>/ลังx24</small></div><button class="int-btn">♡ สนใจ</button></div></div>
+          </div>
+        </div>
+        <div class="ph-nav"><div><span>🏠</span>หน้าหลัก</div><div class="on"><span>🔔</span>อัปเดตสินค้า</div><div><span>🛒</span>ตะกร้า</div><div><span>📋</span>ออเดอร์</div><div><span>👤</span>โปรไฟล์</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════ 6. สินค้าที่สนใจ ══════════ -->
+<section class="feat" id="f6">
+  <div class="f-head">
+    <div class="f-num">6</div>
+    <div class="f-ttl"><h2>💛 สินค้าที่สนใจ (ปุ่ม ♡)</h2><div class="sub">ลูกค้าบอกความต้องการ → เข้าชีทให้จัดซื้อตัดสินใจโอนของ</div></div>
+    <span class="f-status st-on">● เปิดใช้อยู่</span>
+  </div>
+  <div class="f-body">
+    <div>
+      <div class="blk">
+        <h4>คืออะไร — และ “ไม่ใช่” อะไร</h4>
+        <p>ปุ่ม <b>♡ สนใจ</b> คือการ<b>บอกความต้องการล่วงหน้า</b> ไม่ใช่การสั่งซื้อ — <b>ไม่เข้าตะกร้า ไม่ขึ้นบิล ไม่มีค่าใช้จ่าย ไม่ผูกมัดอะไรทั้งสิ้น</b> ต้องย้ำประโยคนี้กับร้านให้ชัด</p>
+      </div>
+      <div class="blk">
+        <h4>ลูกค้ากดยังไง</h4>
+        <div class="steps">
+          <div class="step"><span class="n">1</span><span class="t">แตะการ์ดในโซน “ยังไม่มีที่ร้าน” → เข้าหน้ารายละเอียดแบบพิเศษ (<b>ไม่มีปุ่มใส่ตะกร้า</b>)</span></div>
+          <div class="step"><span class="n">2</span><span class="t">เห็น<b>ราคาลังอย่างเดียว</b> + หมายเหตุ “ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง”</span></div>
+          <div class="step"><span class="n">3</span><span class="t">ใส่ <b>จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง</b> (ไม่ใส่ก็ได้)</span></div>
+          <div class="step"><span class="n">4</span><span class="t">กด <b>♡ สนใจสินค้านี้</b> → ปุ่มบนการ์ดเปลี่ยนเป็น <b>✓ บอกแล้ว</b> · กด<b>ยกเลิก</b>ได้ตลอด</span></div>
+        </div>
+      </div>
+      <div class="blk">
+        <h4>ข้อมูลไปไหนต่อ</h4>
+        <ul>
+          <li>ชีท <b>สินค้าสนใจ</b> — <b>1 แถว / 1 ร้าน / 1 สินค้า</b> กดซ้ำ = อัปเดตแถวเดิม (เก็บว่ากดกี่ครั้ง, ล่าสุดกี่ลัง) ไม่ทำแถวบวม</li>
+          <li>ชีท <b>สรุปสินค้าสนใจ</b> — รวมให้อัตโนมัติ: สินค้านี้<b>กี่ร้านสนใจ · รวมกี่ลัง · คลังปลายทาง · สต๊อก C4 · ขายเฉลี่ย</b> → จัดซื้อเปิดแท็บเดียวตัดสินใจได้เลยว่าคุ้มโอนไหม</li>
+          <li>มีช่อง <b>สถานะ</b> ให้ติ๊ก: ใหม่ / กำลังตรวจ / โอนของแล้ว / ไม่ทำ</li>
+        </ul>
+      </div>
+      <div class="note tip"><b>🎯 นี่คือจุดที่เซลล์ช่วยได้มากที่สุด</b>
+        ยิ่งชวนร้านกด ♡ เยอะ ยิ่งมีน้ำหนักไปบอกจัดซื้อว่า<b>ควรโอนของอะไรเข้าคลังเรา</b> — จากเดิมที่ต้องเดา กลายเป็นมีตัวเลขจริงว่า “ของตัวนี้ 12 ร้านอยากได้ รวม 40 ลัง”</div>
+      <div class="note warn"><b>⏭️ กำลังจะทำต่อ (เฟส 2)</b>พอจัดซื้อโอนของเข้าคลังแล้ว ระบบจะเด้ง<b>ไลน์ OA</b> ไปบอกเฉพาะร้านที่เคยกดสนใจตัวนั้นว่า “สินค้ามาแล้ว สนใจสั่งไหม”</div>
+      <div class="where">📍 <b>ดูข้อมูลที่:</b> ไฟล์ ROO → แท็บ <b>สินค้าสนใจ</b> (รายละเอียดรายร้าน) และ <b>สรุปสินค้าสนใจ</b> (มุมมองจัดซื้อ)</div>
+    </div>
+
+    <div class="ph-col">
+      <div class="ph-cap">หน้าสินค้าแบบ “สนใจ” — ก่อนกด</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🧴</div>
+            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div class="pd-meta">ซันไลต์ • ของใช้ในครัวเรือน</div>
+            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
+            <div style="font-size:10px;color:#6b7896;margin-top:2px">ราคาประมาณ · ยืนยันอีกทีตอนของเข้าคลัง</div>
+            <div class="pd-int">
+              <div class="lbl">จำนวนลังประมาณ ที่ร้านซื้อ / ครั้ง <span>(ไม่ใส่ก็ได้)</span></div>
+              <div style="display:flex;align-items:center;gap:9px">
+                <div class="stepper"><button>−</button><span>2</span><button>+</button></div>
+                <div style="font-size:10.5px;color:#6b7896">ลัง / ครั้ง</div>
+              </div>
+            </div>
+            <button class="btn-gold">♡ สนใจสินค้านี้</button>
+            <div class="txt-mini">กดแล้วยังไม่ใช่การสั่งซื้อ · ไม่มีค่าใช้จ่าย</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ph-cap">หลังกด — ยกเลิกได้</div>
+      <div class="ph">
+        <div class="ph-hd"><div class="lg2">R</div><div class="nm"><b>ร้านสมชายพาณิชย์</b><small>คลัง W1</small></div></div>
+        <div class="ph-body">
+          <div class="pd">
+            <div class="pd-img">🧴</div>
+            <div class="pd-name">ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div class="pd-price">฿642 <span>/ ลังx12</span></div>
+            <div class="int-ok"><span style="font-size:15px">✓</span><div style="flex:1">
+              <b>รับเรื่องแล้ว ขอบคุณค่ะ</b>
+              <small>เราบันทึกไว้ว่าร้านคุณสนใจ 2 ลัง · ทีมจัดซื้อจะดูให้</small></div></div>
+            <button class="int-more" style="margin:0">ยกเลิกความสนใจ</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="width:300px;max-width:100%">
+        <div class="ph-cap" style="margin-bottom:7px">สิ่งที่จัดซื้อเห็นในชีท “สรุปสินค้าสนใจ”</div>
+        <div style="background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;font-size:10.5px">
+          <div style="background:var(--navy);color:#fff;font-weight:800;padding:6px 9px">สรุปสินค้าสนใจ</div>
+          <div style="padding:9px 10px;line-height:1.9;color:#3d4a68">
+            <div><b>สินค้า</b> · ซันไลต์ น้ำยาล้างจาน 900มล.</div>
+            <div><b>กี่ร้านสนใจ</b> · 12 ร้าน</div>
+            <div><b>รวมที่อยากได้</b> · 40 ลัง / ครั้ง</div>
+            <div><b>คลังปลายทาง</b> · W1</div>
+            <div><b>สต๊อกต้นทาง C4</b> · 220 ลัง</div>
+            <div><b>ขายเฉลี่ย 60 วัน</b> · 31 ลัง</div>
+            <div><b>สถานะรวม</b> · <span style="background:#fff4d9;color:#8a6412;padding:1px 8px;border-radius:99px;font-weight:800">กำลังตรวจ</span></div>
           </div>
         </div>
       </div>
@@ -946,7 +946,7 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
       <div class="note warn"><b>⚠️ บอกลูกค้าไว้ก่อน</b>
         ตัวแปลเป็นของ Google — มัน<b>แปลชื่อสินค้าด้วย</b> บางชื่ออ่านแล้วแปลก ๆ ให้ดู<b>รูปสินค้ากับบาร์โค้ด</b>ประกอบ หรือสลับกลับเป็นไทยตอนจะยืนยันบิล</div>
       <div class="note tip"><b>💡 ปุ่มข้าง ๆ ปุ่มโลก</b>
-        ปุ่ม <b>💡 แนะนำสินค้า</b> อยู่ตรงนี้ — รายละเอียดอยู่ที่ <b>หัวข้อ 6</b></div>
+        ปุ่ม <b>💡 แนะนำสินค้า</b> อยู่ตรงนี้ — รายละเอียดอยู่ที่ <b>หัวข้อ 4</b></div>
       <div class="where">📍 ไม่ต้องตั้งค่าอะไร มีให้ทุกคนอยู่แล้ว รวมถึงคนที่ยังไม่ล็อกอิน</div>
     </div>
 
@@ -1009,25 +1009,25 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
   <td>ชีท <b>Promotion</b> (deal lock)</td>
 </tr>
 <tr>
-  <td><b>✨ สินค้าแนะนำ</b></td>
-  <td>ท้ายทุกหน้าสินค้า (ใต้เส้นประ) + แท็บใน 🔔 อัปเดตสินค้า</td>
-  <td><span class="pill who">🏬 W1/W2/W3 · ไม่รวม W4</span></td>
-  <td>💛 ดูอย่างเดียว สั่งไม่ได้</td>
-  <td>ชีท <b>ตั้งค่าแอป</b> → สินค้าแนะนำ</td>
-</tr>
-<tr>
-  <td><b>💛 สินค้าที่สนใจ</b></td>
-  <td>ปุ่ม ♡ บนการ์ด + หน้ารายละเอียดแบบไม่มีตะกร้า</td>
-  <td><span class="pill who">🏬 เหมือนข้อบน</span></td>
-  <td>💛 <b>ไม่ใช่การสั่งซื้อ</b> · ลงชีท สินค้าสนใจ + สรุป</td>
-  <td>ชีท <b>สินค้าสนใจ / สรุปสินค้าสนใจ</b></td>
-</tr>
-<tr>
   <td><b>💡 แนะนำสินค้า</b></td>
   <td>ยิงบาร์โค้ดแล้วไม่เจอ · ปุ่มในหน้าโปรไฟล์</td>
   <td><span class="pill who">👁️ ล็อกอินแล้ว · ทุกคลัง</span></td>
   <td>💛 เสนอของที่<b>เราไม่มีขาย</b> · ไม่ใช่การสั่งซื้อ</td>
   <td>ชีท <b>สินค้าแนะนำ</b></td>
+</tr>
+<tr>
+  <td><b>✨ ของน่าสั่งเพิ่ม</b></td>
+  <td>ท้ายทุกหน้าสินค้า (ใต้เส้นประ) + แท็บใน 🔔 อัปเดตสินค้า</td>
+  <td><span class="pill who">🏬 W1/W2/W3 · ไม่รวม W4</span></td>
+  <td>💛 ดูอย่างเดียว สั่งไม่ได้</td>
+  <td>ชีท <b>ตั้งค่าแอป</b> → แถว <b>สินค้าแนะนำ</b> <span style="font-size:11px">(ชื่อแถวเดิม)</span></td>
+</tr>
+<tr>
+  <td><b>💛 สินค้าที่สนใจ</b></td>
+  <td>ปุ่ม ♡ บนการ์ด + หน้ารายละเอียดแบบไม่มีตะกร้า</td>
+  <td><span class="pill who">🏬 เหมือนแถวบน</span></td>
+  <td>💛 <b>ไม่ใช่การสั่งซื้อ</b> · ลงชีท สินค้าสนใจ + สรุป</td>
+  <td>ชีท <b>สินค้าสนใจ / สรุปสินค้าสนใจ</b></td>
 </tr>
 <tr>
   <td><b>💹 การปรับราคา</b></td>
@@ -1074,7 +1074,7 @@ h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var
 </div>
 
 <div class="foot">
-  เอกสารบรีฟทีมขาย ROO · v1.0 · จัดทำ 6 ก.ย. 2569 · อ้างอิงแอปเวอร์ชัน v4.58 / หลังบ้าน v2.20<br>
+  เอกสารบรีฟทีมขาย ROO · v1.0 · จัดทำ 6 ก.ย. 2569 · อ้างอิงแอปเวอร์ชัน v4.60 / หลังบ้าน v2.20<br>
   ฟีเจอร์อาจถูกเปิด-ปิดได้จากชีท “ตั้งค่าแอป” — ถ้าลูกค้าบอกว่าไม่เห็น ให้เช็คชีทนี้ก่อน
 </div>
 
