@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.21: 📊 คอลัมน์ "สถานะรวม" ในแท็บสรุปสินค้าสนใจ — dropdown + รวมสถานะรายร้านให้เอง (จัดซื้อเปิดแท็บเดียวเห็นว่าทำถึงไหน)
  *   v2.18: 💛 แท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ" — ลูกค้ากด ♡ ของคลัง C4 ที่ร้านยังสั่งไม่ได้ (แอป v4.56)
  *   v2.17: 🔌 แท็บ "ตั้งค่าแอป" — แอดมินเปิด/ปิดฟีเจอร์เองในชีท ไม่ต้อง deploy (เริ่มที่ ปรับราคา)
  *   v2.16: 🐛 ping เขียนแบบ "เติม ไม่ทับ" (ส่งมาว่าง = เก็บของเดิม) ไม่งั้นเบอร์/uid ที่เคยรู้หายแล้วเกิดแถวซ้ำ
@@ -370,6 +371,7 @@ function doPost(e) {
     if (data.action === 'interest') return json(handleInterest(data));       /* 💛 v2.18: ลูกค้ากดสนใจสินค้า */
     if (data.action === 'intDel') return json(intDeleteRows_(data));         /* 💛 v2.18: ล้างแถวทดสอบ */
     if (data.action === 'setupInterest') return json(setupInterestSheets()); /* 💛 v2.18 */
+    if (data.action === 'intSumStatus') return json(intSyncSumStatus_());    /* 📊 v2.21: เติมสถานะรวมในแท็บสรุป */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
@@ -442,7 +444,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.20-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.21-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2560,15 +2562,39 @@ function ensureIntSheet_(ss){
   }
   return sh;
 }
+/* 📊 v2.21 — dropdown ของคอลัมน์ "สถานะรวม" (คอลัมน์ที่ 12) ในแท็บสรุป
+   ใช้ตัวเลือกชุดเดียวกับคอลัมน์ "สถานะ" ในแท็บรายละเอียด จะได้ไม่ต้องจำ 2 ชุด */
+function _intSumDV_(sh, r1, n){
+  try {
+    var start = r1 || 2;
+    var rows = n || Math.max(1, sh.getMaxRows() - start + 1);
+    sh.getRange(start, 12, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(INT_STATUS, true).setAllowInvalid(true).build());
+  } catch(e){}
+}
+/* รวมสถานะของทุกร้านที่กดสินค้าตัวเดียวกัน → เหลือสถานะเดียวให้จัดซื้อดู
+   ครบทุกร้าน 'โอนของแล้ว' = จบจริง · ครบทุกร้าน 'ไม่ทำ' = ตัดจบ
+   มีร้านไหนเริ่มขยับแล้ว (กำลังตรวจ/โอนของแล้วบางร้าน) = 'กำลังตรวจ' · นอกนั้น = 'ใหม่' */
+function _intRollStatus_(list){
+  list = list || [];
+  var n = list.length; if (!n) return 'ใหม่';
+  var c = {};
+  for (var i = 0; i < n; i++) { var s = String(list[i]||'').trim() || 'ใหม่'; c[s] = (c[s]||0) + 1; }
+  if (c['โอนของแล้ว'] === n) return 'โอนของแล้ว';
+  if (c['ไม่ทำ'] === n) return 'ไม่ทำ';
+  if (c['กำลังตรวจ'] || c['โอนของแล้ว']) return 'กำลังตรวจ';
+  return 'ใหม่';
+}
 function ensureIntSum_(ss){
   var sh = ss.getSheetByName(INT_SUM_NAME);
-  if (sh) { _intFixHead_(sh, INT_SUM_HEAD); return sh; }
+  if (sh) { _intFixHead_(sh, INT_SUM_HEAD); _intSumDV_(sh); return sh; }   /* v2.21: ชีทเก่าก็ได้ dropdown ด้วย */
   if (!sh) {
     sh = ss.insertSheet(INT_SUM_NAME);
     sh.getRange(1,1,1,INT_SUM_HEAD.length).setValues([INT_SUM_HEAD])
       .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
     sh.setFrozenRows(1);
     sh.setColumnWidth(1,300); sh.setColumnWidth(12,150);
+    _intSumDV_(sh);
   }
   return sh;
 }
@@ -2641,7 +2667,7 @@ function _intRebuildSum_(ss, name){
     var sh = ss.getSheetByName(INT_SHEET_NAME); if (!sh) return;
     var sum = ensureIntSum_(ss);
     var last = sh.getLastRow();
-    var shops = {}, qty = 0, latest = '', brand = '', cat = '', price = '', srcWh = '', stock = '', avg = '', wh = {};
+    var shops = {}, qty = 0, latest = '', brand = '', cat = '', price = '', srcWh = '', stock = '', avg = '', wh = {}, sts = [];
     if (last > 1) {
       var v = sh.getRange(2,1,last-1,INT_HEAD.length).getValues();
       for (var i = 0; i < v.length; i++) {
@@ -2651,6 +2677,7 @@ function _intRebuildSum_(ss, name){
         var w = String(v[i][4]||'').trim(); if (w) wh[w] = (wh[w]||0)+1;
         brand = brand || v[i][8]; cat = cat || v[i][9]; price = price || v[i][10];
         srcWh = srcWh || v[i][12]; stock = (v[i][13] !== '' ? v[i][13] : stock); avg = (v[i][14] !== '' ? v[i][14] : avg);
+        sts.push(v[i][17]);                                   /* v2.21: สถานะรายร้าน → เอาไปรวมเป็น "สถานะรวม" */
         var dt = _pingWhen_(v[i][0]); if (dt > latest) latest = dt;
       }
     }
@@ -2668,9 +2695,15 @@ function _intRebuildSum_(ss, name){
     var at = ats.length ? ats[0] : -1;
     if (at > 0) old = sum.getRange(at,1,1,INT_SUM_HEAD.length).getValues()[0];
     if (!nShop) { if (at > 0) sum.deleteRow(at); return; }          // ไม่มีใครสนใจแล้ว = เอาออก
-    var row = [ name, brand, cat, price, nShop, qty, best, srcWh, stock, avg, latest, (at>0 ? (old[11]||'') : '') ];
-    if (at > 0) sum.getRange(at,1,1,INT_SUM_HEAD.length).setValues([row]);
-    else        sum.appendRow(row);
+    /* v2.21 สถานะรวม:
+       · ค่าที่จัดซื้อเลือกเอง (กำลังตรวจ/โอนของแล้ว/ไม่ทำ) = ของคน ห้ามทับ
+       · ว่าง หรือยังเป็น 'ใหม่' (= ยังไม่มีใครแตะ) → อัปเดตตามสถานะรายร้านให้เอง
+         จะได้ไม่ค้างเป็น "ใหม่" ทั้งที่ในแท็บรายละเอียดติ๊กไปแล้ว */
+    var keep = (at > 0 ? String(old[11]||'').trim() : '');
+    var st = (!keep || keep === 'ใหม่') ? _intRollStatus_(sts) : keep;
+    var row = [ name, brand, cat, price, nShop, qty, best, srcWh, stock, avg, latest, st ];
+    if (at > 0) { sum.getRange(at,1,1,INT_SUM_HEAD.length).setValues([row]); _intSumDV_(sum, at, 1); }
+    else        { sum.appendRow(row); _intSumDV_(sum, sum.getLastRow(), 1); }
   } catch(e) { try { Logger.log('[interest sum] ' + e); } catch(_){} }
 }
 
@@ -2696,9 +2729,44 @@ function intDeleteRows_(d){
     return { ok:true, deleted:done };
   } finally { try { if(lock) lock.releaseLock(); } catch(_){} }
 }
+/* 📊 v2.21 — เติม "สถานะรวม" ให้แถวที่ยังว่าง + ใส่ dropdown ทั้งคอลัมน์
+   ใช้กับแถวเก่าที่สร้างไว้ก่อน v2.21 (ตอนนั้นคอลัมน์นี้เว้นว่างไว้เฉย ๆ)
+   ⚠️ แถวที่จัดซื้อเลือกไว้แล้ว "ไม่แตะ" — เติมเฉพาะช่องว่าง */
+function intSyncSumStatus_(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(INT_SHEET_NAME);
+  var sum = ensureIntSum_(ss);
+  _intSumDV_(sum);
+  var byName = {};
+  if (sh && sh.getLastRow() > 1) {
+    var v = sh.getRange(2,1,sh.getLastRow()-1,INT_HEAD.length).getValues();
+    for (var i = 0; i < v.length; i++) {
+      var nm = String(v[i][7]||'').trim(); if (!nm) continue;
+      (byName[nm] = byName[nm] || []).push(v[i][17]);
+    }
+  }
+  var sLast = sum.getLastRow();
+  if (sLast < 2) return { ok:true, rows:0, filled:0 };
+  var sv = sum.getRange(2,1,sLast-1,INT_SUM_HEAD.length).getValues(), out = [], filled = 0;
+  for (var j = 0; j < sv.length; j++) {
+    var cur = String(sv[j][11]||'').trim();
+    if (!cur) { cur = _intRollStatus_(byName[String(sv[j][0]||'').trim()]); filled++; }
+    out.push([cur]);
+  }
+  sum.getRange(2,12,out.length,1).setValues(out);
+  SpreadsheetApp.flush();
+  return { ok:true, rows:out.length, filled:filled };
+}
+function menuIntSumStatus(){
+  var r = intSyncSumStatus_();
+  try { SpreadsheetApp.getUi().alert('แท็บ "' + INT_SUM_NAME + '"\n\nใส่ dropdown ให้คอลัมน์ "สถานะรวม" แล้ว ' + r.rows + ' แถว\nเติมสถานะให้ช่องที่ยังว่าง ' + r.filled + ' แถว'); } catch(e){}
+  return r;
+}
+
 function setupInterestSheets(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   ensureIntSheet_(ss); ensureIntSum_(ss); ensureSettingSheet_(); SpreadsheetApp.flush();
+  try { intSyncSumStatus_(); } catch(e){}
   try { SpreadsheetApp.getUi().alert('สร้างแท็บ "' + INT_SHEET_NAME + '" + "' + INT_SUM_NAME + '" เรียบร้อย'); } catch(e){}
   return { ok:true };
 }
@@ -4681,6 +4749,7 @@ function onOpenMenu(){
     SpreadsheetApp.getUi().createMenu('🔌 ตั้งค่าแอป')
       .addItem('สร้าง/อัปเดตแท็บ "ตั้งค่าแอป" (สวิตช์เปิด-ปิดฟีเจอร์)', 'setupSettingSheet')
       .addItem('สร้างแท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ"', 'setupInterestSheets')
+      .addItem('📊 เติม "สถานะรวม" ในแท็บสรุปสินค้าสนใจ', 'menuIntSumStatus')
       .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
