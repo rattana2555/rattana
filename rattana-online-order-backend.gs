@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.22: 🏷️ ชื่อเซลล์ในออเดอร์ ROO เป็น "(ROO)" ทุกคน (เลิกเคารพแฟล็ก Direct + ไม่มีแถว RO ก็แปลงด้วยกฎ) + ตัวไล่ซ่อมแถวเก่า
  *   v2.21: 📊 คอลัมน์ "สถานะรวม" ในแท็บสรุปสินค้าสนใจ — dropdown + รวมสถานะรายร้านให้เอง (จัดซื้อเปิดแท็บเดียวเห็นว่าทำถึงไหน)
  *   v2.18: 💛 แท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ" — ลูกค้ากด ♡ ของคลัง C4 ที่ร้านยังสั่งไม่ได้ (แอป v4.56)
  *   v2.17: 🔌 แท็บ "ตั้งค่าแอป" — แอดมินเปิด/ปิดฟีเจอร์เองในชีท ไม่ต้อง deploy (เริ่มที่ ปรับราคา)
@@ -372,6 +373,7 @@ function doPost(e) {
     if (data.action === 'intDel') return json(intDeleteRows_(data));         /* 💛 v2.18: ล้างแถวทดสอบ */
     if (data.action === 'setupInterest') return json(setupInterestSheets()); /* 💛 v2.18 */
     if (data.action === 'intSumStatus') return json(intSyncSumStatus_());    /* 📊 v2.21: เติมสถานะรวมในแท็บสรุป */
+    if (data.action === 'fixSalesRoo') return json(fixSalesRoo_(!!data.apply)); /* 🔧 v2.22: ซ่อมชื่อเซลล์เป็น (ROO) */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
@@ -444,7 +446,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.21-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.22-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1229,6 +1231,22 @@ function shipDayForShop_(shopName){
 function stripHonorific_(s){
   return String(s||'').trim().replace(/^(คุณ|นางสาว|นาง|นาย|น\.ส\.|ดร\.)\s*/,'').trim();
 }
+/* 🔁 v2.22 (Surat 07/09: "ชื่อเซลล์ทุกคนที่สั่ง ROO มา ต้องเป็นชื่อที่ (ROO) เท่านั้น")
+   ทางที่ทำให้หลุดมี 2 ทาง — ปิดทั้งคู่:
+     ① Direct=D ในชีทร้านทำราคาพิเศษ → ไม่แปลงเลย (ของเดิมตั้งใจ แต่ตอนนี้ไม่เอาแล้ว)
+     ② Data Center ไม่มีแถวรหัส RO ของเซลล์คนนั้น → เดิมตกไป else = ได้ชื่อปกติ "เงียบ ๆ"
+        v2.22 ให้ถอยไปแปลงด้วยกฎแทน (HSW→ROH, PM→RO) เหมือนที่ร้านทั่วไปทำอยู่แล้ว
+   ⚠️ อยากกลับไปเคารพแฟล็ก Direct = เปลี่ยน SALES_ALWAYS_ROO เป็น false บรรทัดเดียว */
+var SALES_ALWAYS_ROO = true;
+function rooCodeRule_(code){
+  var c = String(code||'').trim();
+  return c ? c.replace(/^HSW/,'ROH').replace(/^PM/,'RO') : '';
+}
+function rooNameOf_(name){
+  var n = stripHonorific_(String(name||'').trim());
+  if (!n) return '';
+  return n.indexOf('(ROO)') >= 0 ? n : (n + ' (ROO)');
+}
 function applySalesmanFormat(d) {
   /* ⭐⭐ v1.65 (Surat 18/08: "จริงๆรหัสเซลล์ให้ไปยึดที่ข้อมูลเซลล์อยู่แล้วหนิ รหัส ROO อะ")
      ลำดับใหม่ — **ถาม Data Center (ตารางข้อมูลเซลล์) ก่อนเสมอ** เพราะที่นั่นมีรหัส ROO ตัวจริง
@@ -1267,11 +1285,14 @@ function resolveSpecialSalesman_(d){
   if(!name) return;                       // ไม่มีเซลล์ผู้ดูแล → หยุด (route/วันส่ง เติมให้แล้ว)
   d.salemanName = name;                   // ค่าตั้งต้น = ตาม Customer
   // ── ร้านนี้เปิดออเดอร์ในชื่อเซลล์แบบไหน — แฟล็ก "Direct" ในชีทร้านพิเศษ (มีค่า=ปกติตาม Customer / ว่าง=แปลงเป็น ROO) ──
-  var direct = specialDirectFlag_(code, d.phone);
+  var direct = SALES_ALWAYS_ROO ? false : specialDirectFlag_(code, d.phone);   /* v2.22 */
   var e = dcSalesmanFor_(name);           // {rCode,rName,nCode,nName} จาก Data Center
   if(!direct && e && e.rCode){            // ว่าง → ช่องทาง ROO : รหัส R (ROW/ROH) + ชื่อ "(ROO)"
     d.salemanName = stripHonorific_(e.rName || (name + ' (ROO)'));   // v1.66
     d.salemanCode = e.rCode;
+  } else if(!direct){                     /* ⭐ v2.22: ไม่มีแถว RO ในตารางเซลล์ → แปลงด้วยกฎ ไม่ปล่อยชื่อปกติหลุด */
+    d.salemanName = rooNameOf_(name);
+    d.salemanCode = rooCodeRule_((e && e.nCode) ? e.nCode : (usersSalesCode_(name) || d.salemanCode)) || d.salemanCode;
   } else {                                // มี "Direct" → เปิดตาม Customer เดิม (ไม่แปลง) : รหัสปกติ (PMW/HSW)
     d.salemanName = stripHonorific_(name);   // v1.66
     d.salemanCode = (e && e.nCode) ? e.nCode : usersSalesCode_(name);
@@ -1299,10 +1320,12 @@ function specialLineIdentity_(d, shopCode, shopName){
     if(info.wh)      out.wh      = info.wh;
     var nm = info.sales || '';
     if(nm){   // แปลงชื่อ/รหัสเซลล์ด้วยกติกาเดียวกับ resolveSpecialSalesman_ เป๊ะ
-      var direct = specialDirectFlag_(code, d.phone);
+      var direct = SALES_ALWAYS_ROO ? false : specialDirectFlag_(code, d.phone);   /* v2.22 */
       var e = dcSalesmanFor_(nm);
-      if(!direct && e && e.rCode){ out.salemanName = e.rName || (nm + ' (ROO)'); out.salemanCode = e.rCode; }
-      else { out.salemanName = nm; out.salemanCode = (e && e.nCode) ? e.nCode : usersSalesCode_(nm); }
+      if(!direct && e && e.rCode){ out.salemanName = stripHonorific_(e.rName || (nm + ' (ROO)')); out.salemanCode = e.rCode; }
+      else if(!direct){ out.salemanName = rooNameOf_(nm);                                          /* v2.22 */
+                        out.salemanCode = rooCodeRule_((e && e.nCode) ? e.nCode : usersSalesCode_(nm)) || out.salemanCode; }
+      else { out.salemanName = stripHonorific_(nm); out.salemanCode = (e && e.nCode) ? e.nCode : usersSalesCode_(nm); }
     }
   }catch(e){ try{ Logger.log('[specialLineIdentity_] ' + e); }catch(_){} }
   d._lineIdc_[code] = out;
@@ -2760,6 +2783,62 @@ function intSyncSumStatus_(){
 function menuIntSumStatus(){
   var r = intSyncSumStatus_();
   try { SpreadsheetApp.getUi().alert('แท็บ "' + INT_SUM_NAME + '"\n\nใส่ dropdown ให้คอลัมน์ "สถานะรวม" แล้ว ' + r.rows + ' แถว\nเติมสถานะให้ช่องที่ยังว่าง ' + r.filled + ' แถว'); } catch(e){}
+  return r;
+}
+
+/* 🔧 v2.22 — ไล่ซ่อม "ชื่อเซลล์" แถวเก่าในชีทออเดอร์ให้เป็น (ROO)
+   ⚠️ แก้เฉพาะ 2 ช่อง (ชื่อ-สกุล / รหัสเซลล์) ของแถวที่ยังไม่เป็น ROO — **ไม่ลบแถว ไม่แตะคอลัมน์อื่น**
+   apply=false = ดูก่อนเฉย ๆ ไม่เขียนอะไร */
+function fixSalesRoo_(apply){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var out = { ok:true, apply:!!apply, tabs:[] };
+  var lock = apply ? _bgLock_() : null;
+  if (lock && !lock.tryLock(20000)) return { ok:false, error:'busy' };
+  try {
+    [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(tab){
+      var sh = ss.getSheetByName(tab); if(!sh) return;
+      var last = sh.getLastRow(); if(last < 2) return;
+      /* หัวคอลัมน์ 2 แท็บสะกดไม่เหมือนกัน ('ชื่อ-สกุล' / 'ชื่อ - สกุล') → เทียบแบบตัดช่องว่างทิ้ง */
+      var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).replace(/\s+/g,''); });
+      var nC = H.indexOf('ชื่อ-สกุล');
+      var cC = H.indexOf('รหัสเซลล์');
+      if (nC < 0) { out.tabs.push({ tab:tab, error:'ไม่เจอคอลัมน์ชื่อเซลล์', head:H.slice(0,8) }); return; }
+      var v = sh.getRange(2, nC+1, last-1, 1).getValues();
+      var cv = (cC >= 0) ? sh.getRange(2, cC+1, last-1, 1).getValues() : null;
+      var memo = {}, n = 0, samples = [];
+      for (var i = 0; i < v.length; i++) {
+        var nm = String(v[i][0]||'').trim(); if (!nm) continue;
+        if (nm.indexOf('(ROO)') >= 0) continue;                       // เป็น ROO อยู่แล้ว ข้าม
+        if (!memo[nm]) {
+          var e = null; try { e = dcSalesmanFor_(nm); } catch(err){}
+          var newName = (e && e.rCode && e.rName) ? stripHonorific_(e.rName) : rooNameOf_(nm);
+          var newCode = (e && e.rCode) ? e.rCode
+                      : rooCodeRule_((cv ? String(cv[i][0]||'').trim() : '') || (e && e.nCode) || usersSalesCode_(nm));
+          memo[nm] = { name:newName, code:newCode, from:(e && e.rCode) ? 'ตารางเซลล์' : 'กฎ HSW→ROH' };
+        }
+        var m = memo[nm]; n++;
+        if (samples.length < 8) samples.push({ row:i+2, old:nm, 'new':m.name, code:m.code, by:m.from });
+        if (apply) {
+          sh.getRange(i+2, nC+1).setValue(m.name);
+          if (cC >= 0 && m.code) sh.getRange(i+2, cC+1).setValue(m.code);
+        }
+      }
+      out.tabs.push({ tab:tab, rows:last-1, fixed:n, names:Object.keys(memo).length, map:memo, samples:samples });
+    });
+    if (apply) SpreadsheetApp.flush();
+  } finally { try { if (lock) lock.releaseLock(); } catch(e){} }
+  return out;
+}
+function menuPreviewFixSalesRoo(){
+  var r = fixSalesRoo_(false), msg = '';
+  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || (x.fixed + ' แถว · ' + x.names + ' ชื่อ')) + '\n'; });
+  try { SpreadsheetApp.getUi().alert('👀 ดูก่อน — ชื่อเซลล์ที่ยังไม่เป็น (ROO)\n\n' + msg + '\nยังไม่ได้แก้อะไร'); } catch(e){}
+  return r;
+}
+function menuFixSalesRoo(){
+  var r = fixSalesRoo_(true), msg = '';
+  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || ('แก้แล้ว ' + x.fixed + ' แถว')) + '\n'; });
+  try { SpreadsheetApp.getUi().alert('✅ แก้ชื่อเซลล์เป็น (ROO) แล้ว\n\n' + msg); } catch(e){}
   return r;
 }
 
@@ -4760,6 +4839,8 @@ function onOpenMenu(){
       .addSeparator()
       .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
       .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
+      .addItem('👀 ดูก่อน: ชื่อเซลล์ที่ยังไม่เป็น (ROO)', 'menuPreviewFixSalesRoo')
+      .addItem('🏷️ แก้ชื่อเซลล์ในชีทออเดอร์ให้เป็น (ROO)', 'menuFixSalesRoo')
       .addSeparator()
       .addItem('💡 สร้างชีท "สินค้าแนะนำ"', 'menuSetupSuggest')
       .addItem('🖼️ ซ่อมรูปแบบชีทสินค้าแนะนำ (เวลา/เบอร์)', 'menuFixSuggest')
