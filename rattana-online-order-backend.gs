@@ -2,6 +2,8 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.26: 🗑️ ลบแถว "รออนุมัติ" ของบิลที่ระบุ ออกจากชีท+Supabase (จับ ScriptLock ตัวเดียวกับตัวเขียนออเดอร์ กันแถวผี)
+ *   v2.25: 🐛 คอลัมน์ "เวลา" ในแท็บเคยซื้อแต่ไม่ได้สั่ง กลายเป็นตัวเลข (12.10 → 12.1) — ใส่ format ข้อความ + prefix ' 
  *   v2.24: 🧾 แท็บ "เคยซื้อแต่ไม่ได้สั่ง" — ลูกค้ากดยืนยัน → ลง 5 อันดับของที่เคยซื้อแต่บิลนี้ไม่ได้สั่ง ให้เซลล์ตามยอด (1 บิล = 1 แถว)
  *   v2.23: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์แถวเก่าด้วย (v2.22 ซ่อมเฉพาะแถวที่ยังไม่มี (ROO)) + เขียนกลับเป็นช่วง ไม่ยิงทีละช่อง
  *   v2.22: 🏷️ ชื่อเซลล์ในออเดอร์ ROO เป็น "(ROO)" ทุกคน (เลิกเคารพแฟล็ก Direct + ไม่มีแถว RO ก็แปลงด้วยกฎ) + ตัวไล่ซ่อมแถวเก่า
@@ -378,6 +380,7 @@ function doPost(e) {
     if (data.action === 'fixSalesRoo') return json(fixSalesRoo_(!!data.apply)); /* 🔧 v2.22: ซ่อมชื่อเซลล์เป็น (ROO) */
     if (data.action === 'missWrite') { handleMissed_(data); return json({ ok:true }); }  /* 🧾 v2.24: ลงแท็บเคยซื้อแต่ไม่ได้สั่ง (แอป/แอดมินยิงเองได้) */
     if (data.action === 'missDel') return json(missDeleteRows_(data));                   /* 🧾 v2.24: ล้างแถวตาม orderId */
+    if (data.action === 'delPending') return json(delPendingByOrder_(data.orderId, !!data.apply));  /* 🗑️ v2.26 */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
@@ -450,7 +453,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.24-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.26-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2803,13 +2806,16 @@ var MISS_HEAD = ['วันที่','เวลา','orderId','ชื่อร�
 var MISS_STATUS = ['ยังไม่ได้ตาม','โทรตามแล้ว','สั่งเพิ่มแล้ว','ร้านไม่เอา'];
 function ensureMissSheet_(ss){
   var sh = ss.getSheetByName(MISS_SHEET_NAME);
-  if (sh) { _intFixHead_(sh, MISS_HEAD); _missDV_(sh); return sh; }
+  if (sh) { _intFixHead_(sh, MISS_HEAD); _missDV_(sh);
+            try { sh.getRange(2,2,Math.max(1,sh.getMaxRows()-1),5).setNumberFormat('@'); } catch(e){}   /* v2.25: ซ่อมแท็บที่สร้างไว้ก่อน */
+            return sh; }
   sh = ss.insertSheet(MISS_SHEET_NAME);
   sh.getRange(1,1,1,MISS_HEAD.length).setValues([MISS_HEAD])
     .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
   sh.setFrozenRows(1);
   var rows = sh.getMaxRows()-1;
-  sh.getRange(2,3,rows,4).setNumberFormat('@');       // orderId / ชื่อร้าน / รหัสร้าน / เบอร์โทร
+  sh.getRange(2,2,rows,5).setNumberFormat('@');       // ⚠️ v2.25: ต้องเริ่มที่ "เวลา" ด้วย ไม่งั้น 12.10 กลายเป็นเลข 12.1
+                                                      //    (เวลา / orderId / ชื่อร้าน / รหัสร้าน / เบอร์โทร)
   sh.setColumnWidth(4,220);
   for (var c=12; c<=16; c++) sh.setColumnWidth(c,240);
   _missDV_(sh);
@@ -2839,7 +2845,7 @@ function handleMissed_(d){
       cells.push(bt > 0 ? (nm + '  ·  เคยซื้อ ฿' + Math.round(bt).toLocaleString('en-US')) : nm);
     }
     var row = [ Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
-                Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),
+                "'" + Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),   /* v2.25: บังคับเป็นข้อความ 0 ท้ายไม่หาย */
                 _pingTxt_(oid), String(d.customerName||''), _pingTxt_(String(d.shopCode||'')),
                 _pingTxt_(String(d.phone||'').replace(/\D/g,'')),
                 String(d.salemanName||''), String(d.salemanCode||''), String(d.warehouse||''),
@@ -2878,6 +2884,85 @@ function missDeleteRows_(d){
     return { ok:true, deleted:del };
   } catch(e) { return { ok:false, error:String(e) }; }
 }
+/* 🗑️ v2.26 — ลบแถว "รออนุมัติ" ของบิลหนึ่ง ออกจากชีท + Supabase
+   ใช้ตอนบิลมี draft ค้างที่ไม่อยากได้แล้ว (เคสจริง ORD1787455863408 ค้าง 43 แถวข้ามวัน)
+   apply=false = ดูก่อน ไม่ลบอะไร */
+function delPendingByOrder_(oid, apply){
+  oid = String(oid||'').trim();
+  if (!oid) return { ok:false, error:'need orderId' };
+  var out = { ok:true, orderId:oid, apply:!!apply, tabs:[], supabase:[] };
+
+  /* ── ชีท: ต้องถือ ScriptLock ตัวเดียวกับตัวเขียนออเดอร์ ไม่งั้นเสี่ยงแถวผี ── */
+  var lock = null;
+  if (apply) {
+    try { lock = LockService.getScriptLock(); } catch(e) { lock = null; }
+    if (!lock || !lock.tryLock(30000)) return { ok:false, error:'busy - มีออเดอร์กำลังเขียนอยู่ ลองใหม่อีกครั้ง' };
+  }
+  try {
+    [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(tab){
+      var sh = SpreadsheetApp.openById(REG_SPREADSHEET_ID).getSheetByName(tab); if(!sh) return;
+      var last = sh.getLastRow(); if (last < 2) return;
+      var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).replace(/\s+/g,''); });
+      var oC = H.indexOf('orderId'), sC = H.indexOf('สถานะอนุมัติ'), nC = H.indexOf('ชื่อสินค้า');
+      if (oC < 0 || sC < 0) { out.tabs.push({ tab:tab, error:'ไม่เจอคอลัมน์ orderId/สถานะอนุมัติ' }); return; }
+      var w = Math.max(oC, sC, nC) + 1;
+      var v = sh.getRange(2,1,last-1,w).getValues();
+      var hit = [], names = [];
+      for (var i = 0; i < v.length; i++) {
+        if (String(v[i][oC]||'').trim() !== oid) continue;
+        if (String(v[i][sC]||'').trim() !== 'รออนุมัติ') continue;   // แตะเฉพาะรออนุมัติ — อนุมัติ/ไม่อนุมัติ ไม่ยุ่ง
+        hit.push(i+2);
+        if (nC >= 0 && names.length < 10) names.push(String(v[i][nC]||'').trim());
+      }
+      if (apply) for (var k = hit.length-1; k >= 0; k--) sh.deleteRow(hit[k]);   // ล่าง→บน
+      out.tabs.push({ tab:tab, found:hit.length, deleted:(apply?hit.length:0),
+                      rows:(hit.length<=20?hit:hit.slice(0,20).concat(['...'])), sample:names });
+    });
+    if (apply) SpreadsheetApp.flush();
+  } finally { try { if (lock) lock.releaseLock(); } catch(e){} }
+
+  /* ── Supabase: ลบเฉพาะ orderId นี้ + สถานะ รออนุมัติ (คอลัมน์ไทยต้องครอบ " ก่อน encode) ── */
+  try {
+    if (SUPABASE_URL && SUPABASE_URL.indexOf('PASTE') < 0 && SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE') < 0) {
+      var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
+      var q = '?orderId=eq.' + encodeURIComponent(oid)
+            + '&%22' + encodeURIComponent('สถานะอนุมัติ') + '%22=eq.' + encodeURIComponent('รออนุมัติ');
+      ['roo_sales','roo_special_sales'].forEach(function(tb){
+        var base = SUPABASE_URL + '/rest/v1/' + tb;
+        try {
+          if (!apply) {
+            var gq = UrlFetchApp.fetch(base + q + '&select=id', { method:'get',
+              headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Range:'0-0', Prefer:'count=exact' },
+              muteHttpExceptions:true });
+            var cr = gq.getHeaders()['content-range'] || gq.getHeaders()['Content-Range'] || '?';
+            out.supabase.push({ table:tb, willDelete:String(cr) });
+          } else {
+            var dq = UrlFetchApp.fetch(base + q, { method:'delete', headers:HW, muteHttpExceptions:true });
+            out.supabase.push({ table:tb, http:dq.getResponseCode() });
+          }
+        } catch(e) { out.supabase.push({ table:tb, error:String(e).slice(0,150) }); }
+      });
+    } else out.supabase.push({ error:'ยังไม่ได้ตั้งค่า Supabase' });
+  } catch(e) { out.supabase.push({ error:String(e).slice(0,150) }); }
+  return out;
+}
+function menuDelPending(){
+  var ui = SpreadsheetApp.getUi();
+  var a = ui.prompt('🗑️ ลบแถว "รออนุมัติ" ของบิล', 'ใส่ orderId (เช่น ORD1787455863408)', ui.ButtonSet.OK_CANCEL);
+  if (a.getSelectedButton() !== ui.Button.OK) return;
+  var oid = String(a.getResponseText()||'').trim(); if (!oid) return;
+  var pv = delPendingByOrder_(oid, false), msg = '';
+  pv.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || (x.found + ' แถว')) + '\n'; });
+  pv.supabase.forEach(function(x){ msg += 'Supabase ' + (x.table||'') + ' : ' + (x.error || x.willDelete || '') + '\n'; });
+  var c = ui.alert('จะลบตามนี้ ยืนยันไหม?\n\n' + msg, ui.ButtonSet.YES_NO);
+  if (c !== ui.Button.YES) return;
+  var r = delPendingByOrder_(oid, true), m2 = '';
+  if (!r.ok) { ui.alert('❌ ' + (r.error||'')); return; }
+  r.tabs.forEach(function(x){ m2 += x.tab + ' : ลบ ' + (x.deleted||0) + ' แถว\n'; });
+  r.supabase.forEach(function(x){ m2 += 'Supabase ' + (x.table||'') + ' : ' + (x.error || ('HTTP '+x.http)) + '\n'; });
+  ui.alert('✅ ลบเรียบร้อย\n\n' + m2);
+}
+
 function setupMissSheet(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   ensureMissSheet_(ss); SpreadsheetApp.flush();
@@ -4965,6 +5050,7 @@ function onOpenMenu(){
       .addItem('สร้างแท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ"', 'setupInterestSheets')
       .addItem('📊 เติม "สถานะรวม" ในแท็บสรุปสินค้าสนใจ', 'menuIntSumStatus')
       .addItem('🧾 สร้างแท็บ "เคยซื้อแต่ไม่ได้สั่ง"', 'setupMissSheet')
+      .addItem('🗑️ ลบแถว "รออนุมัติ" ของบิล (ชีท+Supabase)', 'menuDelPending')
       .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
