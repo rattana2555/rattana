@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.23: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์แถวเก่าด้วย (v2.22 ซ่อมเฉพาะแถวที่ยังไม่มี (ROO)) + เขียนกลับเป็นช่วง ไม่ยิงทีละช่อง
  *   v2.22: 🏷️ ชื่อเซลล์ในออเดอร์ ROO เป็น "(ROO)" ทุกคน (เลิกเคารพแฟล็ก Direct + ไม่มีแถว RO ก็แปลงด้วยกฎ) + ตัวไล่ซ่อมแถวเก่า
  *   v2.21: 📊 คอลัมน์ "สถานะรวม" ในแท็บสรุปสินค้าสนใจ — dropdown + รวมสถานะรายร้านให้เอง (จัดซื้อเปิดแท็บเดียวเห็นว่าทำถึงไหน)
  *   v2.18: 💛 แท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ" — ลูกค้ากด ♡ ของคลัง C4 ที่ร้านยังสั่งไม่ได้ (แอป v4.56)
@@ -446,7 +447,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.22-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.23-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2789,6 +2790,21 @@ function menuIntSumStatus(){
 /* 🔧 v2.22 — ไล่ซ่อม "ชื่อเซลล์" แถวเก่าในชีทออเดอร์ให้เป็น (ROO)
    ⚠️ แก้เฉพาะ 2 ช่อง (ชื่อ-สกุล / รหัสเซลล์) ของแถวที่ยังไม่เป็น ROO — **ไม่ลบแถว ไม่แตะคอลัมน์อื่น**
    apply=false = ดูก่อนเฉย ๆ ไม่เขียนอะไร */
+/* เขียนกลับเฉพาะ "ช่วงแถวที่เปลี่ยนจริง" (ต่อเนื่องกันเขียนทีเดียว)
+   ⚠️ ห้ามเขียนทั้งคอลัมน์รวด — จะทับแถวที่คนอื่น/ออเดอร์สดเพิ่งเขียนระหว่างที่เราอ่านมา
+   ⚠️ ห้ามยิง setValue ทีละช่อง — 4,000 ช่อง = ชน 6 นาทีของ Apps Script */
+function _writeRuns_(sh, col, startRow, vals, chg){
+  var i = 0, n = vals.length, blocks = 0;
+  while (i < n) {
+    if (!chg[i]) { i++; continue; }
+    var j = i; while (j + 1 < n && chg[j + 1]) j++;
+    var block = [];
+    for (var k = i; k <= j; k++) block.push([vals[k]]);
+    sh.getRange(startRow + i, col, block.length, 1).setValues(block);
+    blocks++; i = j + 1;
+  }
+  return blocks;
+}
 function fixSalesRoo_(apply){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var out = { ok:true, apply:!!apply, tabs:[] };
@@ -2805,25 +2821,46 @@ function fixSalesRoo_(apply){
       if (nC < 0) { out.tabs.push({ tab:tab, error:'ไม่เจอคอลัมน์ชื่อเซลล์', head:H.slice(0,8) }); return; }
       var v = sh.getRange(2, nC+1, last-1, 1).getValues();
       var cv = (cC >= 0) ? sh.getRange(2, cC+1, last-1, 1).getValues() : null;
-      var memo = {}, n = 0, samples = [];
+      var memo = {}, samples = [];
+      var nRoo = 0, nHon = 0;
+      var newN = [], newC = [], chgN = [], chgC = [];
       for (var i = 0; i < v.length; i++) {
-        var nm = String(v[i][0]||'').trim(); if (!nm) continue;
-        if (nm.indexOf('(ROO)') >= 0) continue;                       // เป็น ROO อยู่แล้ว ข้าม
+        var nm = String(v[i][0]||'').trim();
+        var cd = cv ? String(cv[i][0]||'').trim() : '';
+        newN.push(nm); newC.push(cd); chgN.push(false); chgC.push(false);
+        if (!nm) continue;
+
+        /* ① มี (ROO) แล้ว แต่ยังติดคำนำหน้า → ตัด "คุณ/นาย/นาง/..." อย่างเดียว ไม่แตะรหัส */
+        if (nm.indexOf('(ROO)') >= 0) {
+          var sn = stripHonorific_(nm);
+          if (sn && sn !== nm) {
+            newN[i] = sn; chgN[i] = true; nHon++;
+            if (samples.length < 8) samples.push({ row:i+2, old:nm, 'new':sn, by:'ตัดคำนำหน้า' });
+          }
+          continue;
+        }
+
+        /* ② ยังไม่เป็น (ROO) → แปลงชื่อ+รหัสเต็มรูปแบบ */
         if (!memo[nm]) {
           var e = null; try { e = dcSalesmanFor_(nm); } catch(err){}
           var newName = (e && e.rCode && e.rName) ? stripHonorific_(e.rName) : rooNameOf_(nm);
           var newCode = (e && e.rCode) ? e.rCode
-                      : rooCodeRule_((cv ? String(cv[i][0]||'').trim() : '') || (e && e.nCode) || usersSalesCode_(nm));
+                      : rooCodeRule_(cd || (e && e.nCode) || usersSalesCode_(nm));
           memo[nm] = { name:newName, code:newCode, from:(e && e.rCode) ? 'ตารางเซลล์' : 'กฎ HSW→ROH' };
         }
-        var m = memo[nm]; n++;
+        var m = memo[nm]; nRoo++;
+        if (m.name && m.name !== nm) { newN[i] = m.name; chgN[i] = true; }
+        if (cC >= 0 && m.code && m.code !== cd) { newC[i] = m.code; chgC[i] = true; }
         if (samples.length < 8) samples.push({ row:i+2, old:nm, 'new':m.name, code:m.code, by:m.from });
-        if (apply) {
-          sh.getRange(i+2, nC+1).setValue(m.name);
-          if (cC >= 0 && m.code) sh.getRange(i+2, cC+1).setValue(m.code);
-        }
       }
-      out.tabs.push({ tab:tab, rows:last-1, fixed:n, names:Object.keys(memo).length, map:memo, samples:samples });
+      var blocks = 0;
+      if (apply) {
+        blocks += _writeRuns_(sh, nC+1, 2, newN, chgN);
+        if (cC >= 0) blocks += _writeRuns_(sh, cC+1, 2, newC, chgC);
+      }
+      out.tabs.push({ tab:tab, rows:last-1, addRoo:nRoo, cutHonorific:nHon,
+                      fixed:nRoo+nHon, names:Object.keys(memo).length, blocks:blocks,
+                      map:memo, samples:samples });
     });
     if (apply) SpreadsheetApp.flush();
   } finally { try { if (lock) lock.releaseLock(); } catch(e){} }
@@ -2831,13 +2868,13 @@ function fixSalesRoo_(apply){
 }
 function menuPreviewFixSalesRoo(){
   var r = fixSalesRoo_(false), msg = '';
-  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || (x.fixed + ' แถว · ' + x.names + ' ชื่อ')) + '\n'; });
-  try { SpreadsheetApp.getUi().alert('👀 ดูก่อน — ชื่อเซลล์ที่ยังไม่เป็น (ROO)\n\n' + msg + '\nยังไม่ได้แก้อะไร'); } catch(e){}
+  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || ('เติม (ROO) ' + x.addRoo + ' แถว · ตัดคำนำหน้า ' + x.cutHonorific + ' แถว')) + '\n'; });
+  try { SpreadsheetApp.getUi().alert('👀 ดูก่อน — ชื่อเซลล์ที่ต้องแก้\n\n' + msg + '\nยังไม่ได้แก้อะไร'); } catch(e){}
   return r;
 }
 function menuFixSalesRoo(){
   var r = fixSalesRoo_(true), msg = '';
-  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || ('แก้แล้ว ' + x.fixed + ' แถว')) + '\n'; });
+  r.tabs.forEach(function(x){ msg += x.tab + ' : ' + (x.error || ('แก้แล้ว ' + x.fixed + ' แถว (เติม (ROO) ' + x.addRoo + ' · ตัดคำนำหน้า ' + x.cutHonorific + ')')) + '\n'; });
   try { SpreadsheetApp.getUi().alert('✅ แก้ชื่อเซลล์เป็น (ROO) แล้ว\n\n' + msg); } catch(e){}
   return r;
 }
@@ -4839,8 +4876,8 @@ function onOpenMenu(){
       .addSeparator()
       .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
       .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
-      .addItem('👀 ดูก่อน: ชื่อเซลล์ที่ยังไม่เป็น (ROO)', 'menuPreviewFixSalesRoo')
-      .addItem('🏷️ แก้ชื่อเซลล์ในชีทออเดอร์ให้เป็น (ROO)', 'menuFixSalesRoo')
+      .addItem('👀 ดูก่อน: ชื่อเซลล์ที่ต้องแก้ ((ROO) / คำนำหน้า)', 'menuPreviewFixSalesRoo')
+      .addItem('🏷️ แก้ชื่อเซลล์: เติม (ROO) + ตัด "คุณ" ออก', 'menuFixSalesRoo')
       .addSeparator()
       .addItem('💡 สร้างชีท "สินค้าแนะนำ"', 'menuSetupSuggest')
       .addItem('🖼️ ซ่อมรูปแบบชีทสินค้าแนะนำ (เวลา/เบอร์)', 'menuFixSuggest')
