@@ -2,6 +2,8 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.28: 🐛 หัวคอลัมน์แท็บเคยซื้อฯ ค้างของเก่า + แท็บสรุปหลุดกลางทางเพราะยิง DV ทุกแถว
+ *   v2.27: 📊 แท็บ "สรุปของที่หลุด" (1 สินค้า/แถว) + ยุบอันดับ 1-5 เหลือช่องเดียวคั่นด้วย ",\n" + แนบท้ายสรุปไลน์ให้ร้าน
  *   v2.26: 🗑️ ลบแถว "รออนุมัติ" ของบิลที่ระบุ ออกจากชีท+Supabase (จับ ScriptLock ตัวเดียวกับตัวเขียนออเดอร์ กันแถวผี)
  *   v2.25: 🐛 คอลัมน์ "เวลา" ในแท็บเคยซื้อแต่ไม่ได้สั่ง กลายเป็นตัวเลข (12.10 → 12.1) — ใส่ format ข้อความ + prefix ' 
  *   v2.24: 🧾 แท็บ "เคยซื้อแต่ไม่ได้สั่ง" — ลูกค้ากดยืนยัน → ลง 5 อันดับของที่เคยซื้อแต่บิลนี้ไม่ได้สั่ง ให้เซลล์ตามยอด (1 บิล = 1 แถว)
@@ -453,7 +455,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.26-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.28-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2799,16 +2801,61 @@ function menuIntSumStatus(){
    (แอปคัดมาแล้วว่า **ยังขายได้จริงในคลังของร้าน** และไม่ใช่ตัวที่จัดซื้อสั่งปิด)
    1 บิล = 1 แถว · บิลเดิมสั่งเพิ่ม = อัปเดตแถวเดิม (ไม่ต่อแถวใหม่)
    ไม่มีของหลุด = ไม่เขียนแถว (ชีทจะได้ไม่บวมฟรี ๆ) */
+/* 🔌 v2.27 — อ่านสวิตช์จากแท็บ "ตั้งค่าแอป" (แคช 5 นาที เท่ากับฝั่งแอป) */
+var _SETC = { ts:0, map:{} };
+function settingOn_(name, def){
+  try {
+    if (!_SETC.ts || Date.now() - _SETC.ts > 5*60*1000) {
+      var m = {}, val = {}, sh = SpreadsheetApp.openById(REG_SPREADSHEET_ID).getSheetByName(SETTING_SHEET_NAME);
+      if (sh && sh.getLastRow() > 1) {
+        var v = sh.getRange(2,1,sh.getLastRow()-1,3).getValues();
+        for (var i=0;i<v.length;i++){ var k=String(v[i][0]||'').trim();
+          if(k){ m[k]=String(v[i][1]||'').trim(); val[k]=String(v[i][2]||'').trim(); } }
+      }
+      _SETC = { ts:Date.now(), map:m, val:val };
+    }
+    var s = _SETC.map[name];
+    if (s === undefined || s === '') return !!def;
+    return /^(เปิด|on|yes|true|1|ใช้)/i.test(s);
+  } catch(e) { return !!def; }
+}
+/* อ่านคอลัมน์ "ค่า" ของฟีเจอร์ (ตัวเลข) — ว่าง/อ่านไม่ได้ = ใช้ค่าเริ่มต้น */
+function settingVal_(name, def){
+  try { settingOn_(name, false);                                  // ให้แคชโหลดก่อน
+        var n = Number(String((_SETC.val||{})[name]||'').trim());
+        return (isFinite(n) && n > 0) ? n : def; } catch(e){ return def; }
+}
+
 var MISS_SHEET_NAME = 'เคยซื้อแต่ไม่ได้สั่ง';
+/* v2.27: ยุบ "อันดับ 1-5" เหลือช่องเดียว (Surat ขอ) — คั่นด้วย ",\n" */
 var MISS_HEAD = ['วันที่','เวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์โทร','เซลล์','รหัสเซลล์','คลัง',
-                 'ยอดบิลนี้','ยังไม่ได้สั่ง (รายการ)','อันดับ 1','อันดับ 2','อันดับ 3','อันดับ 4','อันดับ 5',
+                 'ยอดบิลนี้','ยังไม่ได้สั่ง (รายการ)','ยังไม่ได้สั่ง (5 อันดับแรก)',
                  'เซลล์ตามแล้ว','หมายเหตุ'];
 var MISS_STATUS = ['ยังไม่ได้ตาม','โทรตามแล้ว','สั่งเพิ่มแล้ว','ร้านไม่เอา'];
+var MISS_SEP = ',\n';                       /* ⚠️ ต้องมีคอมมา **ติดกับ** ขึ้นบรรทัด — เงินมีคอมมาในตัว */
+var MISS_STCOL = 13;                        /* คอลัมน์ "เซลล์ตามแล้ว" */
+/* แท็บสรุป (แบบ C) — 1 สินค้า = 1 แถว รวมทุกบิล */
+var MISSSUM_NAME = 'สรุปของที่หลุด';
+var MISSSUM_HEAD = ['ชื่อสินค้า','ยี่ห้อ','หมวด','กี่ร้านที่ไม่ได้สั่ง','รวมยอดที่เคยซื้อ','หลุดล่าสุด',
+                    'ร้านที่หลุด (ตัวอย่าง)','สถานะติดตาม','ข้อมูลระบบ (ห้ามแก้)'];
 function ensureMissSheet_(ss){
   var sh = ss.getSheetByName(MISS_SHEET_NAME);
-  if (sh) { _intFixHead_(sh, MISS_HEAD); _missDV_(sh);
-            try { sh.getRange(2,2,Math.max(1,sh.getMaxRows()-1),5).setNumberFormat('@'); } catch(e){}   /* v2.25: ซ่อมแท็บที่สร้างไว้ก่อน */
-            return sh; }
+  if (sh) {
+    /* v2.27: หัวเก่า (แบบ 5 คอลัมน์อันดับ) → เขียนหัวใหม่ทับ ถ้ายังไม่มีข้อมูล */
+    try {
+      var h0 = sh.getRange(1,1,1,Math.max(MISS_HEAD.length, sh.getLastColumn())).getValues()[0]
+                 .map(function(x){ return String(x).trim(); });
+      if (h0[11] !== MISS_HEAD[11]) {          /* v2.28: ไม่ผูกกับ "ชีทต้องว่าง" แล้ว ไม่งั้นหัวเก่าค้างถาวร */
+        sh.getRange(1,1,1,20).clearContent();
+        sh.getRange(1,1,1,MISS_HEAD.length).setValues([MISS_HEAD])
+          .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+      }
+    } catch(e){}
+    _intFixHead_(sh, MISS_HEAD); _missDV_(sh);
+    try { sh.getRange(2,2,Math.max(1,sh.getMaxRows()-1),5).setNumberFormat('@'); } catch(e){}   /* v2.25 */
+    try { sh.setColumnWidth(12,430); } catch(e){}
+    return sh;
+  }
   sh = ss.insertSheet(MISS_SHEET_NAME);
   sh.getRange(1,1,1,MISS_HEAD.length).setValues([MISS_HEAD])
     .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
@@ -2816,14 +2863,14 @@ function ensureMissSheet_(ss){
   var rows = sh.getMaxRows()-1;
   sh.getRange(2,2,rows,5).setNumberFormat('@');       // ⚠️ v2.25: ต้องเริ่มที่ "เวลา" ด้วย ไม่งั้น 12.10 กลายเป็นเลข 12.1
                                                       //    (เวลา / orderId / ชื่อร้าน / รหัสร้าน / เบอร์โทร)
-  sh.setColumnWidth(4,220);
-  for (var c=12; c<=16; c++) sh.setColumnWidth(c,240);
+  sh.setColumnWidth(4,220); sh.setColumnWidth(12,430);
+  try { sh.getRange(2,12,rows,1).setWrap(true); } catch(e){}     // ให้เห็นทุกบรรทัดในช่อง
   _missDV_(sh);
   return sh;
 }
 function _missDV_(sh){
   try {
-    sh.getRange(2,17,Math.max(1, sh.getMaxRows()-1),1).setDataValidation(
+    sh.getRange(2,MISS_STCOL,Math.max(1, sh.getMaxRows()-1),1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(MISS_STATUS, true).setAllowInvalid(true).build());
   } catch(e){}
 }
@@ -2836,22 +2883,21 @@ function handleMissed_(d){
     var sh = ensureMissSheet_(ss);
     var oid = String(d.orderId||'').trim();
     var now = new Date();
-    var cells = [];
-    for (var i=0; i<5; i++) {
-      var it = list[i];
-      if (!it) { cells.push(''); continue; }
-      var nm = String(it.name||'').trim();
+    var lines = [];
+    for (var i = 0; i < list.length && i < 5; i++) {
+      var it = list[i]; if (!it) continue;
+      var nm = String(it.name||'').trim(); if (!nm) continue;
       var bt = Number(it.baht)||0;
-      cells.push(bt > 0 ? (nm + '  ·  เคยซื้อ ฿' + Math.round(bt).toLocaleString('en-US')) : nm);
+      lines.push(bt > 0 ? (nm + '  ·  เคยซื้อ ฿' + Math.round(bt).toLocaleString('en-US')) : nm);
     }
+    var listCell = lines.join(MISS_SEP);
     var row = [ Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
                 "'" + Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),   /* v2.25: บังคับเป็นข้อความ 0 ท้ายไม่หาย */
                 _pingTxt_(oid), String(d.customerName||''), _pingTxt_(String(d.shopCode||'')),
                 _pingTxt_(String(d.phone||'').replace(/\D/g,'')),
                 String(d.salemanName||''), String(d.salemanCode||''), String(d.warehouse||''),
                 (Number(d.total)||0), (Number(d.missedAll)||list.length),
-                cells[0], cells[1], cells[2], cells[3], cells[4],
-                'ยังไม่ได้ตาม', '' ];
+                listCell, 'ยังไม่ได้ตาม', '' ];
     /* บิลเดิมสั่งเพิ่ม → ทับแถวเดิม (เก็บสถานะ/หมายเหตุที่เซลล์กรอกไว้) */
     var at = -1, last = sh.getLastRow();
     if (oid && last > 1) {
@@ -2860,14 +2906,85 @@ function handleMissed_(d){
     }
     if (at > 0) {
       var old = sh.getRange(at,1,1,MISS_HEAD.length).getValues()[0];
-      row[16] = String(old[16]||'').trim() || 'ยังไม่ได้ตาม';   // สถานะที่เซลล์เลือกไว้ ห้ามทับ
-      row[17] = old[17] || '';
+      row[12] = String(old[12]||'').trim() || 'ยังไม่ได้ตาม';   // สถานะที่เซลล์เลือกไว้ ห้ามทับ
+      row[13] = old[13] || '';
       sh.getRange(at,1,1,MISS_HEAD.length).setValues([row]);
     } else {
       sh.appendRow(row);
       _missDV_(sh);
     }
+    try { sh.getRange((at>0?at:sh.getLastRow()),12).setWrap(true); } catch(e){}
+    try { _missSumUpdate_(ss, d, list); } catch(e){ Logger.log('[missSum] ' + e); }   /* 📊 v2.27 แบบ C */
   } catch(e) { try { Logger.log('[missed] ' + e); } catch(_){} }
+}
+
+/* ═══ 📊 v2.27 — แท็บสรุป "สรุปของที่หลุด" (1 สินค้า = 1 แถว) ═══
+   รวมแบบ incremental: คอลัมน์ "ข้อมูลระบบ" เก็บ  รหัสร้าน|ยอด|วัน|ชื่อร้าน  บรรทัดละร้าน
+   → นับจำนวนร้าน/รวมยอด/หาร้านตัวอย่าง ได้โดยไม่ต้องสแกนชีทหลักทุกบิล
+   ร้านเดิมหลุดตัวเดิมซ้ำ = ทับบรรทัดเดิม (ไม่นับซ้ำ ไม่บวกยอดซ้ำ) */
+function ensureMissSum_(ss){
+  var sh = ss.getSheetByName(MISSSUM_NAME);
+  if (sh) { _intFixHead_(sh, MISSSUM_HEAD); _missSumDV_(sh);
+            try { sh.getRange(2,5,Math.max(1,sh.getMaxRows()-1),1).setNumberFormat('#,##0'); } catch(e){}
+            return sh; }
+  sh = ss.insertSheet(MISSSUM_NAME);
+  sh.getRange(1,1,1,MISSSUM_HEAD.length).setValues([MISSSUM_HEAD])
+    .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(1,300); sh.setColumnWidth(7,320); sh.setColumnWidth(9,120);
+  try { sh.getRange(2,5,sh.getMaxRows()-1,1).setNumberFormat('#,##0'); } catch(e){}   /* v2.28: ยอดเงินมีคอมมา อ่านง่าย */
+  try { sh.hideColumns(9); } catch(e){}          // ซ่อนคอลัมน์ระบบ ไม่ให้เกะกะ
+  _missSumDV_(sh);
+  return sh;
+}
+function _missSumDV_(sh){
+  try {
+    sh.getRange(2,8,Math.max(1, sh.getMaxRows()-1),1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(MISS_STATUS, true).setAllowInvalid(true).build());
+  } catch(e){}
+}
+function _missSumUpdate_(ss, d, list){
+  var sh = ensureMissSum_(ss);
+  var code = String(d.shopCode||'').trim() || String(d.phone||'').replace(/\D/g,'') || String(d.customerName||'');
+  var shopNm = String(d.customerName||'').trim();
+  var today = Utilities.formatDate(new Date(),'Asia/Bangkok','dd/MM/yyyy');
+  var last = sh.getLastRow();
+  var names = last > 1 ? sh.getRange(2,1,last-1,1).getValues() : [];
+  var idx = {}; for (var i=0;i<names.length;i++) idx[String(names[i][0]||'').trim()] = i+2;
+
+  for (var k = 0; k < list.length && k < 5; k++) {
+    var it = list[k]; if (!it) continue;
+    var nm = String(it.name||'').trim(); if (!nm) continue;
+    var baht = Math.round(Number(it.baht)||0);
+    var at = idx[nm] || -1;
+    var raw = '', keep = 'ยังไม่ได้ตาม', brand = String(it.brand||''), cat = String(it.cat||'');
+    if (at > 0) {
+      var old = sh.getRange(at,1,1,MISSSUM_HEAD.length).getValues()[0];
+      brand = brand || String(old[1]||''); cat = cat || String(old[2]||'');
+      keep  = String(old[7]||'').trim() || 'ยังไม่ได้ตาม';
+      raw   = String(old[8]||'');
+    }
+    /* merge: 1 ร้าน = 1 บรรทัด (ร้านเดิมมาซ้ำ = ทับ ไม่นับซ้ำ) */
+    var rows = raw ? raw.split('\n') : [], map = {}, order = [];
+    for (var r = 0; r < rows.length; r++) {
+      var p = rows[r].split('|'); if (!p[0]) continue;
+      if (!map[p[0]]) order.push(p[0]);
+      map[p[0]] = { b:Number(p[1])||0, d:p[2]||'', n:p[3]||'' };
+    }
+    if (!map[code]) order.push(code);
+    map[code] = { b:baht, d:today, n:shopNm };
+
+    var nShop = order.length, sum = 0, samp = [];
+    for (var q = 0; q < order.length; q++) {
+      sum += map[order[q]].b;
+      if (samp.length < 3 && map[order[q]].n) samp.push(map[order[q]].n);
+    }
+    var sampTxt = samp.join(', ') + (nShop > samp.length ? (' +' + (nShop - samp.length)) : '');
+    var newRaw = order.map(function(c){ var m=map[c]; return c+'|'+m.b+'|'+m.d+'|'+m.n; }).join('\n');
+    var row = [ nm, brand, cat, nShop, sum, today, sampTxt, keep, newRaw ];
+    if (at > 0) sh.getRange(at,1,1,MISSSUM_HEAD.length).setValues([row]);
+    else { sh.appendRow(row); idx[nm] = sh.getLastRow(); }   /* v2.28: ไม่ยิง DV ต่อแถว - ตั้งทั้งคอลัมน์ตอนสร้างชีทพอ (เดิมช้าจนหลุดกลางทาง) */
+  }
 }
 /* ล้างแถวตาม orderId (ไว้ล้างแถวทดสอบ / บิลที่ยกเลิก) — แท็บนี้เป็นรายงาน ลบแถวได้ ไม่ใช่ชีทออเดอร์ */
 function missDeleteRows_(d){
@@ -2965,7 +3082,7 @@ function menuDelPending(){
 
 function setupMissSheet(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
-  ensureMissSheet_(ss); SpreadsheetApp.flush();
+  ensureMissSheet_(ss); ensureMissSum_(ss); ensureSettingSheet_(); SpreadsheetApp.flush();
   try { SpreadsheetApp.getUi().alert('สร้าง/ตรวจแท็บ "' + MISS_SHEET_NAME + '" เรียบร้อย'); } catch(e){}
   return { ok:true };
 }
@@ -3080,7 +3197,8 @@ var SETTING_SHEET_NAME = 'ตั้งค่าแอป';
 var SETTING_HEAD = ['ฟีเจอร์','สถานะ','ค่า','หมายเหตุ','แก้ล่าสุด'];   /* v2.18: +คอลัมน์ "ค่า" (ตัวเลขตั้งค่าของฟีเจอร์) */
 var SETTING_ROWS = [
   ['ปรับราคา','ปิด','','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)',''],
-  ['สินค้าแนะนำ','ปิด','1','โซน "ยังไม่มีที่ร้าน" + ปุ่ม ♡ สนใจ (ของคลัง C4 ที่ร้าน W1/W2/W3 ยังสั่งไม่ได้) · ช่อง "ค่า" = เกณฑ์ขายเฉลี่ย 60 วัน (1 = ~497 ตัว · 3 = ~160 ตัว)','']
+  ['สินค้าแนะนำ','ปิด','1','โซน "ยังไม่มีที่ร้าน" + ปุ่ม ♡ สนใจ (ของคลัง C4 ที่ร้าน W1/W2/W3 ยังสั่งไม่ได้) · ช่อง "ค่า" = เกณฑ์ขายเฉลี่ย 60 วัน (1 = ~497 ตัว · 3 = ~160 ตัว)',''],
+  ['เตือนของที่ยังไม่ได้สั่ง','เปิด','5','แนบท้ายสรุปออเดอร์ในไลน์: "ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง" · ช่อง "ค่า" = โชว์กี่รายการ (ว่าง = 5)','']
 ];
 
 function ensureSettingSheet_(){
@@ -5699,12 +5817,28 @@ function buildOrderTextChunks_(d, items, dateStr, branchLabel){
   body.push('📦 รายการสินค้า ('+items.length+' รายการ)');
   sale.forEach(function(it,i){ body.push((i+1)+'. '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)+' = '+numFmt(it.total)+'฿'); });
   if(gifts.length){ body.push(''); body.push('🎁 ของแถม'); gifts.forEach(function(it){ body.push('• '+String(it.name||'')+' ×'+(it.qty||0)+' '+ushort(it.unit)); }); }
+  /* 🧾 v2.27 — "ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง" (Surat 08/09)
+     โชว์ **ชื่อสินค้าอย่างเดียว** ไม่บอกยอดซื้อย้อนหลังให้ร้านเห็น (ยอดมีเฉพาะในชีทฝั่งเซลล์)
+     ไม่มีของหลุด / ปิดสวิตช์ในชีทตั้งค่าแอป = ไม่ขึ้นส่วนนี้เลย */
+  var missTxt = '';
+  try {
+    var mList = (d.missed || []);
+    if (mList.length && settingOn_('เตือนของที่ยังไม่ได้สั่ง', true)) {
+      var nShow = settingVal_('เตือนของที่ยังไม่ได้สั่ง', 5);   /* ช่อง "ค่า" ในชีท = โชว์กี่รายการ */
+      var mL = ['','🧾 ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง'];
+      for (var mi = 0; mi < mList.length && mi < nShow; mi++) {
+        var mn = String((mList[mi]||{}).name||'').trim(); if (mn) mL.push('• ' + mn);
+      }
+      mL.push('ถ้าต้องการเพิ่ม สั่งในแอปหรือแจ้งเซลล์ได้เลยค่ะ');
+      missTxt = mL.join('\n');
+    }
+  } catch(e){}
   var tail = '\n' + ['','━━━━━━━━━━━━━',
     '💰 ยอดเงินรวม '+numFmt(d.total)+' ฿',
-    '━━━━━━━━━━━━━',
+    '━━━━━━━━━━━━━'].concat(missTxt ? [missTxt,''] : []).concat([
     'ขอบคุณที่อุดหนุนนะคะ 🙏💛',
     'ฝ่ายขาย ☎ 080-389-7765 · จ–ส 08:00–17:00',
-    'ส่งโดยระบบอัตโนมัติ RATTANA OFFICIAL'].join('\n');
+    'ส่งโดยระบบอัตโนมัติ RATTANA OFFICIAL']).join('\n');
   var CONT = '🧾 สรุปคำสั่งซื้อ (ต่อ) · เลขที่ '+oid;
 
   var pages=[], cur=head.join('\n'), left=0;

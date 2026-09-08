@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROO — Demo: เคยซื้อแต่ไม่ได้สั่ง + ตะกร้า v4.62</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0d1b3e;--gold:#c9a84c;--bg:#f4f6fb;--text:#0d1b3e;--card:#fff;--bd:#dde3f0;--muted:#6b7896;--alt:#fafbfd}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Sarabun','Leelawadee UI',Tahoma,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.hero{background:linear-gradient(135deg,#0d1b3e,#1a2f5e 60%,#243b73);color:#fff;padding:30px 20px 26px}
+.hero-in{max-width:1180px;margin:0 auto}
+.hero .k{color:var(--gold);font-size:12.5px;font-weight:800;letter-spacing:1.4px}
+.hero h1{font-size:27px;font-weight:800;line-height:1.3;margin:5px 0 6px}
+.hero p{font-size:14.5px;color:#c3cde6}
+.pill{display:inline-block;background:rgba(255,255,255,.11);border:1px solid rgba(201,168,76,.4);font-size:12px;font-weight:700;padding:4px 12px;border-radius:99px;margin:12px 6px 0 0}
+.pill b{color:var(--gold)}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 70px}
+h2.sec{font-size:20px;font-weight:800;margin:34px 0 6px;display:flex;align-items:center;gap:10px}
+h2.sec:first-of-type{margin-top:6px}
+h2.sec::before{content:'';width:5px;height:22px;border-radius:3px;background:var(--gold)}
+.sub{font-size:14px;color:var(--muted);margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px 20px;box-shadow:0 5px 18px rgba(15,27,51,.06)}
+.note{border-radius:12px;padding:11px 14px;font-size:13.5px;margin-top:14px;border:1px solid}
+.note b{display:block;margin-bottom:2px}
+.warn{background:#fdf6e6;border-color:#f0dcb4;color:#7a5c14}
+.ok{background:#e6f5ed;border-color:#bfe6d2;color:#0f6b3e}
+.bad{background:#fdeaea;border-color:#f6c9c9;color:#a32424}
+.tip{background:#e9f3ff;border-color:#c5dcf7;color:#1c4f8a}
+code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#eef1f8;color:#3a4a70;padding:1px 6px;border-radius:5px;font-weight:600}
+
+/* before / after */
+.ba{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;margin-top:6px}
+@media(max-width:820px){.ba{grid-template-columns:1fr}.ba .arrow{transform:rotate(90deg)}}
+.box{border:1.5px solid var(--bd);border-radius:14px;overflow:hidden}
+.box .h{padding:9px 13px;font-size:13px;font-weight:800;color:#fff}
+.box.b1 .h{background:#c0392b}.box.b2 .h{background:#1F9D5B}
+.box .c{padding:13px;font-size:13px}
+.arrow{font-size:26px;color:var(--gold);text-align:center;font-weight:800}
+.bill{border:1px dashed #c9d2e6;border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--alt);font-size:12.5px}
+.bill b{display:block;font-size:12.5px;margin-bottom:3px}
+.tag{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 8px;border-radius:99px;margin-right:4px}
+.t-ok{background:#e6f5ed;color:#0f6b3e}.t-no{background:#f1f3f8;color:#6b7896}.t-wait{background:#fff4d9;color:#8a6412}
+
+/* sheet mock */
+.sh{border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:#fff}
+.sh .tabbar{display:flex;gap:0;background:#f1f3f9;border-bottom:1px solid var(--bd);overflow-x:auto}
+.sh .tabbar div{flex:0 0 auto;padding:8px 15px;font-size:12.5px;font-weight:700;color:var(--muted);border-right:1px solid var(--bd);white-space:nowrap}
+.sh .tabbar div.on{background:#fff;color:var(--navy);border-bottom:2px solid #1F9D5B}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;min-width:900px}
+th{background:#0d1b3e;color:#fff;font-weight:700;text-align:left;padding:8px 10px;white-space:nowrap;font-size:11.5px}
+td{border-top:1px solid var(--bd);padding:7px 10px;vertical-align:top;color:#3d4a68;white-space:nowrap}
+tr:nth-child(even) td{background:var(--alt)}
+td.num{text-align:right}
+.hl{background:#fff8ec!important;font-weight:700;color:#8a6412}
+.dd{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--bd);background:#fff;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700}
+.dd::after{content:'▾';color:var(--muted);font-size:9px}
+
+/* line */
+.line-wrap{display:flex;gap:22px;flex-wrap:wrap}
+.phone{width:340px;max-width:100%;background:#8CABD9;border:8px solid #101a33;border-radius:28px;overflow:hidden;box-shadow:0 14px 34px rgba(15,27,51,.22);flex:0 0 auto}
+.l-top{background:#4b6fa5;color:#fff;padding:9px 13px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+.l-top .av{width:24px;height:24px;border-radius:50%;background:var(--gold);color:var(--navy);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.l-body{padding:14px 12px 18px;min-height:200px}
+.bub{background:#fff;border-radius:4px 16px 16px 16px;padding:12px 13px;font-size:12.5px;line-height:1.75;white-space:pre-wrap;box-shadow:0 1px 3px rgba(0,0,0,.12);color:#1c2333}
+.bub .hr{border-top:1px dashed #dfe4ee;margin:9px 0}
+.newpart{background:#fff8ec;border:1.5px dashed #e0c07a;border-radius:10px;padding:9px 10px;margin-top:10px}
+.badge-new{display:inline-block;background:#c9a84c;color:#0d1b3e;font-size:10px;font-weight:800;padding:1px 8px;border-radius:99px;margin-bottom:5px}
+.cap{font-size:12px;font-weight:800;color:var(--muted);text-align:center;margin-bottom:8px}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:13px;margin-top:14px}
+.qa .q{background:#fff;border:1px solid var(--bd);border-left:4px solid var(--gold);border-radius:12px;padding:12px 15px}
+.qa .q b{display:block;font-size:13px;margin-bottom:4px}
+.qa .q span{font-size:13px;color:#3d4a68}
+ul{list-style:none;font-size:14px;color:#3d4a68}
+li{padding-left:20px;position:relative;margin-bottom:5px}
+li::before{content:'▸';position:absolute;left:4px;color:var(--gold);font-weight:800}
+.foot{text-align:center;font-size:12px;color:var(--muted);margin-top:36px;padding-top:16px;border-top:1px solid var(--bd)}
+@media print{.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+
+<div class="hero"><div class="hero-in">
+  <div class="k">RATTANA ONLINE ORDER · DEMO ก่อน DEPLOY</div>
+  <h1>3 เรื่องที่เคาะแล้ว — ขอดูก่อนขึ้นจริง</h1>
+  <p>① ตะกร้า v4.62 (ทวนให้ว่าแก้อะไร) &nbsp;·&nbsp; ② ชีทแบบ C หน้าตาเป็นยังไง &nbsp;·&nbsp; ③ ลูกค้าจะเห็นอะไรในไลน์</p>
+  <span class="pill">แอป <b>v4.62</b> รอ deploy</span>
+  <span class="pill">หลังบ้าน <b>v2.26</b> live แล้ว</span>
+  <span class="pill">8 ก.ย. 69</span>
+</div></div>
+
+<div class="wrap">
+
+<!-- ═════════ 1 ═════════ -->
+<h2 class="sec">1️⃣ ตะกร้า v4.62 — แก้อะไร (ทวนให้)</h2>
+<div class="sub">อาการที่พี่เจอ: ร้านสั่งไปแล้ว แต่ของยังค้างอยู่ในตะกร้า และในชีทดูไม่ออกว่าอันไหนสั่งแล้ว</div>
+
+<div class="card">
+  <div class="ba">
+    <div class="box b1">
+      <div class="h">❌ ของเดิม — บิลเดียวยาวไม่จบ</div>
+      <div class="c">
+        <div class="bill"><b>ORD1787455863408</b>
+          <span class="tag t-ok">อนุมัติ 45</span><span class="tag t-no">ไม่อนุมัติ 106</span><br>
+          <span style="color:#6b7896">04/09 — ลูกค้ายืนยัน สั่งไป 45 รายการ</span></div>
+        <div style="text-align:center;color:#c0392b;font-weight:800;margin:4px 0">↓ อีก 2 วันต่อมา ลูกค้ากลับมาช้อป</div>
+        <div class="bill" style="border-color:#e0a0a0;background:#fdf3f3"><b>ORD1787455863408 (เลขเดิม!)</b>
+          <span class="tag t-ok">อนุมัติ 45</span><span class="tag t-no">ไม่อนุมัติ 106</span><span class="tag t-wait">รออนุมัติ 43</span><br>
+          <span style="color:#a32424">ตะกร้ารอบใหม่ไปเกาะบิลที่ยืนยันไปแล้ว → <b>194 แถวในบิลเดียว</b></span></div>
+        <div style="font-size:12.5px;color:#a32424;margin-top:8px">
+          🔴 43 ตัวที่ค้าง = <b>สินค้าชุดเดียวกับที่สั่งไปแล้วเป๊ะ</b> → เปิดชีทมาแยกไม่ออกว่าอันไหนสั่งแล้ว อันไหนยังไม่สั่ง</div>
+      </div>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="box b2">
+      <div class="h">✅ v4.62 — ยืนยันแล้วปิดบิลเสมอ</div>
+      <div class="c">
+        <div class="bill"><b>ORD1787455863408</b> <span style="color:#0f6b3e;font-weight:700">· ปิดบิลแล้ว</span>
+          <span class="tag t-ok">อนุมัติ 45</span><span class="tag t-no">ไม่อนุมัติ 106</span><br>
+          <span style="color:#6b7896">04/09 — จบที่ 151 แถว ไม่โตอีกแล้ว</span></div>
+        <div style="text-align:center;color:#1F9D5B;font-weight:800;margin:4px 0">↓ อีก 2 วันต่อมา</div>
+        <div class="bill" style="border-color:#a9d9bd;background:#f2fbf6"><b>ORD1788xxxxxxxxx (บิลใหม่)</b>
+          <span class="tag t-wait">รออนุมัติ 43</span><br>
+          <span style="color:#0f6b3e">ตะกร้ารอบใหม่ = <b>บิลใหม่แยกกันชัดเจน</b></span></div>
+        <div style="font-size:12.5px;color:#0f6b3e;margin-top:8px">
+          ✅ เปิดชีทมาเห็นทันทีว่าบิลไหนจบแล้ว บิลไหนยังเป็นตะกร้า</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note ok"><b>ของที่ลูกค้ายังไม่ติ๊ก ไม่หายไปไหน</b>
+    ยังอยู่ในตะกร้าเหมือนเดิมทุกชิ้น + ติ๊กกลับให้อัตโนมัติ · แค่ย้ายไปอยู่ใน “บิลใหม่” แทนที่จะค้างในบิลเก่า</div>
+  <div class="note tip"><b>ทดสอบในเครื่องแล้ว</b>
+    ตะกร้า 3 ชิ้น ติ๊ก 2 ไม่ติ๊ก 1 → กดยืนยัน → เลขบิลเปลี่ยน ✅ · 2 ชิ้นที่สั่งหายจากตะกร้า ✅ · 1 ชิ้นที่ไม่ติ๊กอยู่ครบ ✅ · กันตะกร้าโดนล้างระหว่างรอชีทตามทันแล้ว ✅</div>
+</div>
+
+
+<!-- ═════════ 2 ═════════ -->
+<h2 class="sec">2️⃣ ชีทแบบ C — แท็บเดิม + แท็บสรุปใหม่</h2>
+<div class="sub">แท็บแรกไว้ให้เซลล์ไล่ตามรายบิล · แท็บสรุปไว้ดูภาพรวมว่า “ของอะไรหลุดบ่อยสุด” เอาไปใช้ต่อได้</div>
+
+<div class="card">
+  <div class="sh">
+    <div class="tabbar">
+      <div class="on">เคยซื้อแต่ไม่ได้สั่ง</div><div>สรุปของที่หลุด ⬅ ใหม่</div><div>order</div><div>Customer</div>
+    </div>
+    <div class="scroll"><table>
+      <tr><th>วันที่</th><th>เวลา</th><th>orderId</th><th>ชื่อร้าน</th><th>เซลล์</th><th>คลัง</th><th>ยอดบิลนี้</th><th>ยังไม่ได้สั่ง</th><th>อันดับ 1</th><th>อันดับ 2</th><th>เซลล์ตามแล้ว</th></tr>
+      <tr><td>08/09/2026</td><td>11.42</td><td>ORD1788758…</td><td>ร่ำรวยนิรันดร์</td><td>นพดล พุทธรักษา (ROO)</td><td>W1</td><td class="num">22,532</td><td class="num">46</td><td>เอสเอ็มเอสแดง · เคยซื้อ ฿1,563,623</td><td>ยาตั้งไก่ 15 กรัม · เคยซื้อ ฿730,000</td><td><span class="dd">ยังไม่ได้ตาม</span></td></tr>
+      <tr><td>08/09/2026</td><td>12.10</td><td>ORD1788844…</td><td>ร้านมะปรางหวาน</td><td>จิรายุ วันจันทร์ (ROO)</td><td>W1</td><td class="num">3,948</td><td class="num">15</td><td>คาร์เนชันเอ็กซ์ตร้า 385ก. · เคยซื้อ ฿88,400</td><td>ไทยเดนมาร์ค นมยูเอชที รสจืด 180มล. · เคยซื้อ ฿61,200</td><td><span class="dd">โทรตามแล้ว</span></td></tr>
+    </table></div>
+  </div>
+  <div class="note ok" style="margin-top:10px"><b>เวลาแก้แล้ว</b> เมื่อวานขึ้น <code>12.1</code> เพราะชีทมองเป็นตัวเลข · ตอนนี้เป็นข้อความ <code>12.10</code> ถูกต้องแล้ว (หลังบ้าน v2.25 ขึ้นไลฟ์แล้ว)</div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="sh">
+    <div class="tabbar">
+      <div>เคยซื้อแต่ไม่ได้สั่ง</div><div class="on">สรุปของที่หลุด ⬅ ใหม่</div><div>order</div><div>Customer</div>
+    </div>
+    <div class="scroll"><table>
+      <tr><th>ชื่อสินค้า</th><th>ยี่ห้อ</th><th>หมวด</th><th>กี่ร้านที่ไม่ได้สั่ง</th><th>รวมยอดที่เคยซื้อ</th><th>หลุดล่าสุด</th><th>ร้านที่หลุด (ตัวอย่าง)</th><th>สถานะติดตาม</th></tr>
+      <tr><td class="hl">เอสเอ็มเอสแดง</td><td>เอสเอ็มเอส</td><td>เครื่องดื่ม</td><td class="num hl">14</td><td class="num hl">฿2,845,100</td><td>08/09/2026</td><td>ร่ำรวยนิรันดร์, เจ๊ลั้ง วัดคู้, ป้าน้อย +11</td><td><span class="dd">ยังไม่ได้ตาม</span></td></tr>
+      <tr><td class="hl">มาม่า ต้มยำกุ้ง 55ก.</td><td>มาม่า</td><td>บะหมี่กึ่งสำเร็จรูป</td><td class="num hl">11</td><td class="num hl">฿684,300</td><td>08/09/2026</td><td>มะปรางหวาน, อนันต์ทรัพย์, สุรัตน์ +8</td><td><span class="dd">โทรตามแล้ว</span></td></tr>
+      <tr><td>โฟโมสต์ โอเมก้า 180มล.แพ็ก12</td><td>โฟโมสต์</td><td>นม UHT</td><td class="num">9</td><td class="num">฿412,800</td><td>07/09/2026</td><td>เอ็นเอ็นหมูสด, ร้านอร, ชัยณรงค์ +6</td><td><span class="dd">ยังไม่ได้ตาม</span></td></tr>
+      <tr><td>คาราบาวแดง 150มล.</td><td>คาราบาว</td><td>เครื่องดื่มชูกำลัง</td><td class="num">7</td><td class="num">฿298,450</td><td>08/09/2026</td><td>ร้านอิง, น้องมีตังค์, ป้าแดง +4</td><td><span class="dd">สั่งเพิ่มแล้ว</span></td></tr>
+      <tr><td>ทิพรส น้ำปลาเพท 300มล.</td><td>ทิพรส</td><td>เครื่องปรุง</td><td class="num">6</td><td class="num">฿155,900</td><td>06/09/2026</td><td>เอ็นเอ็นหมูสด, กันเอง, พี่อรุณ +3</td><td><span class="dd">ร้านไม่เอา</span></td></tr>
+    </table></div>
+  </div>
+
+  <div class="note tip" style="margin-top:12px"><b>เอาไปใช้ต่อได้ทันที</b>
+    เรียงตาม <b>“รวมยอดที่เคยซื้อ”</b> = เห็นเลยว่าตัวไหนเสียโอกาสเยอะสุด ควรให้เซลล์โทรตามก่อน ·
+    เรียงตาม <b>“กี่ร้านที่ไม่ได้สั่ง”</b> = เห็นว่าตัวไหนหลุดเป็นวงกว้าง (อาจเป็นปัญหาสต๊อก/ราคา ไม่ใช่ร้านลืม)</div>
+  <div class="note ok"><b>ชีทไม่บวม</b>
+    ระบบรวมให้อัตโนมัติทุกครั้งที่มีบิลใหม่ (แบบเดียวกับ “สรุปสินค้าสนใจ” ที่ใช้อยู่) ·
+    <b>1 สินค้า = 1 แถวตลอดไป</b> ไม่เพิ่มตามจำนวนบิล — ต่างจากแบบ B ที่จะโตเดือนละ ~6,000 แถว</div>
+</div>
+
+
+<!-- ═════════ 3 ═════════ -->
+<h2 class="sec">3️⃣ ลูกค้าจะเห็นอะไรในไลน์</h2>
+<div class="sub">แนบต่อท้าย “สรุปคำสั่งซื้อ” ที่ส่งอยู่แล้ว — <b>ไม่ส่งข้อความเพิ่ม ไม่เปลืองโควต้า push</b></div>
+
+<div class="card">
+<div class="line-wrap">
+  <div>
+    <div class="cap">📱 ที่ร้านค้าเห็นในไลน์</div>
+    <div class="phone">
+      <div class="l-top"><span class="av">R</span> RATTANA OFFICIAL</div>
+      <div class="l-body">
+        <div class="bub">🧾 สรุปคำสั่งซื้อ · RATTANA OFFICIAL
+เลขที่ ORD1788758049
+🗓️ 8 ก.ย. 2569
+🏪 ร้าน ร่ำรวยนิรันดร์ จำกัด
+👤 ฝ่ายขาย นพดล พุทธรักษา (ROO)
+
+📦 รายการสินค้า (12 รายการ)
+1. มิตรผล น้ำตาลทรายขาว 1กก. ×5 ลัง = 3,250฿
+2. โรซ่า ซอสมะเขือเทศ 250ก. ×2 ลัง = 1,140฿
+3. ฟ้าไทย น้ำมะนาว 1000มล. ×4 ลัง = 980฿
+<span style="color:#9aa6c0">… (ที่เหลืออีก 9 รายการ)</span>
+━━━━━━━━━━━━━
+💰 ยอดเงินรวม 22,532 ฿
+━━━━━━━━━━━━━<div class="newpart"><span class="badge-new">ส่วนที่เพิ่มใหม่</span>
+🧾 <b>ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง</b>
+• เอสเอ็มเอสแดง
+• ยาตั้งไก่ 15 กรัม
+• คาร์เนชันเอ็กซ์ตร้า 385ก.
+• มาม่า ต้มยำกุ้ง 55ก.
+• ทิพรส น้ำปลาเพท 300มล.
+<span style="color:#6b7896;font-size:11.5px">ถ้าต้องการเพิ่ม สั่งในแอปหรือแจ้งเซลล์ได้เลยค่ะ</span></div>
+ขอบคุณที่อุดหนุนนะคะ 🙏💛
+ฝ่ายขาย ☎ 080-389-7765 · จ–ส 08:00–17:00</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex:1;min-width:280px">
+    <div class="note warn" style="margin-top:0"><b>⚠️ ตั้งใจไม่โชว์ยอดเงินให้ร้านเห็น</b>
+      ในชีทฝั่งเซลล์มี <code>เคยซื้อ ฿1,563,623</code> ติดไว้ให้ตัดสินใจ — แต่ในไลน์ที่ส่งให้ร้าน <b>โชว์แค่ชื่อสินค้า</b>
+      เพราะบอกยอดซื้อย้อนหลังให้ร้านเห็น = ให้ข้อมูลภายในเราออกไปโดยไม่จำเป็น</div>
+    <div class="note ok"><b>ไม่รบกวนลูกค้าเกินจำเป็น</b>
+      • ต่อท้ายข้อความเดิม ไม่ใช่ข้อความใหม่<br>
+      • <b>ไม่มีของหลุด = ไม่ขึ้นส่วนนี้เลย</b><br>
+      • สูงสุด 5 รายการ (เท่าที่ลงชีท)</div>
+    <div class="note tip"><b>ปรับได้ถ้าพี่อยากเปลี่ยน</b>
+      <ul style="margin-top:6px">
+        <li>จำนวนที่โชว์ (3 / 5 / 10 รายการ)</li>
+        <li>ข้อความปิดท้าย</li>
+        <li>เปิด-ปิดได้จากชีท <code>ตั้งค่าแอป</code> เหมือนฟีเจอร์อื่น (แนะนำใส่ไว้ เผื่อวันไหนอยากปิด)</li>
+      </ul></div>
+  </div>
+</div>
+</div>
+
+
+<h2 class="sec">✅ สรุปสิ่งที่จะทำต่อ ถ้าพี่โอเค</h2>
+<div class="qa">
+  <div class="q"><b>1. deploy แอป v4.62</b><span>แก้ตะกร้าค้าง + ปิดบิลเมื่อยืนยัน (โค้ดเสร็จ ทดสอบผ่านแล้ว รอกด deploy อย่างเดียว)</span></div>
+  <div class="q"><b>2. เพิ่มแท็บ “สรุปของที่หลุด”</b><span>รวมให้อัตโนมัติทุกครั้งที่มีบิลใหม่ + dropdown สถานะติดตาม</span></div>
+  <div class="q"><b>3. เพิ่มส่วนท้ายในไลน์</b><span>โชว์ชื่อสินค้าอย่างเดียว สูงสุด 5 ตัว + สวิตช์เปิด-ปิดในชีทตั้งค่าแอป</span></div>
+</div>
+
+<div class="foot">
+  Demo · 8 ก.ย. 2569 · ยังไม่มีอะไรขึ้นระบบจากหน้านี้<br>
+  หลังบ้าน v2.26 (ตัวลบแถวรออนุมัติ + แก้เวลา) ขึ้นไลฟ์ไปแล้ว · แอป v4.62 รอพี่เคาะ
+</div>
+
+</div>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rattana Online Order v4.62</title>
+<title>Rattana Online Order v4.63</title>
 <link rel="icon" type="image/png" href="roo-logo.png">
 <link rel="apple-touch-icon" href="roo-logo.png">
 <meta name="apple-mobile-web-app-title" content="Rattana Order">
@@ -811,7 +811,7 @@ body.dark .pdpa-body h4,body.dark .pdpa-body b{color:var(--gold-light,#e2c882)}
 <header>
   <div class="brand">
     <div class="logo-box"><img class="logo-img" id="logoImg" alt=""><span class="logo-ring" id="logoRing"></span></div>
-    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.62</i></div>
+    <div class="logo-text">RATTANA<span>ONLINE ORDER</span><i class="ver">v4.63</i></div>
   </div>
   <div class="h-spacer"></div>
   <button class="icon-btn" id="btnRefresh" title="รีเฟรช" onclick="refreshData()">↻</button>
@@ -4321,7 +4321,8 @@ function histMissedPayload(list, n){
       name: clean(p['PRODUCT NAME']),
       barcode: clean(p['CODE CS'])||clean(p['CODE EA'])||clean(x.barcode||''),
       baht: Math.round(Number(x.count)||0),
-      last: clean(x.date||'')
+      last: clean(x.date||''),
+      brand: clean(p['CAT BRAND']), cat: clean(p['CAT GROUP'])   /* v4.63: แท็บสรุปของที่หลุดใช้ 2 ช่องนี้ */
     }));
   }catch(e){ return []; }
 }
