@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.24: 🧾 แท็บ "เคยซื้อแต่ไม่ได้สั่ง" — ลูกค้ากดยืนยัน → ลง 5 อันดับของที่เคยซื้อแต่บิลนี้ไม่ได้สั่ง ให้เซลล์ตามยอด (1 บิล = 1 แถว)
  *   v2.23: ✂️ ตัดคำนำหน้า "คุณ" ออกจากชื่อเซลล์แถวเก่าด้วย (v2.22 ซ่อมเฉพาะแถวที่ยังไม่มี (ROO)) + เขียนกลับเป็นช่วง ไม่ยิงทีละช่อง
  *   v2.22: 🏷️ ชื่อเซลล์ในออเดอร์ ROO เป็น "(ROO)" ทุกคน (เลิกเคารพแฟล็ก Direct + ไม่มีแถว RO ก็แปลงด้วยกฎ) + ตัวไล่ซ่อมแถวเก่า
  *   v2.21: 📊 คอลัมน์ "สถานะรวม" ในแท็บสรุปสินค้าสนใจ — dropdown + รวมสถานะรายร้านให้เอง (จัดซื้อเปิดแท็บเดียวเห็นว่าทำถึงไหน)
@@ -375,6 +376,8 @@ function doPost(e) {
     if (data.action === 'setupInterest') return json(setupInterestSheets()); /* 💛 v2.18 */
     if (data.action === 'intSumStatus') return json(intSyncSumStatus_());    /* 📊 v2.21: เติมสถานะรวมในแท็บสรุป */
     if (data.action === 'fixSalesRoo') return json(fixSalesRoo_(!!data.apply)); /* 🔧 v2.22: ซ่อมชื่อเซลล์เป็น (ROO) */
+    if (data.action === 'missWrite') { handleMissed_(data); return json({ ok:true }); }  /* 🧾 v2.24: ลงแท็บเคยซื้อแต่ไม่ได้สั่ง (แอป/แอดมินยิงเองได้) */
+    if (data.action === 'missDel') return json(missDeleteRows_(data));                   /* 🧾 v2.24: ล้างแถวตาม orderId */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
@@ -447,7 +450,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.23-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.24-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2082,6 +2085,7 @@ function handleOrder(d) {
       }
     }
   } catch (eMv) { try { Logger.log('[autoMoveSpecial] ' + eMv); } catch (_) {} }
+  try { handleMissed_(d); } catch (e) { try { Logger.log('[missed] ' + e); } catch(_){} }   /* 🧾 v2.24 */
   return { ok:true, message:'order saved', count:r.count };
 }
 
@@ -2785,6 +2789,100 @@ function menuIntSumStatus(){
   var r = intSyncSumStatus_();
   try { SpreadsheetApp.getUi().alert('แท็บ "' + INT_SUM_NAME + '"\n\nใส่ dropdown ให้คอลัมน์ "สถานะรวม" แล้ว ' + r.rows + ' แถว\nเติมสถานะให้ช่องที่ยังว่าง ' + r.filled + ' แถว'); } catch(e){}
   return r;
+}
+
+/* ═══ 🧾 v2.24 — "เคยซื้อแต่ไม่ได้สั่ง" : ให้เซลล์ตามยอดที่หลุด ═══
+   ลูกค้ากดยืนยัน → แอปส่ง 5 อันดับแรกของ "ของที่ร้านนี้เคยซื้อ แต่บิลนี้ไม่ได้สั่ง" มาด้วย
+   (แอปคัดมาแล้วว่า **ยังขายได้จริงในคลังของร้าน** และไม่ใช่ตัวที่จัดซื้อสั่งปิด)
+   1 บิล = 1 แถว · บิลเดิมสั่งเพิ่ม = อัปเดตแถวเดิม (ไม่ต่อแถวใหม่)
+   ไม่มีของหลุด = ไม่เขียนแถว (ชีทจะได้ไม่บวมฟรี ๆ) */
+var MISS_SHEET_NAME = 'เคยซื้อแต่ไม่ได้สั่ง';
+var MISS_HEAD = ['วันที่','เวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์โทร','เซลล์','รหัสเซลล์','คลัง',
+                 'ยอดบิลนี้','ยังไม่ได้สั่ง (รายการ)','อันดับ 1','อันดับ 2','อันดับ 3','อันดับ 4','อันดับ 5',
+                 'เซลล์ตามแล้ว','หมายเหตุ'];
+var MISS_STATUS = ['ยังไม่ได้ตาม','โทรตามแล้ว','สั่งเพิ่มแล้ว','ร้านไม่เอา'];
+function ensureMissSheet_(ss){
+  var sh = ss.getSheetByName(MISS_SHEET_NAME);
+  if (sh) { _intFixHead_(sh, MISS_HEAD); _missDV_(sh); return sh; }
+  sh = ss.insertSheet(MISS_SHEET_NAME);
+  sh.getRange(1,1,1,MISS_HEAD.length).setValues([MISS_HEAD])
+    .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  var rows = sh.getMaxRows()-1;
+  sh.getRange(2,3,rows,4).setNumberFormat('@');       // orderId / ชื่อร้าน / รหัสร้าน / เบอร์โทร
+  sh.setColumnWidth(4,220);
+  for (var c=12; c<=16; c++) sh.setColumnWidth(c,240);
+  _missDV_(sh);
+  return sh;
+}
+function _missDV_(sh){
+  try {
+    sh.getRange(2,17,Math.max(1, sh.getMaxRows()-1),1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(MISS_STATUS, true).setAllowInvalid(true).build());
+  } catch(e){}
+}
+/* d.missed = [{name,barcode,baht,last}] (แอปส่งมาแล้ว 5 ตัว) · d.missedAll = มีทั้งหมดกี่รายการ */
+function handleMissed_(d){
+  try {
+    var list = (d && d.missed) || [];
+    if (!list.length) return;                                  // ไม่มีของหลุด = ไม่ต้องเขียน
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ensureMissSheet_(ss);
+    var oid = String(d.orderId||'').trim();
+    var now = new Date();
+    var cells = [];
+    for (var i=0; i<5; i++) {
+      var it = list[i];
+      if (!it) { cells.push(''); continue; }
+      var nm = String(it.name||'').trim();
+      var bt = Number(it.baht)||0;
+      cells.push(bt > 0 ? (nm + '  ·  เคยซื้อ ฿' + Math.round(bt).toLocaleString('en-US')) : nm);
+    }
+    var row = [ Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
+                Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),
+                _pingTxt_(oid), String(d.customerName||''), _pingTxt_(String(d.shopCode||'')),
+                _pingTxt_(String(d.phone||'').replace(/\D/g,'')),
+                String(d.salemanName||''), String(d.salemanCode||''), String(d.warehouse||''),
+                (Number(d.total)||0), (Number(d.missedAll)||list.length),
+                cells[0], cells[1], cells[2], cells[3], cells[4],
+                'ยังไม่ได้ตาม', '' ];
+    /* บิลเดิมสั่งเพิ่ม → ทับแถวเดิม (เก็บสถานะ/หมายเหตุที่เซลล์กรอกไว้) */
+    var at = -1, last = sh.getLastRow();
+    if (oid && last > 1) {
+      var oc = sh.getRange(2,3,last-1,1).getValues();
+      for (var j = oc.length-1; j >= 0; j--) { if (String(oc[j][0]||'').trim() === oid) { at = j+2; break; } }
+    }
+    if (at > 0) {
+      var old = sh.getRange(at,1,1,MISS_HEAD.length).getValues()[0];
+      row[16] = String(old[16]||'').trim() || 'ยังไม่ได้ตาม';   // สถานะที่เซลล์เลือกไว้ ห้ามทับ
+      row[17] = old[17] || '';
+      sh.getRange(at,1,1,MISS_HEAD.length).setValues([row]);
+    } else {
+      sh.appendRow(row);
+      _missDV_(sh);
+    }
+  } catch(e) { try { Logger.log('[missed] ' + e); } catch(_){} }
+}
+/* ล้างแถวตาม orderId (ไว้ล้างแถวทดสอบ / บิลที่ยกเลิก) — แท็บนี้เป็นรายงาน ลบแถวได้ ไม่ใช่ชีทออเดอร์ */
+function missDeleteRows_(d){
+  var oid = String((d && d.orderId) || '').trim();
+  if (!oid) return { ok:false, error:'need orderId' };
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ss.getSheetByName(MISS_SHEET_NAME); if (!sh) return { ok:true, deleted:[] };
+    var last = sh.getLastRow(); if (last < 2) return { ok:true, deleted:[] };
+    var oc = sh.getRange(2,3,last-1,1).getValues(), del = [];
+    for (var i = oc.length-1; i >= 0; i--) {
+      if (String(oc[i][0]||'').trim() === oid) { sh.deleteRow(i+2); del.push(i+2); }
+    }
+    return { ok:true, deleted:del };
+  } catch(e) { return { ok:false, error:String(e) }; }
+}
+function setupMissSheet(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  ensureMissSheet_(ss); SpreadsheetApp.flush();
+  try { SpreadsheetApp.getUi().alert('สร้าง/ตรวจแท็บ "' + MISS_SHEET_NAME + '" เรียบร้อย'); } catch(e){}
+  return { ok:true };
 }
 
 /* 🔧 v2.22 — ไล่ซ่อม "ชื่อเซลล์" แถวเก่าในชีทออเดอร์ให้เป็น (ROO)
@@ -4866,6 +4964,7 @@ function onOpenMenu(){
       .addItem('สร้าง/อัปเดตแท็บ "ตั้งค่าแอป" (สวิตช์เปิด-ปิดฟีเจอร์)', 'setupSettingSheet')
       .addItem('สร้างแท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ"', 'setupInterestSheets')
       .addItem('📊 เติม "สถานะรวม" ในแท็บสรุปสินค้าสนใจ', 'menuIntSumStatus')
+      .addItem('🧾 สร้างแท็บ "เคยซื้อแต่ไม่ได้สั่ง"', 'setupMissSheet')
       .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
