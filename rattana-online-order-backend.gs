@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.29: 🔢 หมายเหตุที่เป็นตัวเลขล้วนโดนชีทกลืน (13.30 → 13.3) — เขียนเป็นข้อความแทน
  *   v2.28: 🐛 หัวคอลัมน์แท็บเคยซื้อฯ ค้างของเก่า + แท็บสรุปหลุดกลางทางเพราะยิง DV ทุกแถว
  *   v2.27: 📊 แท็บ "สรุปของที่หลุด" (1 สินค้า/แถว) + ยุบอันดับ 1-5 เหลือช่องเดียวคั่นด้วย ",\n" + แนบท้ายสรุปไลน์ให้ร้าน
  *   v2.26: 🗑️ ลบแถว "รออนุมัติ" ของบิลที่ระบุ ออกจากชีท+Supabase (จับ ScriptLock ตัวเดียวกับตัวเขียนออเดอร์ กันแถวผี)
@@ -244,7 +245,7 @@
             items:[ {barcode:'8850000000001', name:'คาราบาวแดง 150มล.', type:'ขาย', unit:'ลัง', qty:10, price:423, total:4230, status:'รออนุมัติ', promo:''} ] };
   var now=new Date();
   var rows=(d.items||[]).map(function(it){
-    return {'วัน':Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd'),'เวลา':Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),'email':d.uid||'','ชื่อ-สกุล':stripHonorific_(d.salemanName),'รหัสเซลล์':d.salemanCode||'','คลัง':d.warehouse||'','ชื่อร้าน':d.customerName||'','รหัสร้าน':d.shopCode||'','รูปแบบ':it.type||'','Barcode':String(it.barcode||''),'ชื่อสินค้า':it.name||'','ยกเลิก':'','จำนวน':Number(it.qty)||0,'หน่วย':it.unit||'','ราคา':Number(it.price)||0,'ยอดเงินรวม':Number(it.total)||0,'orderId':d.orderId||'','หมายเหตุ':d.note||'','คลังส่ง':d.warehouse||'','สถานะอนุมัติ':it.status||d.status||'','โปรที่ใช้':it.promo||'','lineId':d.uid||'','billId':d.orderId||'','รูปแบบการจัดส่ง':d.deliver||''};
+    return {'วัน':Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd'),'เวลา':Utilities.formatDate(now,'Asia/Bangkok','HH.mm'),'email':d.uid||'','ชื่อ-สกุล':stripHonorific_(d.salemanName),'รหัสเซลล์':d.salemanCode||'','คลัง':d.warehouse||'','ชื่อร้าน':d.customerName||'','รหัสร้าน':d.shopCode||'','รูปแบบ':it.type||'','Barcode':String(it.barcode||''),'ชื่อสินค้า':it.name||'','ยกเลิก':'','จำนวน':Number(it.qty)||0,'หน่วย':it.unit||'','ราคา':Number(it.price)||0,'ยอดเงินรวม':Number(it.total)||0,'orderId':d.orderId||'','หมายเหตุ':_noteTxt_(d.note),'คลังส่ง':d.warehouse||'','สถานะอนุมัติ':it.status||d.status||'','โปรที่ใช้':it.promo||'','lineId':d.uid||'','billId':d.orderId||'','รูปแบบการจัดส่ง':d.deliver||''};
   });
   var resp=UrlFetchApp.fetch(SUPABASE_URL+'/rest/v1/roo_sales', {method:'post',contentType:'application/json',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,Prefer:'return=minimal'},payload:JSON.stringify(rows),muteHttpExceptions:true});
   Logger.log('rows='+rows.length+' → HTTP '+resp.getResponseCode()+'   BODY: '+resp.getContentText());
@@ -455,7 +456,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.28-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.29-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1749,7 +1750,7 @@ function writeOrderToSheet(d, opts) {
         put(ex.i, totalCol, it.total || 0);
         if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, _billIdFor_(d, it));   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้ · v1.59: +เลขกลุ่มบิล
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
-        if (d.note)    put(ex.i, noteCol, d.note);         // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง
+        if (d.note)    put(ex.i, noteCol, _noteTxt_(d.note));   // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง · v2.29 กันตัวเลขล้วนโดนกลืน
         /* ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับป้ายการ์ดแนะนำที่บันทึกไว้แล้ว)
            ⭐ v1.85 (Surat 24/08: เก็บข้อมูลร้าน "กดใช้สิทธิ์ดีล"): ป้ายดีล (รัตนล็อกดีล/แฟลชเซล) เป็นข้อเท็จจริง
            ของราคาที่จ่ายรอบล่าสุด — ทับป้ายการ์ดได้ และถ้าดีลหลุดตอนยืนยัน (ราคาเด้งกลับปกติ) ต้องถอนป้ายออกด้วย */
@@ -1934,7 +1935,7 @@ function buildOrderRow_(headers, d, it) {
     'billId': _billIdFor_(d, it),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม · v1.59: ร้านที่แยกกลุ่มบิล +'-กลุ่ม'
     'โปรที่ใช้': it.promo || '',
     'ที่มา': it.src || '',                 // ⭐ v1.56: การ์ดแนะนำที่ทำให้ชิ้นนี้เข้าตะกร้า (ว่าง = ลูกค้าหาเอง)
-    'หมายเหตุ': d.note || '',
+    'หมายเหตุ': _noteTxt_(d.note),   /* v2.29: ตัวเลขล้วนต้องเก็บเป็นข้อความ */
     'รูปแบบการจัดส่ง': d.deliver || '',    // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
     'ชื่อรูท': (_li ? _li.route   : (d.route   || '')),   // คอลัมน์ AK — จาก Customer · v1.37: ตามตัวตนของบรรทัด
     'วันส่ง': (_li ? _li.shipDay : (d.shipDay || ''))    // คอลัมน์ AL — จาก Customer · v1.37: ตามตัวตนของบรรทัด
@@ -3298,6 +3299,13 @@ function pingDeleteRows_(d){
 
 /* v2.15 — ตัวช่วย 3 ตัวที่ต้องมี ไม่งั้นแถวซ้ำ/ลบไม่ออก (เจอจริงตอนทดสอบ 02/09) */
 function _pingTxt_(v){ var s=String(v==null?'':v).trim(); return /^\d+$/.test(s) ? ("'"+s) : s; }   // เขียนเลขเป็น "ข้อความ" กันชีทแปลงเป็นตัวเลขแล้ว 0 นำหน้าหาย
+/* 🔢 v2.29 — กันหมายเหตุ "ตัวเลขล้วน" โดนชีทแปลงเป็นตัวเลข (13.30 → 13.3 · 14.00 → 14)
+   ลูกค้าชอบพิมพ์เวลานัดรับเป็นตัวเลขเปล่า ๆ → ตอนพิมพ์ใบจองอ่านแล้วเพี้ยน
+   ' นำหน้า = บังคับเป็นข้อความ (ตัวเครื่องหมายไม่แสดงในเซลล์) */
+function _noteTxt_(v){
+  var s = String(v == null ? '' : v).trim();
+  return (s && /^[\d.,]+$/.test(s)) ? ("'" + s) : s;
+}
 function _pingWhen_(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy HH:mm') : String(v==null?'':v); }
 function _phEq_(a,b){ a=String(a||'').replace(/\D/g,''); b=String(b||'').replace(/\D/g,'');
   if(!a||!b) return false;
