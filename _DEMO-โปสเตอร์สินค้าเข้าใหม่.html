@@ -1,0 +1,333 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEMO · โปสเตอร์สินค้าเข้าใหม่ → กดสนใจ</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0d1b3e;--gold:#c9a84c;--bg:#f4f6fb;--card:#fff;--line:#dde3f0;--ink:#1a2340;--mute:#6b7591;
+--red:#c0392b;--redbg:#fdecea;--org:#b9770e;--orgbg:#fef5e7;--grn:#1e8449;--grnbg:#eafaf1;--blu:#1f618d;--blubg:#eaf2f8;
+--line-grn:#06c755}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Sarabun,system-ui,sans-serif;color:var(--ink);font-size:15px;line-height:1.65}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 60px}
+header{background:linear-gradient(135deg,var(--navy),#16264f);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:18px}
+header h1{margin:0 0 6px;font-size:23px;font-weight:700}
+header .sub{opacity:.85;font-size:14px}
+.tag{display:inline-block;background:var(--gold);color:#2b1e00;font-weight:700;font-size:12px;
+padding:3px 10px;border-radius:99px;margin-bottom:10px;letter-spacing:.3px}
+h2{font-size:18px;margin:28px 0 10px;padding-left:11px;border-left:5px solid var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.note{font-size:13.5px;color:var(--mute)}
+.chip{display:inline-block;background:#eef1f8;border-radius:6px;padding:1px 7px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+
+/* ตอบ 4 ข้อ */
+.qs{display:flex;flex-wrap:wrap;gap:11px}
+.q{flex:1 1 235px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--grn);border-radius:12px;padding:13px 15px}
+.q.warn{border-left-color:var(--org)}
+.q .n{font-size:12px;color:var(--mute);font-weight:600}
+.q .a{font-size:16px;font-weight:700;margin:3px 0 4px}
+.q .d{font-size:13.5px;color:var(--mute)}
+
+/* จอมือถือจำลอง */
+.stage{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.phone{flex:0 0 286px;background:#111a2e;border-radius:26px;padding:9px;box-shadow:0 8px 26px rgba(13,27,62,.22)}
+.screen{background:#f6f7fb;border-radius:19px;overflow:hidden;position:relative;height:524px}
+.appbar{background:var(--navy);color:#fff;padding:9px 12px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.appbody{padding:9px;font-size:12px;color:#8892a8}
+.skel{background:#e7eaf3;border-radius:8px;margin-bottom:7px}
+.mask{position:absolute;inset:0;background:rgba(8,14,30,.62);display:flex;align-items:center;justify-content:center;padding:11px}
+.mask.off{display:none}
+.pop{background:#fff;border-radius:15px;width:100%;overflow:hidden;box-shadow:0 12px 34px rgba(0,0,0,.34);position:relative;animation:pin .22s ease-out}
+@keyframes pin{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+.pop .x{position:absolute;right:7px;top:7px;background:rgba(0,0,0,.5);color:#fff;border:0;width:26px;height:26px;
+border-radius:50%;font-size:15px;cursor:pointer;line-height:1}
+.poster{height:196px;background:radial-gradient(circle at 30% 25%,#e8433a,#8e1b16);position:relative;overflow:hidden;
+display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center}
+.poster:after{content:"";position:absolute;inset:0;background-image:radial-gradient(#fff 1.4px,transparent 1.4px);
+background-size:26px 26px;opacity:.28}
+.poster .kicker{font-size:11px;letter-spacing:2.4px;opacity:.9;position:relative;z-index:1}
+.poster .big{font-size:31px;font-weight:700;line-height:1.12;margin:4px 12px 0;position:relative;z-index:1;text-shadow:0 2px 8px rgba(0,0,0,.3)}
+.poster .when{margin-top:7px;background:#fff;color:#8e1b16;font-weight:700;font-size:12px;padding:3px 11px;border-radius:99px;position:relative;z-index:1}
+.pbody{padding:12px 13px 13px}
+.pbody h4{margin:0 0 3px;font-size:15.5px}
+.pbody p{margin:0 0 9px;font-size:13px;color:var(--mute);line-height:1.5}
+.qty{display:flex;align-items:center;gap:7px;margin-bottom:10px}
+.qty label{font-size:13px;font-weight:600}
+.qty button{width:29px;height:29px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:16px;cursor:pointer}
+.qty span{min-width:34px;text-align:center;font-weight:700;font-size:15px}
+.qty em{font-style:normal;font-size:12.5px;color:var(--mute)}
+.btns{display:flex;gap:7px}
+.btns button{flex:1;padding:10px 0;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+.b1{background:var(--gold);color:#2b1e00;border:0}
+.b2{background:#fff;color:var(--mute);border:1px solid var(--line)}
+.done{padding:26px 18px;text-align:center}
+.done .ic{font-size:38px}
+.done h4{margin:7px 0 4px;font-size:16px;color:var(--grn)}
+.done p{margin:0;font-size:13px;color:var(--mute)}
+.ctrl{flex:1 1 300px;min-width:270px}
+.ctrl button{background:var(--navy);color:#fff;border:0;border-radius:10px;padding:10px 17px;font-size:14px;
+font-weight:600;cursor:pointer;font-family:inherit;margin:0 7px 7px 0}
+.ctrl button.alt{background:#fff;color:var(--navy);border:1px solid var(--line)}
+
+/* LINE */
+.chat{background:#8aa4c8;border-radius:14px;padding:13px;max-width:330px}
+.bub{background:#fff;border-radius:13px;overflow:hidden;box-shadow:0 2px 7px rgba(0,0,0,.13)}
+.bub .ph{height:118px;background:radial-gradient(circle at 32% 28%,#e8433a,#8e1b16);color:#fff;display:flex;
+flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:19px;text-align:center}
+.bub .bd{padding:10px 12px}
+.bub .bd b{font-size:14px}
+.bub .bd p{margin:3px 0 9px;font-size:12.5px;color:var(--mute);line-height:1.45}
+.bub .go{display:block;text-align:center;background:var(--line-grn);color:#fff;font-weight:700;
+padding:8px 0;border-radius:8px;font-size:13.5px;text-decoration:none}
+.oa{color:#fff;font-size:12px;margin-bottom:6px;opacity:.95}
+
+/* flow */
+.flow{display:flex;flex-wrap:wrap;gap:8px}
+.step{flex:1 1 152px;background:#fbfcff;border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+.step.hit{background:#fffdf5;border-color:var(--gold)}
+.step .n{font-size:11px;color:var(--mute);font-weight:600;letter-spacing:.3px}
+.step .v{font-size:14.5px;font-weight:700;margin-top:3px}
+.step .s{font-size:12px;color:var(--mute);margin-top:2px}
+.arrow{align-self:center;color:var(--gold);font-size:19px;font-weight:700}
+
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:640px}
+th{background:var(--navy);color:#fff;text-align:left;padding:8px 10px;font-weight:600;font-size:12.5px;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#fafbfe}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.new{background:#eafaf1!important;color:#1e8449;font-weight:700}
+
+.cards{display:flex;flex-wrap:wrap;gap:11px}
+.kpi{flex:1 1 165px;border-radius:13px;padding:14px 16px;border:1px solid var(--line);background:#fff}
+.kpi .big{font-size:28px;font-weight:700;line-height:1.15}
+.kpi .lab{font-size:13px;color:var(--mute);margin-top:2px}
+.kpi.r{background:var(--redbg);border-color:#f5c6c0}.kpi.r .big{color:var(--red)}
+.kpi.g{background:var(--grnbg);border-color:#c3ecd5}.kpi.g .big{color:var(--grn)}
+.kpi.b{background:var(--blubg);border-color:#c9dff0}.kpi.b .big{color:var(--blu)}
+.kpi.o{background:var(--orgbg);border-color:#f6dfae}.kpi.o .big{color:var(--org)}
+
+.risk{border-left:5px solid;border-radius:10px;padding:12px 15px;margin-bottom:10px;background:#fff;
+border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.risk h3{margin:0 0 4px;font-size:15.5px}
+.risk p{margin:5px 0 0;font-size:14px}
+.risk.r{border-left-color:var(--red);background:var(--redbg)}
+.risk.o{border-left-color:var(--org);background:var(--orgbg)}
+.risk.y{border-left-color:#d4ac0d;background:#fef9e7}
+.risk.g{border-left-color:var(--grn);background:var(--grnbg)}
+ul.tight{margin:6px 0 0;padding-left:20px}
+ul.tight li{margin-bottom:4px}
+footer{text-align:center;color:var(--mute);font-size:13px;margin-top:26px}
+@media(max-width:640px){.step{flex:1 1 100%}.arrow{display:none}.phone{flex:1 1 100%;max-width:300px}table{min-width:560px}}
+</style></head><body><div class="wrap">
+
+<header>
+  <div class="tag">DEMO · ยังไม่ได้เขียนอะไรลงระบบ</div>
+  <h1>โปสเตอร์ &ldquo;สินค้าจะเข้าใหม่&rdquo; → ให้ร้านกดสนใจ</h1>
+  <div class="sub">อยากรู้ความต้องการก่อนสั่งของเข้าช่วงเทศกาล &mdash; เด้ง popup ในแอป + ส่งไลน์หาร้านที่ไม่ได้เปิดแอป
+  &middot; หน้านี้ตอบ 4 ข้อที่ถาม + ให้ลองกดดูของจริง</div>
+</header>
+
+<h2>ตอบ 4 ข้อสั้น ๆ ก่อน</h2>
+<div class="qs">
+  <div class="q"><div class="n">ข้อ 1 · popup ในแอป</div><div class="a">✅ ทำได้</div>
+    <div class="d">แอปมีที่อ่านชีทตั้งค่าอยู่แล้ว เพิ่มแท็บโปสเตอร์อีกแท็บก็จบ</div></div>
+  <div class="q"><div class="n">ข้อ 2 · ส่งไลน์ + กดเข้าแอป</div><div class="a">✅ ทำได้</div>
+    <div class="d">ยิง Flex เข้าไลน์ร้าน กดปุ่มเปิด LIFF พร้อมรหัสโปสเตอร์ → เด้ง popup ตัวนั้นเลย</div></div>
+  <div class="q warn"><div class="n">ข้อ 3 · ต้องมีหลังบ้านไหม</div><div class="a">⚠️ ต้องมี</div>
+    <div class="d">แต่ <b>ไม่ต้องสร้างใหม่ทั้งระบบ</b> &mdash; ต่อยอดจากแท็บ &ldquo;สินค้าสนใจ&rdquo; ที่ทำไว้แล้ว เพิ่ม 2 แท็บ</div></div>
+  <div class="q"><div class="n">ข้อ 4 · popup แบบในรูป</div><div class="a">✅ ทำได้</div>
+    <div class="d">รูปโปสเตอร์เราอัปเอง + ปุ่มสนใจ + ช่องบอกจำนวน ทั้งหมดคุมจากชีท ไม่ต้อง deploy</div></div>
+</div>
+
+<h2>① ลองกดดูของจริง</h2>
+<div class="card">
+<div class="stage">
+  <div class="phone"><div class="screen">
+    <div class="appbar"><span>🛒 ROO &middot; สั่งซื้อออนไลน์</span><span>☰</span></div>
+    <div class="appbody">
+      <div class="skel" style="height:26px;width:70%"></div>
+      <div class="skel" style="height:86px"></div>
+      <div class="skel" style="height:86px"></div>
+      <div class="skel" style="height:86px"></div>
+      <div class="skel" style="height:86px"></div>
+    </div>
+    <div class="mask off" id="mask"><div class="pop" id="pop"></div></div>
+  </div></div>
+
+  <div class="ctrl">
+    <button onclick="show()">▶ เปิด popup (ร้านเพิ่งเข้าแอป)</button>
+    <button class="alt" onclick="hide()">ปิด</button>
+    <p class="note" style="margin-top:8px">
+      กด <b>&ldquo;สนใจ&rdquo;</b> ดูว่าเกิดอะไรขึ้นต่อ &mdash; ระบบจะบันทึกลงชีทให้จัดซื้อทันที
+      พร้อม ชื่อร้าน / รหัสร้าน / เบอร์ / คลัง / จำนวนที่อยากได้</p>
+    <p class="note">
+      <b>ช่องจำนวนเปิด-ปิดได้</b> &mdash; บางแคมเปญอยากได้แค่ &ldquo;สนใจ / ไม่สนใจ&rdquo; เฉย ๆ
+      บางแคมเปญอยากได้ตัวเลขไปคุยกับผู้ผลิต ตั้งในชีทได้ทีละแคมเปญ</p>
+    <p class="note">
+      ทุกอย่างในหน้านี้ (รูป / หัวข้อ / ข้อความ / วันที่ / ปุ่ม / ให้กรอกจำนวนไหม)
+      <b>มาจากชีทหลังบ้านทั้งหมด</b> เปลี่ยนโปสเตอร์ = แก้ชีท ไม่ต้องแตะแอป</p>
+  </div>
+</div>
+</div>
+
+<h2>② ทางเดินทั้งระบบ</h2>
+<div class="card">
+<div class="flow">
+  <div class="step hit"><div class="n">จัดซื้อ / การตลาด</div><div class="v">ลงโปสเตอร์ในชีท</div><div class="s">รูป + ข้อความ + ช่วงวัน + ให้ใครเห็น</div></div>
+  <div class="arrow">›</div>
+  <div class="step"><div class="n">ร้านเปิดแอป</div><div class="v">popup เด้ง</div><div class="s">หลังล็อกอิน · 1 แคมเปญ/วัน</div></div>
+  <div class="arrow">›</div>
+  <div class="step"><div class="n">ร้านไม่ได้เปิดแอป</div><div class="v">ไลน์ OA ส่งไปหา</div><div class="s">กดปุ่ม → เปิดแอปพร้อม popup</div></div>
+  <div class="arrow">›</div>
+  <div class="step hit"><div class="n">ร้านกดสนใจ</div><div class="v">ลงชีททันที</div><div class="s">แท็บ &ldquo;สนใจโปสเตอร์&rdquo;</div></div>
+  <div class="arrow">›</div>
+  <div class="step hit"><div class="n">จัดซื้อ</div><div class="v">เปิดแท็บสรุป</div><div class="s">กี่ร้าน · รวมกี่ลัง · พอสั่งไหม</div></div>
+</div>
+</div>
+
+<h2>③ หลังบ้าน &mdash; เพิ่ม 2 แท็บ (ต่อยอดของเดิม ไม่ได้สร้างใหม่)</h2>
+<div class="card">
+<p style="margin:0 0 10px"><b>แท็บ <span class="chip">โปสเตอร์</span></b> &mdash; 1 แถว = 1 แคมเปญ (คนลงคือจัดซื้อ/การตลาด)</p>
+<div class="scroll"><table>
+<tr><th>รหัส</th><th>ชื่อแคมเปญ</th><th>รูป (ลิงก์)</th><th>หัวข้อ</th><th>ข้อความ</th><th>เริ่ม</th><th>จบ</th><th>ให้ใครเห็น</th><th>ถามจำนวน</th><th>สถานะ</th></tr>
+<tr><td class="mono">AN001</td><td>ตรุษจีน 69</td><td class="mono">https://…</td><td>ชุดไหว้ตรุษจีน</td><td>จะเข้าเดือนหน้า สนใจไหม?</td><td>10/09</td><td>30/09</td><td>ทุกคลัง</td><td class="new">ถาม (ลัง)</td><td class="new">เปิด</td></tr>
+<tr><td class="mono">AN002</td><td>สงกรานต์ 70</td><td class="mono">https://…</td><td>น้ำดื่ม/น้ำแข็ง</td><td>ล็อกราคาก่อนขึ้น</td><td>01/03</td><td>15/04</td><td>W1, W4</td><td>ไม่ถาม</td><td>ปิด</td></tr>
+</table></div>
+
+<p style="margin:16px 0 10px"><b>แท็บ <span class="chip">สนใจโปสเตอร์</span></b> &mdash; 1 แถว = 1 ร้าน/แคมเปญ (กดซ้ำ = ทับแถวเดิม ชีทไม่โต)
+<span class="note">โครงเดียวกับแท็บ &ldquo;สินค้าสนใจ&rdquo; ที่ใช้อยู่ + แท็บสรุปรวมรายแคมเปญ เหมือน &ldquo;สรุปสินค้าสนใจ&rdquo;</span></p>
+<div class="scroll"><table>
+<tr><th>วันเวลา</th><th>รหัสแคมเปญ</th><th>ชื่อแคมเปญ</th><th>ชื่อร้าน</th><th>รหัสร้าน</th><th>เบอร์</th><th>คลัง</th><th>เซลล์</th><th>อยากได้ (ลัง)</th><th>มาจาก</th><th>สถานะติดตาม</th></tr>
+<tr><td>10/09 09.14</td><td class="mono">AN001</td><td>ตรุษจีน 69</td><td>เจ๊น้อย(ป่าไก่)</td><td class="mono">7014…</td><td class="mono">08…</td><td>W1</td><td>ROW304</td><td class="new">5</td><td>ไลน์</td><td>ใหม่</td></tr>
+<tr><td>10/09 09.31</td><td class="mono">AN001</td><td>ตรุษจีน 69</td><td>นานาภัณฑ์</td><td class="mono">7014…</td><td class="mono">08…</td><td>W1</td><td>ROW101</td><td class="new">2</td><td>ในแอป</td><td>ใหม่</td></tr>
+</table></div>
+<p class="note" style="margin:11px 0 0">
+คอลัมน์ <b>&ldquo;มาจาก&rdquo;</b> บอกว่ามาจากไลน์หรือกดในแอป &rarr; วัดได้ว่าการยิงไลน์คุ้มไหม</p>
+</div>
+
+<h2>④ ฝั่งไลน์ OA</h2>
+<div class="card">
+<div class="stage">
+  <div>
+    <div class="chat">
+      <div class="oa">Rattana &middot; รัตนไพบูลย์</div>
+      <div class="bub">
+        <div class="ph">SALE<div style="font-size:11px;font-weight:400;opacity:.9;margin-top:3px">ชุดไหว้ตรุษจีน 2569</div></div>
+        <div class="bd">
+          <b>ของเข้าใหม่ &mdash; อยากได้ไหม?</b>
+          <p>ชุดไหว้ตรุษจีน จะเข้าเดือนหน้า<br>กดบอกเราหน่อยว่าอยากได้กี่ลัง<br>จะได้สั่งเข้าให้พอ</p>
+          <a class="go" href="#" onclick="show();return false">👉 กดบอกความต้องการ</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="ctrl">
+    <p style="margin-top:0"><b>ปุ่มพาไปที่ไหน</b><br>
+    <span class="chip">https://liff.line.me/&lt;LIFF ID&gt;?ann=AN001</span><br>
+    <span class="note">= เปิดแอป ROO ในไลน์ แล้วเด้ง popup ตัวนั้นให้เลย ไม่ต้องหาเอง (ลองกดปุ่มเขียวดูได้)</span></p>
+    <div class="cards" style="margin-top:12px">
+      <div class="kpi b"><div class="big">588</div><div class="lab">ร้านที่ยิงไลน์ถึงตอนนี้ (มี User ID)</div></div>
+      <div class="kpi o"><div class="big">13%</div><div class="lab">ของร้านทั้งหมด 4,499 ร้าน</div></div>
+    </div>
+    <p class="note" style="margin-top:9px">
+      ส่งทีเดียว 588 ข้อความ (ไลน์ให้ยิงทีละ 500 uid &rarr; 2 รอบ) &middot;
+      <b>ต้องเช็คโควตาแพ็กเกจ LINE OA ก่อน</b> ยิงเกินโควตาเดือนนั้นมีค่าใช้จ่าย</p>
+  </div>
+</div>
+</div>
+
+<h2>⑤ กติกากันลูกค้ารำคาญ (สำคัญที่สุด)</h2>
+<div class="card">
+<p style="margin:0 0 8px">ของแบบนี้พังเพราะ <b>เด้งบ่อยเกิน</b> ไม่ใช่เพราะเขียนโค้ดไม่ได้ &mdash; ลูกค้าจะกดปิดจนติดเป็นนิสัย
+แล้วรอบที่เราอยากได้คำตอบจริง ๆ ก็ไม่มีใครอ่าน เสนอกติกาไว้แบบนี้:</p>
+<ul class="tight">
+  <li><b>1 แคมเปญ เห็นได้ไม่เกิน 2 ครั้ง</b> &mdash; กดสนใจ หรือ กดไม่สนใจแล้ว = ไม่เด้งอีกเลย</li>
+  <li><b>วันละไม่เกิน 1 แคมเปญ</b> ต่อร้าน ถึงจะเปิดค้างไว้หลายอัน</li>
+  <li>เด้ง <b>หลังล็อกอิน + หลังหน้ายอมรับข้อกำหนด</b> เท่านั้น &mdash; ไม่ไปทับหน้าที่ลูกค้ากำลังใช้ ไม่เด้งตอนอยู่ในตะกร้า</li>
+  <li>เก็บไว้ในเมนู &mdash; ปิดไปแล้วยังกลับมากดสนใจได้ทีหลัง ไม่ใช่ปิดแล้วหาย</li>
+  <li>สวิตช์ปิดทั้งฟีเจอร์ในชีท &ldquo;ตั้งค่าแอป&rdquo; &mdash; มีปัญหาปิดได้ทันที ไม่ต้อง deploy</li>
+</ul>
+</div>
+
+<h2>⑥ บั๊ค &amp; ปัญหาที่ต้องคิดเผื่อ</h2>
+
+<div class="risk r"><h3>🔴 1. รูปโปสเตอร์จาก Google Drive ขึ้นไม่ครบ</h3>
+<p>เจอมาแล้วกับรูปสินค้า &mdash; Drive กั๊กรูปเวลาโดนเรียกพร้อมกันเยอะ ๆ และรูปที่ไม่ได้แชร์ public ขึ้นไม่ได้เลย
+โปสเตอร์เด้งพร้อมกันหลายร้อยร้าน <b>เสี่ยงเห็นกรอบเปล่า</b></p>
+<p>👉 ทางแก้: ให้แอปโหลดรูปครั้งเดียวแล้วเก็บไว้ในเครื่อง + มีข้อความสำรองเวลารูปไม่ขึ้น (popup ต้องอ่านรู้เรื่องแม้ไม่มีรูป)</p></div>
+
+<div class="risk r"><h3>🔴 2. &ldquo;กดสนใจ&rdquo; ไม่เท่ากับ &ldquo;สั่งจริง&rdquo;</h3>
+<p>เอาตัวเลขไปสั่งของตรง ๆ ไม่ได้ &mdash; กดง่ายกว่าจ่ายเงินเยอะ ต้องอ่านเป็น <b>สัญญาณ</b> ไม่ใช่ยอดจอง</p>
+<p>👉 รอบแรกแนะนำให้ลอง <b>1 แคมเปญ ของที่เคยขายอยู่แล้ว</b> จะได้เทียบได้ว่ากดสนใจ 100 ร้าน สุดท้ายสั่งจริงกี่ร้าน
+รู้อัตราส่วนแล้วรอบหน้าค่อยเชื่อตัวเลข</p></div>
+
+<div class="risk o"><h3>🟠 3. ยิงไลน์ถึงแค่ 588 ร้าน (13%)</h3>
+<p>ที่เหลือยังไม่ผูก LINE กับร้าน &mdash; ข้อ 2 จะได้ผลกับร้านส่วนน้อย ส่วนใหญ่ยังต้องรอเขาเปิดแอปเอง
+(popup ในแอปจึงสำคัญกว่าไลน์) &middot; ถ้าอยากได้ครอบคลุมกว่านี้ ต้องไล่เก็บ uid เพิ่มก่อน</p></div>
+
+<div class="risk o"><h3>🟠 4. ลิงก์จากไลน์เข้าแอปแล้ว popup ไม่เด้ง</h3>
+<p>ตอนเปิดผ่าน LIFF ไลน์จะห่อ URL อีกชั้น &mdash; ค่าที่แนบไป (<span class="chip">?ann=AN001</span>)
+มีสิทธิ์หายระหว่างทาง เคยเจอกับแอปที่เปิดผ่านไลน์ &middot; <b>ต้องทดสอบกับเครื่องจริงก่อน</b> ทั้ง iPhone และ Android
+(กันไว้: ถ้าอ่านค่าไม่ได้ ให้เด้งโปสเตอร์ที่เปิดอยู่ล่าสุดแทน ไม่ใช่ไม่เด้งเลย)</p></div>
+
+<div class="risk y"><h3>🟡 5. ร้านเปิดหลายเครื่อง</h3>
+<p>&ldquo;เคยเห็นแล้ว&rdquo; ถ้าเก็บแค่ในเครื่อง = เปลี่ยนเครื่องแล้วเด้งซ้ำ &middot;
+ต้องเก็บฝั่งชีทด้วยว่าร้านนี้ตอบไปแล้ว (ใช้กติกาเดียวกับที่ &ldquo;สินค้าสนใจ&rdquo; ใช้อยู่ &mdash; 1 แถว/ร้าน/แคมเปญ กดซ้ำทับแถวเดิม)</p></div>
+
+<div class="risk y"><h3>🟡 6. คนกดพร้อมกันเยอะตอนยิงไลน์</h3>
+<p>ยิงไลน์ทีเดียว 588 ร้าน จะมีคนกดพรวดเดียวกัน &mdash; ต้องเขียนลงชีทแบบ
+<b>ไม่ไปแย่งคิวกับการเขียนออเดอร์</b> (ใช้ล็อกแยกแบบเดียวกับแท็บสินค้าสนใจที่ทำไว้แล้ว) ไม่งั้นคนสั่งของค้าง</p></div>
+
+<div class="risk g"><h3>🟢 7. ข่าวดี &mdash; ของที่ต้องใช้มีอยู่แล้วเกือบครบ</h3>
+<p>แท็บ <b>สินค้าสนใจ + สรุปสินค้าสนใจ</b> (ทำไว้แล้ว) &middot; ชีท <b>ตั้งค่าแอป</b> สำหรับสวิตช์ (ทำไว้แล้ว) &middot;
+ตัวอ่านชีทฝั่งแอปพร้อมแคช (ทำไว้แล้ว) &middot; ระบบส่งไลน์ + รายชื่อ uid (ทำไว้แล้ว)
+&rarr; <b>งานจริงคือแท็บโปสเตอร์ + ตัว popup + เมนูยิงไลน์</b></p></div>
+
+<h2>⑦ ถ้าเอา จะทำเป็น 3 ก้อน</h2>
+<div class="card">
+<ul class="tight">
+  <li><b>ก้อนที่ 1 &mdash; popup ในแอป</b> (ข้อ 1 + 3 + 4) : แท็บโปสเตอร์ + แท็บสนใจ + แท็บสรุป + popup + กติกากันรำคาญ + สวิตช์ปิด
+      <span class="note">&larr; ก้อนนี้ใช้งานได้จริงด้วยตัวเอง ไม่ต้องรอไลน์</span></li>
+  <li><b>ก้อนที่ 2 &mdash; ยิงไลน์</b> (ข้อ 2) : เมนูในชีท &ldquo;ส่งโปสเตอร์เข้าไลน์&rdquo; + Flex + ลิงก์เข้าแอป + คอลัมน์ &ldquo;มาจาก&rdquo;
+      <span class="note">&larr; ต้องเช็คโควตา LINE OA ก่อน + ทดสอบลิงก์บนเครื่องจริง</span></li>
+  <li><b>ก้อนที่ 3 &mdash; ตัวช่วยตัดสินใจ</b> : แท็บสรุปบอก กี่ร้าน/รวมกี่ลัง/มาจากไลน์กี่ %  + ส่งสรุปเข้า Discord ให้จัดซื้อ</li>
+</ul>
+<p style="margin:12px 0 0"><b>ที่อยากให้เคาะก่อนเริ่ม</b></p>
+<ul class="tight">
+  <li>ถาม &ldquo;อยากได้กี่ลัง&rdquo; ด้วยไหม หรือเอาแค่ <b>สนใจ / ไม่สนใจ</b> พอ</li>
+  <li>ให้ทุกร้านเห็นเหมือนกัน หรือ <b>เลือกได้ว่าคลังไหน / เซลล์ใคร / เฉพาะร้านที่เคยซื้อหมวดนี้</b></li>
+  <li>เริ่มจากก้อนที่ 1 ก่อนไหม (ไลน์ค่อยตามมา) &mdash; ผมเชียร์อันนี้ จะได้เห็นผลตอบรับจริงก่อนจ่ายค่าไลน์</li>
+</ul>
+</div>
+
+<footer>เดโมเปล่า ๆ ไม่ได้ต่อกับชีทหรือแอปจริง &middot; ตัวเลข 588 / 4,499 นับจากชีทจริงวันนี้ &middot; ยังไม่มีอะไรขึ้นระบบจากหน้านี้</footer>
+</div>
+
+<script>
+var qty = 5;
+function tpl(){
+  return '<button class="x" onclick="hide()">&times;</button>'
+  + '<div class="poster"><div class="kicker">สินค้าจะเข้าใหม่</div>'
+  + '<div class="big">ชุดไหว้<br>ตรุษจีน 2569</div>'
+  + '<div class="when">เข้าเดือนหน้า</div></div>'
+  + '<div class="pbody"><h4>อยากได้ไหม? บอกเราหน่อย</h4>'
+  + '<p>เรากำลังจะสั่งเข้า แต่ยังไม่แน่ใจจำนวน<br>ถ้าร้านสนใจ กดบอกไว้ก่อนได้เลย</p>'
+  + '<div class="qty"><label>อยากได้</label>'
+  + '<button onclick="bump(-1)">&minus;</button><span id="q">' + qty + '</span>'
+  + '<button onclick="bump(1)">+</button><em>ลัง</em></div>'
+  + '<div class="btns"><button class="b1" onclick="yes()">💛 สนใจ</button>'
+  + '<button class="b2" onclick="hide()">ยังไม่สนใจ</button></div></div>';
+}
+function show(){ qty=5; document.getElementById('pop').innerHTML=tpl();
+  document.getElementById('mask').classList.remove('off'); }
+function hide(){ document.getElementById('mask').classList.add('off'); }
+function bump(n){ qty=Math.max(1,qty+n); document.getElementById('q').textContent=qty; }
+function yes(){
+  document.getElementById('pop').innerHTML =
+    '<div class="done"><div class="ic">✅</div><h4>บันทึกแล้ว</h4>'
+    + '<p>ลงชีทให้จัดซื้อเรียบร้อย<br><b>ชุดไหว้ตรุษจีน 2569 &middot; ' + qty + ' ลัง</b><br>'
+    + '<span style="font-size:12px">พร้อมชื่อร้าน / รหัสร้าน / เบอร์ / คลัง / เซลล์</span></p></div>';
+  setTimeout(hide, 2600);
+}
+</script>
+</body></html>
