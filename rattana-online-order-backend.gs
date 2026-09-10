@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.30: 🚚 "คลังส่ง" ยึดชีท Customer ของร้านทุกจุด (Discord/ตอน confirm/เมนูซ่อม เดิมยึดของเซลล์ → เข้าห้องผิด W1 ไม่เห็นออเดอร์)
  *   v2.29: 🔢 หมายเหตุที่เป็นตัวเลขล้วนโดนชีทกลืน (13.30 → 13.3) — เขียนเป็นข้อความแทน
  *   v2.28: 🐛 หัวคอลัมน์แท็บเคยซื้อฯ ค้างของเก่า + แท็บสรุปหลุดกลางทางเพราะยิง DV ทุกแถว
  *   v2.27: 📊 แท็บ "สรุปของที่หลุด" (1 สินค้า/แถว) + ยุบอันดับ 1-5 เหลือช่องเดียวคั่นด้วย ",\n" + แนบท้ายสรุปไลน์ให้ร้าน
@@ -334,7 +335,7 @@ function pushOrderToSupabase(d, table){
       'จำนวน': Number(it.qty)||0, 'หน่วย': it.unit||'',
       'ราคา': Number(it.price)||0, 'ยอดเงินรวม': Number(it.total)||0,
       'orderId': d.orderId||'', 'หมายเหตุ': d.note||'',
-      'คลังส่ง': (_shopShipWh_(d) || shipWhFor_(d.salemanCode) || d.warehouse || ''), 'สถานะอนุมัติ': it.status||d.status||'',   // v1.38 · v2.12 คลังส่งของร้านมาก่อน
+      'คลังส่ง': resolveShipWh_(d.shopCode, d.customerName, d.salemanCode, d.shipWh, d.warehouse)   /* v2.30 */, 'สถานะอนุมัติ': it.status||d.status||'',   // v1.38 · v2.12 คลังส่งของร้านมาก่อน
       'โปรที่ใช้': it.promo||'', 'lineId': d.uid||'', 'billId': d.orderId||'',
       'รูปแบบการจัดส่ง': d.deliver||''
     };
@@ -407,6 +408,18 @@ function doPost(e) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  /* 🚚 v2.30 — ตรวจว่า "ร้านนี้จะลงคลังส่งไหน / เข้าห้อง Discord ไหน" — อ่านอย่างเดียว
+     ?action=whDiag&shopCode=7014000306&shopName=...&salesCode=ROW303 */
+  if (p.action === 'whDiag') {
+    var _shop = shopShipWhSheet_(String(p.shopCode||''), String(p.shopName||''));
+    var _sale = shipWhFor_(String(p.salesCode||''));
+    var rwd = { ok:true, ver:'v2.30',
+                shopCode:String(p.shopCode||''), shopName:String(p.shopName||''), salesCode:String(p.salesCode||''),
+                whCustomer:_shop, whSalesman:_sale, whSellSalesman:sellWhFor_(String(p.salesCode||'')),
+                use: resolveShipWh_(String(p.shopCode||''), String(p.shopName||''), String(p.salesCode||''), String(p.shipWh||''), String(p.warehouse||'')),
+                from: _shop ? 'ชีท Customer (ร้าน)' : (String(p.shipWh||'') ? 'ค่าที่แอปส่งมา' : (_sale ? 'Data Center (เซลล์)' : 'ค่าเดิม')) };
+    return p.callback ? jsonp(p.callback, rwd) : json(rwd);
+  }
   if (p.action === 'getCart') {
     var r = getCartFor(p.phone);
     return p.callback ? jsonp(p.callback, r) : json(r);   // JSONP = อ่านข้าม origin จากเบราว์เซอร์ได้
@@ -456,7 +469,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.29-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.30-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1163,7 +1176,9 @@ function pushDiscordOrder(d){
   /* ⭐ v1.52: แยกห้องด้วย "คลังส่ง" ไม่ใช่คลังเซลล์ (ผู้ใช้ยืนยัน 12/08)
      เซลล์อยู่ W3 แต่คลังส่ง W4 → ต้องเข้าห้อง W4 เพราะคนจัดของอยู่ที่คลังส่ง
      ยึด Data Center (รหัสเซลล์ → คลังส่ง) เหมือนที่เขียนลงชีท · หาไม่เจอค่อยใช้ค่าที่แอปส่งมา */
-  var _shipWh = shipWhFor_(d.salemanCode) || String(d.warehouse||'');
+  /* 🔴 v2.30 — ต้นเหตุของเคส 08/09: เดิมยึดคลังส่งของ "เซลล์" อย่างเดียว
+     ร้านที่ชีท Customer บอกคนละคลังกับเซลล์ → แจ้งเตือนเข้าห้องผิด คลังเจ้าของออเดอร์ไม่เห็น */
+  var _shipWh = resolveShipWh_(d.shopCode, d.customerName, d.salemanCode, d.shipWh, d.warehouse);
   var _sellWh = sellWhFor_(d.salemanCode) || String(d.warehouse||'');
   var hook = discordOrderHook_(_shipWh);
   if(!hook.url || hook.url.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
@@ -1344,12 +1359,14 @@ function specialLineIdentity_(d, shopCode, shopName){
 /* หา ชื่อรูท + วันส่ง (+ เซลล์ผู้ดูแล + WH) ของร้านจากชีท Customer — จับรหัสบีพลัสก่อน ไม่เจอค่อยจับชื่อร้าน
    *cache ต่อร้าน 10 นาที* — กันสแกน Customer (~4,000 แถว) ซ้ำทุกครั้งที่ sync ตะกร้า (ตอนออเดอร์เยอะ) */
 function custRouteShip_(code, name){
-  var out = { route:'', shipDay:'', sales:'', wh:'' };
+  var out = { route:'', shipDay:'', sales:'', wh:'', shipWh:'' };   /* v2.30: + คลังส่งของร้าน (คอลัมน์ AH) */
   code = String(code||'').trim(); name = String(name||'').trim();
   if(!code && !name) return out;
-  var cache=null, ckey = 'rs_' + (code ? ('c'+code) : ('n'+name));
+  /* ⚠️ v2.30 เปลี่ยนคีย์ 'rs_' → 'rs2_' เพราะรูปแบบที่แคชไว้เพิ่มช่องที่ 5 (คลังส่ง)
+     ถ้าใช้คีย์เดิม ของที่ค้างในแคช 10 นาทีจะคืน shipWh = undefined */
+  var cache=null, ckey = 'rs2_' + (code ? ('c'+code) : ('n'+name));
   try{ cache = CacheService.getScriptCache(); var hit = cache.get(ckey);
-    if(hit){ var p = JSON.parse(hit); return { route:p[0]||'', shipDay:p[1]||'', sales:p[2]||'', wh:p[3]||'' }; }
+    if(hit){ var p = JSON.parse(hit); return { route:p[0]||'', shipDay:p[1]||'', sales:p[2]||'', wh:p[3]||'', shipWh:p[4]||'' }; }
   }catch(_){}
   var found = false;
   try{
@@ -1358,7 +1375,7 @@ function custRouteShip_(code, name){
     var last = cust.getLastRow(); if(last<2) return out;
     var H = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
     var codeC=H.indexOf('รหัส บีพลัส'), nameC=H.indexOf('ชื่อร้านค้า'),
-        salC=H.indexOf('เซลล์ผู้ดูแล'), whC=H.indexOf('WH'),
+        salC=H.indexOf('เซลล์ผู้ดูแล'), whC=H.indexOf('WH'), swhC=H.indexOf('คลังส่ง'),   /* v2.30: AH = คลังส่งจริงของร้าน (คนละอันกับ WH ที่เป็นคลังเซลล์) */
         routeC=H.indexOf('ชื่อรูท'), shipC=H.indexOf('วันส่ง');   // "ชื่อรูท" ตรงตัว (ไม่ใช่ "ชื่อรูท-ตำบล")
     /* ⭐ v1.29: หาแถวด้วย TextFinder แล้วอ่าน "เฉพาะคอลัมน์ที่ใช้"
        เดิม getValues() ทั้งชีท (2,600 แถว × ทุกคอลัมน์ รวมคอลัมน์ "รูป" ที่เก็บภาพ base64 ก้อนใหญ่)
@@ -1374,17 +1391,18 @@ function custRouteShip_(code, name){
       for (fi=0; fi<f.length; fi++){ if (f[fi].getColumn()-1===nameC && f[fi].getRow()>=2){ rowNo=f[fi].getRow(); break; } }
     }
     if (rowNo >= 2) {
-      var need = Math.max(salC, whC, routeC, shipC) + 1;      // อ่านแค่ถึงคอลัมน์ที่ต้องใช้ (คอลัมน์รูปอยู่หลังจากนี้ ไม่โดนอ่าน)
+      var need = Math.max(salC, whC, routeC, shipC, swhC) + 1;      // อ่านแค่ถึงคอลัมน์ที่ต้องใช้ (คอลัมน์รูปอยู่หลังจากนี้ ไม่โดนอ่าน)
       if (need > 0) {
         var rv = cust.getRange(rowNo, 1, 1, need).getValues()[0];
         function _c(c){ return (c>=0 && c<rv.length) ? String(rv[c]||'').trim() : ''; }
         out.route = _c(routeC); out.shipDay = _c(shipC); out.sales = _c(salC); out.wh = _c(whC);
+        out.shipWh = _c(swhC).toUpperCase();
         found = true;
       }
     }
   }catch(e){ try{ Logger.log('[custRouteShip_] อ่าน Customer ไม่สำเร็จ: ' + e); }catch(_){} }
   // ⭐ v1.29: แคชเฉพาะตอน "หาเจอจริง" — ล้มเหลว/ไม่เจอ ไม่แคช (เดิมแคชค่าว่างไว้ 10 นาที = พังยาวทั้งช่วง)
-  try{ if(cache && found) cache.put(ckey, JSON.stringify([out.route,out.shipDay,out.sales,out.wh]), 600); }catch(_){}
+  try{ if(cache && found) cache.put(ckey, JSON.stringify([out.route,out.shipDay,out.sales,out.wh,out.shipWh]), 600); }catch(_){}
   return out;
 }
 
@@ -1393,6 +1411,37 @@ function custRouteShip_(code, name){
    ร้านที่มีชื่อในชีทแล้ว = ใช้คลังส่งจริงของร้านนั้น · ไม่มี/แอปเวอร์ชันเก่า = ใช้คลังส่งของเซลล์จาก Data Center เหมือนเดิม
    ต้องตรงกับที่ลูกค้าเห็นในแอป ไม่งั้นเลือกของจากคลังหนึ่งแต่บิลสั่งอีกคลังไปจัด */
 function _shopShipWh_(d){ var w=String((d&&d.shipWh)||'').trim().toUpperCase(); return /^(W[1-4]|C4)$/.test(w) ? w : ''; }
+
+/* 🚚 v2.30 (Surat 10/09) — "คลังส่ง" ต้องยึด **ชีท Customer ของร้านนั้น ๆ** ทุกจุด
+   เคสจริง 08/09: ร้าน "โอ้ยลมมันเย็น" Customer=W1 แต่เซลล์ ROW303 ใน Data Center คลังส่ง=W4
+   แถวในชีท/Supabase ลง W1 ถูกแล้ว (v2.12) แต่ **แจ้งเตือน Discord เข้าห้อง W4**
+   → W1 ไม่เห็นออเดอร์ของตัวเอง เกือบหลุด
+
+   ต้นเหตุ = แต่ละจุดใช้คนละแหล่ง (ร้าน/เซลล์) — v2.30 รวมมาที่นี่ที่เดียว
+   ลำดับ  ① ชีท Customer คอลัมน์ "คลังส่ง" (จับรหัสบีพลัสก่อน ไม่เจอค่อยจับชื่อร้าน)
+          ② ค่าที่แอปส่งมา (แอป v4.52+ อ่านคอลัมน์เดียวกัน — เผื่อชีทอ่านไม่ออกชั่วคราว)
+          ③ คลังส่งของ "เซลล์" จาก Data Center (ร้านที่ยังไม่มีชื่อในชีท Customer)
+          ④ ค่าที่แอปส่งมาเป็นคลังเฉย ๆ — ห้ามคืนว่าง ไม่งั้นออเดอร์ไม่มีที่ลง
+
+   ⚠️ memo ต่อ 1 รอบการทำงาน — buildOrderRow_ ถูกเรียก "ต่อ 1 รายการ" (บิลใหญ่ 300 รายการ)
+      ไม่ memo แล้วถ้า CacheService พลาด = ยิง TextFinder สแกน Customer 300 รอบ = ตายกลางทาง */
+var _RSWH_MEMO_ = {};
+function shopShipWhSheet_(code, name){
+  var k = String(code||'') + '\u0000' + String(name||'');
+  if (_RSWH_MEMO_.hasOwnProperty(k)) return _RSWH_MEMO_[k];
+  var w = '';
+  try{ w = String(custRouteShip_(code, name).shipWh||'').trim().toUpperCase(); }catch(e){}
+  if(!/^(W[1-4]|C4)$/.test(w)) w = '';
+  _RSWH_MEMO_[k] = w;
+  return w;
+}
+function resolveShipWh_(code, name, salesCode, appShipWh, fallbackWh){
+  var w = shopShipWhSheet_(code, name);                                    // ① ร้าน (ชีท Customer)
+  if(w) return w;
+  w = String(appShipWh||'').trim().toUpperCase();
+  if(/^(W[1-4]|C4)$/.test(w)) return w;                                    // ② ที่แอปส่งมา
+  return shipWhFor_(salesCode) || String(fallbackWh||'');                  // ③ เซลล์ → ④ ค่าเดิม
+}
 
 /* ⭐ v1.38 — "คลังส่ง" ของเซลล์แต่ละคน จากชีท Data Center (คอลัมน์ 'รหัส' → 'คลังส่ง')
    ทำไมต้องมี: คลังที่เซลล์สังกัด (คลังเซลล์) กับคลังที่จ่ายของ (คลังส่ง) ไม่จำเป็นต้องเป็นคลังเดียวกัน
@@ -1765,7 +1814,8 @@ function writeOrderToSheet(d, opts) {
         if (d.shipDay) put(ex.i, shipCol,  d.shipDay);
         /* ⭐ v1.38: แถว draft ถูกเขียนไว้ตั้งแต่ตอนใส่ตะกร้า — ตอนยืนยันต้องแก้ "คลังส่ง" ให้ถูกด้วย
            (ร้านส่งจะถูกทับอีกทีในบล็อก updateShop ข้างล่าง ตามเซลล์ของบรรทัดนั้น) */
-        var _swh0 = shipWhFor_(d.salemanCode), _sel0 = sellWhFor_(d.salemanCode);
+        /* 🔴 v2.30: เดิมใช้คลังส่งของ "เซลล์" → ทับค่าที่ถูกของร้านทิ้งตอนกดยืนยัน */
+        var _swh0 = resolveShipWh_(d.shopCode, d.customerName, d.salemanCode, d.shipWh, d.warehouse), _sel0 = sellWhFor_(d.salemanCode);
         if (_swh0 && whsCol >= 0) put(ex.i, whsCol, _swh0);
         if (_sel0 && whCol  >= 0) put(ex.i, whCol,  _sel0);   // ⭐ v1.39: คลังเซลล์ ก็ยึด Data Center
         if (opts.updateShop) {   // ร้านส่ง: ตอนกดส่ง สลับชื่อ/รหัสร้านตามเงื่อนไข/ใบกำกับต่อชิ้น (draft ลงชื่อ default ไว้)
@@ -1779,7 +1829,7 @@ function writeOrderToSheet(d, opts) {
           if (_li.route)       put(ex.i, routeCol, _li.route);
           if (_li.shipDay)     put(ex.i, shipCol,  _li.shipDay);
           if (_li.wh) { put(ex.i, whCol, _li.wh); put(ex.i, whsCol, _li.wh); }
-          var _swh1 = shipWhFor_(_li.salemanCode), _sel1 = sellWhFor_(_li.salemanCode);   // ⭐ v1.38/39: คลังตาม Data Center ของเซลล์บรรทัดนี้ (ทับ _li.wh)
+          var _swh1 = resolveShipWh_(it.shopCode||d.shopCode, it.shopName||d.customerName, _li.salemanCode, '', _li.wh), _sel1 = sellWhFor_(_li.salemanCode);   /* v2.30 */   // ⭐ v1.38/39: คลังตาม Data Center ของเซลล์บรรทัดนี้ (ทับ _li.wh)
           if (_swh1 && whsCol >= 0) put(ex.i, whsCol, _swh1);
           if (_sel1 && whCol  >= 0) put(ex.i, whCol,  _sel1);
         }
@@ -1924,7 +1974,7 @@ function buildOrderRow_(headers, d, it) {
     'email': d.uid || '',
     'ชื่อ-สกุล': _sN, 'รหัสเซลล์': _sC,   // v1.37: ตามตัวตนของบรรทัด (ร้านส่งที่แตกหลายรหัส)
     'คลัง': (sellWhFor_(_sC) || _wh),   // ⭐ v1.39: คลังเซลล์ จาก Data Center
-    'คลังส่ง': (_shopShipWh_(d) || shipWhFor_(_sC) || _wh),   // ⭐ v2.12: คลังส่งของ "ร้าน" มาก่อน (ชีท Customer) → ไม่มีค่อยใช้ของเซลล์ (v1.38 Data Center)
+    'คลังส่ง': resolveShipWh_(it.shopCode||d.shopCode, it.shopName||d.customerName, _sC, d.shipWh, _wh)   /* v2.30: ร้านส่ง = ยึดร้านของบรรทัดนี้ */,   // ⭐ v2.12: คลังส่งของ "ร้าน" มาก่อน (ชีท Customer) → ไม่มีค่อยใช้ของเซลล์ (v1.38 Data Center)
     'ชื่อร้าน': it.shopName || d.customerName || '', 'รหัสร้าน': it.shopCode || d.shopCode || '',   // ร้านส่ง: ชื่อ/รหัสต่อชิ้นตามเงื่อนไข
     'รูปแบบ': typeKey(it.type), 'Barcode': String(it.barcode || ''), 'ชื่อสินค้า': it.name || '',   // บาร์โค้ดเป็นข้อความเสมอ (คอลัมน์ถูกตั้ง format '@' ก่อนเขียน)
     'ยกเลิก': '', 'จำนวน': it.qty || 0, 'หน่วย': it.unit || '', 'ราคา': it.price || 0,
@@ -3496,6 +3546,29 @@ function _supaAlert_(msg, detail, title) {   /* v1.90: title เลือกไ�
    เลือก fixShipWarehouse()        กด Run = แก้จริง + ดันขึ้น Supabase ให้ตรงกัน */
 function fixShipWarehouse(){ return _fixShipWh_(false); }
 function previewFixShipWarehouse(){ return _fixShipWh_(true); }
+/* 🚚 v2.30 — อ่าน "คลังส่งรายร้าน" จากชีท Customer ทีเดียวทั้งชีท (ใช้กับเมนูซ่อมแถวเก่า)
+   ทางเดินปกติใช้ custRouteShip_ (TextFinder + แคชต่อร้าน) ซึ่งเร็วกว่าเวลาหาร้านเดียว
+   แต่ตอนไล่ซ่อมเป็นหมื่นแถว ต้องอ่านรวดเดียว — อ่านแค่ 3 คอลัมน์ (ชื่อร้าน / รหัสบีพลัส / คลังส่ง) */
+function custShipWhMap_(ss){
+  var out = { byCode:{}, byName:{} };
+  try{
+    var cust = getSheetByGid(ss, CUSTOMER_SHEET_GID); if(!cust) return out;
+    var last = cust.getLastRow(); if(last<2) return out;
+    var H = cust.getRange(1,1,1,cust.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
+    var nameC=H.indexOf('ชื่อร้านค้า'), codeC=H.indexOf('รหัส บีพลัส'), swhC=H.indexOf('คลังส่ง');
+    if(swhC<0) return out;
+    var need = Math.max(nameC, codeC, swhC) + 1;
+    var V = cust.getRange(2,1,last-1,need).getValues();
+    for(var i=0;i<V.length;i++){
+      var w = String(V[i][swhC]||'').trim().toUpperCase(); if(!/^(W[1-4]|C4)$/.test(w)) continue;
+      var c = codeC>=0 ? String(V[i][codeC]||'').trim().replace(/\.0$/,'') : '';
+      var n = nameC>=0 ? String(V[i][nameC]||'').trim() : '';
+      if(c && !out.byCode[c]) out.byCode[c] = w;
+      if(n && !out.byName[n]) out.byName[n] = w;
+    }
+  }catch(e){ try{ Logger.log('[custShipWhMap_] ' + e); }catch(_){} }
+  return out;
+}
 function _fixShipWh_(dryRun){
   var map = whMap_();
   if (!Object.keys(map.ship).length && !Object.keys(map.sell).length) { Logger.log('❌ อ่านตารางคลังจาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'); return; }
@@ -3507,32 +3580,44 @@ function _fixShipWh_(dryRun){
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
     function ci(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
     var cCode=ci('รหัสเซลล์'), cWhs=ci('คลังส่ง'), cWh=ci('คลัง'), cOid=ci('orderId');
+    var cShop=ci('รหัสร้าน'), cName=ci('ชื่อร้าน');   /* v2.30: ต้องรู้ร้านของแถว เพื่อยึดคลังส่งของร้าน */
     if(cCode<0 || (cWhs<0 && cWh<0)){ Logger.log(pair[0]+': ไม่เจอคอลัมน์ รหัสเซลล์/คลัง/คลังส่ง'); return; }
     var codes = sh.getRange(2,cCode+1,last-1,1).getValues();
+    var shopC = cShop>=0 ? sh.getRange(2,cShop+1,last-1,1).getValues() : null;
+    var shopN = cName>=0 ? sh.getRange(2,cName+1,last-1,1).getValues() : null;
     var whs   = cWhs>=0 ? sh.getRange(2,cWhs+1,last-1,1).getValues() : null;   // คลังส่ง
     var wh    = cWh >=0 ? sh.getRange(2,cWh +1,last-1,1).getValues() : null;   // คลังเซลล์
     var oids  = cOid>=0 ? sh.getRange(2,cOid+1,last-1,1).getValues() : null;
-    var n=0, nS=0, nH=0, touched={}, detail={};
+    var n=0, nS=0, nH=0, touched={}, detail={}, chgS=[], chgH=[];   /* v2.30: จำว่าแถวไหนเปลี่ยนจริง */
+    var shopMap = custShipWhMap_(ss);   /* v2.30: รหัสร้าน/ชื่อร้าน → คลังส่ง (อ่านทีเดียว) */
+    Logger.log('  ชีท Customer: คลังส่งรายร้าน ' + Object.keys(shopMap.byCode).length + ' รหัส · ' + Object.keys(shopMap.byName).length + ' ชื่อ');
     for(var i=0;i<codes.length;i++){
       var c = String(codes[i][0]||'').trim(); if(!c) continue;
       var hit = false;
       if(wh){   // คลังเซลล์
         var wS = map.sell[c];
         if(wS){ var gS = String(wh[i][0]||'').trim();
-          if(gS !== wS){ var kS='คลัง    '+c+' : '+(gS||'(ว่าง)')+' → '+wS; detail[kS]=(detail[kS]||0)+1; wh[i][0]=wS; nS++; hit=true; } }
+          if(gS !== wS){ var kS='คลัง    '+c+' : '+(gS||'(ว่าง)')+' → '+wS; detail[kS]=(detail[kS]||0)+1; wh[i][0]=wS; nS++; hit=true; chgS[i]=true; } }
       }
       if(whs){  // คลังส่ง
-        var wH = map.ship[c];
+        /* ⭐ v2.30: ร้านมาก่อนเซลล์ — ให้ตรงกับตอนเขียนออเดอร์ (resolveShipWh_)
+           ถ้าไม่แก้ตรงนี้ พอรันเมนูซ่อม มันจะกลายเป็น "ตัวล้างค่าที่ถูกทิ้ง" */
+        var _sc = shopC ? String(shopC[i][0]||'').trim().replace(/\.0$/,'') : '';
+        var _sn = shopN ? String(shopN[i][0]||'').trim() : '';
+        var wH = (shopMap.byCode[_sc] || shopMap.byName[_sn] || map.ship[c]);
         if(wH){ var gH = String(whs[i][0]||'').trim();
-          if(gH !== wH){ var kH='คลังส่ง '+c+' : '+(gH||'(ว่าง)')+' → '+wH; detail[kH]=(detail[kH]||0)+1; whs[i][0]=wH; nH++; hit=true; } }
+          if(gH !== wH){ var kH='คลังส่ง '+c+' : '+(gH||'(ว่าง)')+' → '+wH; detail[kH]=(detail[kH]||0)+1; whs[i][0]=wH; nH++; hit=true; chgH[i]=true; } }
       }
+      chgS[i] = !!chgS[i]; chgH[i] = !!chgH[i];
       if(hit){ n++; if(oids){ var o=String(oids[i][0]||'').trim(); if(o) touched[o]=1; } }
     }
     Logger.log(pair[0] + ' : ต้องแก้ ' + n + ' แถว  (คลัง ' + nS + ' · คลังส่ง ' + nH + ')');
     for(var k2 in detail) Logger.log('    ' + k2 + '   → ' + detail[k2] + ' แถว');
     if(!n || dryRun) return;
-    if(wh)  sh.getRange(2,cWh +1,wh.length,1).setValues(wh);
-    if(whs) sh.getRange(2,cWhs+1,whs.length,1).setValues(whs);
+    /* ⚠️ v2.30: เดิมเขียน "ทั้งคอลัมน์" ด้วย setValues — ถ้ามีคนกดสั่งอยู่ตอนรัน
+       ค่าที่อ่านมาก่อนหน้าจะทับแถวที่เพิ่งเขียนใหม่ทิ้ง → เขียนเฉพาะช่วงที่เปลี่ยนจริง */
+    if(wh)  _writeRuns_(sh, cWh +1, 2, wh.map(function(r){return r[0];}),  chgS);
+    if(whs) _writeRuns_(sh, cWhs+1, 2, whs.map(function(r){return r[0];}), chgH);
     SpreadsheetApp.flush();
     grand += n;
     var done=0, t0=new Date().getTime();   // ดันขึ้น Supabase เฉพาะบิลที่แตะ

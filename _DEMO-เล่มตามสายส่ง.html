@@ -1,0 +1,176 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEMO · เปิดเล่ม B_CODE ตามสายส่ง</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0d1b3e;--gold:#c9a84c;--bg:#f4f6fb;--card:#fff;--line:#dde3f0;--ink:#1a2340;--mute:#6b7591;
+--red:#c0392b;--redbg:#fdecea;--org:#b9770e;--orgbg:#fef5e7;--grn:#1e8449;--grnbg:#eafaf1;--blu:#1f618d;--blubg:#eaf2f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Sarabun,system-ui,sans-serif;color:var(--ink);font-size:15px;line-height:1.65}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 60px}
+header{background:linear-gradient(135deg,var(--navy),#16264f);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:18px}
+header h1{margin:0 0 6px;font-size:23px;font-weight:700}
+header .sub{opacity:.85;font-size:14px}
+.tag{display:inline-block;background:var(--gold);color:#2b1e00;font-weight:700;font-size:12px;
+padding:3px 10px;border-radius:99px;margin-bottom:10px;letter-spacing:.3px}
+h2{font-size:18px;margin:26px 0 10px;padding-left:11px;border-left:5px solid var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.step{flex:1 1 175px;background:#fbfcff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;position:relative}
+.step .n{font-size:11px;color:var(--mute);font-weight:600;letter-spacing:.4px}
+.step .v{font-size:16px;font-weight:700;margin-top:3px;word-break:break-word}
+.step .s{font-size:12px;color:var(--mute);margin-top:2px}
+.arrow{align-self:center;color:var(--gold);font-size:20px;font-weight:700}
+.step.hit{background:#fffdf5;border-color:var(--gold)}
+.cards{display:flex;flex-wrap:wrap;gap:11px}
+.kpi{flex:1 1 165px;border-radius:13px;padding:14px 16px;border:1px solid var(--line);background:#fff}
+.kpi .big{font-size:29px;font-weight:700;line-height:1.15}
+.kpi .lab{font-size:13px;color:var(--mute);margin-top:2px}
+.kpi.r{background:var(--redbg);border-color:#f5c6c0}.kpi.r .big{color:var(--red)}
+.kpi.g{background:var(--grnbg);border-color:#c3ecd5}.kpi.g .big{color:var(--grn)}
+.kpi.b{background:var(--blubg);border-color:#c9dff0}.kpi.b .big{color:var(--blu)}
+.kpi.o{background:var(--orgbg);border-color:#f6dfae}.kpi.o .big{color:var(--org)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}
+th{background:var(--navy);color:#fff;text-align:left;padding:8px 10px;font-weight:600;font-size:13px;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#fafbfe}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.sm{font-size:13px;color:var(--mute);white-space:nowrap}
+.ar{text-align:center;white-space:nowrap}
+.bk{font-weight:700;color:var(--navy)}
+.old{color:var(--mute);text-decoration:line-through}
+.new{font-weight:700;color:var(--grn)}
+.sai{padding:2px 8px;border-radius:99px;font-size:13px;white-space:nowrap}
+.sai.rt{background:#eaf2f8;color:#1f618d}.sai.ws{background:#fdf2e2;color:#9c640c}
+.risk{border-left:5px solid;border-radius:10px;padding:12px 15px;margin-bottom:10px;background:#fff;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.risk h3{margin:0 0 4px;font-size:15.5px}
+.risk p{margin:5px 0 0;font-size:14px}
+.risk.r{border-left-color:var(--red);background:var(--redbg)}
+.risk.o{border-left-color:var(--org);background:var(--orgbg)}
+.risk.y{border-left-color:#d4ac0d;background:#fef9e7}
+.risk.g{border-left-color:var(--grn);background:var(--grnbg)}
+.opt{border:1px solid var(--line);border-radius:12px;padding:13px 16px;margin-bottom:10px;background:#fff}
+.opt b{font-size:15.5px}
+.opt.rec{border-color:var(--gold);background:#fffdf5;box-shadow:0 1px 0 var(--gold) inset}
+.note{font-size:13.5px;color:var(--mute)}
+.chip{display:inline-block;background:#eef1f8;border-radius:6px;padding:1px 7px;font-size:13px;
+font-family:ui-monospace,Consolas,monospace}
+footer{text-align:center;color:var(--mute);font-size:13px;margin-top:26px}
+@media(max-width:640px){.step{flex:1 1 100%}.arrow{display:none}table{min-width:560px}}
+</style></head><body><div class="wrap">
+
+<header>
+  <div class="tag">DEMO · ยังไม่ได้ทำอะไรกับระบบ</div>
+  <h1>เปิดเล่มเอกสาร (B_CODE) ตาม &ldquo;สายส่ง&rdquo; ของร้าน</h1>
+  <div class="sub">ข้อ 3 ที่คุณสุรัตน์ขอ &mdash; ดูก่อนว่าทำได้จริงไหม เปลี่ยนแล้วเกิดอะไรขึ้น
+  และมีอะไรที่จะพังตามมา &middot; ข้อมูลจริง ณ 10/09/2026</div>
+</header>
+
+<h2>① ทางเดินข้อมูล &mdash; ที่คุณสุรัตน์ออกแบบไว้</h2>
+<div class="card">
+<div class="flow">
+  <div class="step"><div class="n">บิลที่ลูกค้าสั่ง</div><div class="v">เจ๊น้อย(ป่าไก่)</div><div class="s">เซลล์ในบิล ROW304</div></div>
+  <div class="arrow">›</div>
+  <div class="step"><div class="n">รหัสร้าน (บีพลัส)</div><div class="v mono">7014xxxxxx</div><div class="s">คีย์ที่ใช้ไปหาต่อ</div></div>
+  <div class="arrow">›</div>
+  <div class="step hit"><div class="n">ชีท Customer คอลัมน์ AL</div><div class="v">ปลีก-รบ04</div><div class="s">= สายส่งของร้านนี้</div></div>
+  <div class="arrow">›</div>
+  <div class="step hit"><div class="n">ชีทข้อมูลเซลล์ คอลัมน์ สายส่ง</div><div class="v mono">PMW304</div><div class="s">คุณ ปวริศ ทองก้อน</div></div>
+  <div class="arrow">›</div>
+  <div class="step hit"><div class="n">B_CODE ของเซลล์คนนั้น</div><div class="v mono" style="color:#1e8449">BV18</div><div class="s">เดิมออกเป็น BV28</div></div>
+</div>
+<p class="note" style="margin:12px 0 0">
+ตัวแปลงทั้งเส้นนี้ <b>ทำได้จริง ข้อมูลครบ</b> &mdash; ไม่ต้องเพิ่มคอลัมน์ ไม่ต้องแตะ Supabase
+ตัว Picker ดึงสายส่งจากชีท Customer อยู่แล้วตั้งแต่ v4.56 (ที่เอาไปใส่หมายเหตุใบจอง)</p>
+</div>
+
+<h2>② ตารางแปลง &mdash; สายส่ง 14 แบบ (จากชีทข้อมูลเซลล์)</h2>
+<div class="card">
+<div class="scroll"><table>
+<tr><th>สายส่ง</th><th>รหัสเซลล์</th><th>ชื่อเซลล์</th><th>ช่องทาง</th><th>B_CODE</th></tr>
+<tr><td><b class="sai rt">ปลีก-นฐ02</b></td><td class="mono">PMW402</td><td>คุณ ชลรดาณัชช์ เอมอิ่ม</td><td>Mom&amp;Pop</td><td class="mono bk">BV23</td></tr><tr><td><b class="sai rt">ปลีก-นฐ04</b></td><td class="mono">PMW404</td><td>คุณ ธนปกร เทพทอง</td><td>Mom&amp;Pop</td><td class="mono bk">BV25</td></tr><tr><td><b class="sai rt">ปลีก-รบ01</b></td><td class="mono">PMW301</td><td>คุณ วรพันธ์ เพ็งจันทร์</td><td>Mom&amp;Pop</td><td class="mono bk">BV17</td></tr><tr><td><b class="sai rt">ปลีก-รบ04</b></td><td class="mono">PMW304</td><td>คุณ ปวริศ ทองก้อน</td><td>Mom&amp;Pop</td><td class="mono bk">BV18</td></tr><tr><td><b class="sai rt">ปลีก-สส01</b></td><td class="mono">PMW101</td><td>คุณ ชัยสิทธิ์ มีศิริ</td><td>Mom&amp;Pop</td><td class="mono bk">BV12</td></tr><tr><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono">PMW102</td><td>คุณ จารุพัฒน์ หอมวิเชียร</td><td>Mom&amp;Pop</td><td class="mono bk">BV13</td></tr><tr><td><b class="sai rt">ปลีก-สส04</b></td><td class="mono">PMW104</td><td>คุณ จิรายุ วันจันทร์</td><td>Mom&amp;Pop</td><td class="mono bk">BV26</td></tr><tr><td><b class="sai rt">ปลีก-สส05</b></td><td class="mono">PMW105</td><td>คุณ สุกรี สรสิทธิ์</td><td>Mom&amp;Pop</td><td class="mono bk">BV11</td></tr><tr><td><b class="sai ws">ส่ง-นฐ03</b></td><td class="mono">HSW403</td><td>คุณ วิภา ยิ่งคุ้ม</td><td>Wholesales</td><td class="mono bk">BK09</td></tr><tr><td><b class="sai ws">ส่ง-นฐ04</b></td><td class="mono">HSW404</td><td>คุณ รุ่งฟ้า ธรรมรักษ์ษา</td><td>Wholesales</td><td class="mono bk">BK10</td></tr><tr><td><b class="sai ws">ส่ง-นฐ05</b></td><td class="mono">HSW405</td><td>คุณ สมคิด คุ้มวงค์</td><td>Wholesales</td><td class="mono bk">BK11</td></tr><tr><td><b class="sai ws">ส่ง-สส04</b></td><td class="mono">HSW104</td><td>คุณ นพดล พุทธรักษา</td><td>Wholesales</td><td class="mono bk">BK04</td></tr><tr><td><b class="sai ws">ส่ง-สส05</b></td><td class="mono">HSW105</td><td>คุณ วิรชัย หัตถกรรม</td><td>Wholesales</td><td class="mono bk">BK02</td></tr><tr><td><b class="sai ws">ส่ง-สส06</b></td><td class="mono">HSW106</td><td>คุณ สุรัตน์ รุ่งฤทธิเดช</td><td>Wholesales</td><td class="mono bk">BK06</td></tr>
+</table></div>
+<p class="note" style="margin:12px 0 0">
+✅ <b>ตารางสะอาดมาก</b> &mdash; สายส่ง 14 แบบ ชี้เซลล์ได้ <b>คนละ 1 คนพอดี ไม่มีชนกันเลย</b> ·
+ทุกตัวมี B_CODE ครบ · ค่าสายส่งในชีทร้าน <b>ไม่มีตัวไหนที่หาในชีทข้อมูลเซลล์ไม่เจอ</b>
+→ ตัวแปลงเองไม่มีบั๊ก ปัญหาอยู่ที่ &ldquo;ผลกระทบ&rdquo; ข้างล่าง</p>
+</div>
+
+<h2>③ ถ้าเปิดใช้จริง จะเกิดอะไรกับบิลที่มีอยู่</h2>
+<div class="cards" style="margin-bottom:12px">
+  <div class="kpi b"><div class="big">391</div><div class="lab">บิลอนุมัติทั้งหมดที่เอามาลอง</div></div>
+  <div class="kpi r"><div class="big">338</div><div class="lab">เล่มเปลี่ยน (86% ของทั้งหมด)</div></div>
+  <div class="kpi g"><div class="big">6</div><div class="lab">เล่มเหมือนเดิม</div></div>
+  <div class="kpi o"><div class="big">47</div><div class="lab">ร้านไม่มีสายส่ง → ใช้ BV28 เหมือนเดิม</div></div>
+</div>
+<div class="card">
+<p style="margin:0 0 10px"><b>เกือบทุกบิลย้ายออกจาก BV28</b> &mdash; ตอนนี้ออเดอร์ ROO ทุกใบลงเล่ม
+<span class="chip">BV28</span> เล่มเดียว (เล่มของ ROO โดยเฉพาะ) พอเปลี่ยนไปยึดสายส่ง
+ออเดอร์ ROO จะกระจายไปอยู่ <b>เล่มส่วนตัวของเซลล์แต่ละคน</b> ปนกับบิลที่เซลล์คีย์เอง</p>
+<div class="scroll"><table>
+<tr><th>เล่มเดิม</th><th></th><th>เล่มใหม่</th><th>ของใคร</th><th>กี่ใบ</th></tr>
+<tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BK04</td><td>คุณ นพดล พุทธรักษา</td><td class="ar"><b>96</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV13</td><td>คุณ จารุพัฒน์ หอมวิเชียร</td><td class="ar"><b>55</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV17</td><td>คุณ วรพันธ์ เพ็งจันทร์</td><td class="ar"><b>35</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV26</td><td>คุณ จิรายุ วันจันทร์</td><td class="ar"><b>34</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV18</td><td>คุณ ปวริศ ทองก้อน</td><td class="ar"><b>33</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BK02</td><td>คุณ วิรชัย หัตถกรรม</td><td class="ar"><b>31</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV12</td><td>คุณ ชัยสิทธิ์ มีศิริ</td><td class="ar"><b>30</b> ใบ</td></tr><tr><td class="mono old">BV28</td><td class="ar">→</td><td class="mono new">BV11</td><td>คุณ สุกรี สรสิทธิ์</td><td class="ar"><b>24</b> ใบ</td></tr>
+</table></div>
+</div>
+
+<h2>④ ตัวอย่างบิลจริง</h2>
+<div class="card"><div class="scroll"><table>
+<tr><th>แท็บ</th><th>วัน</th><th>ร้าน</th><th>รหัสร้าน</th><th>เซลล์ในบิล</th><th>สายส่ง</th><th>เซลล์สายส่ง</th><th>เล่มเดิม</th><th>เล่มใหม่</th></tr>
+<tr><td class="sm">order</td><td class="sm">10/09/2026</td><td>ร้านกิมเจริญเอ็กซ์เพรส</td><td class="mono sm">7000000131</td><td class="mono">ROW304</td><td><b class="sai rt">ปลีก-รบ04</b></td><td class="mono sm">PMW304</td><td class="mono old">BV28</td><td class="mono new">BV18</td></tr><tr><td class="sm">order</td><td class="sm">08/09/2026</td><td>ร้าน ปุ๋ยหนองขนาน</td><td class="mono sm">7600300005</td><td class="mono">ROW301</td><td><b class="sai rt">ปลีก-รบ01</b></td><td class="mono sm">PMW301</td><td class="mono old">BV28</td><td class="mono new">BV17</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>ร้านตุนท์ตังค์ (ดอนคลัง)</td><td class="mono sm">7013090023</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>คุณสมปอง(ดอนกรวย)</td><td class="mono sm">7013300161</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>เจ๊น้อย(ป่าไก่)</td><td class="mono sm">7000000078</td><td class="mono">ROW304</td><td><b class="sai rt">ปลีก-รบ04</b></td><td class="mono sm">PMW304</td><td class="mono old">BV28</td><td class="mono new">BV18</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>คุณลัดดา อยู่รวม(พี่ไก่)</td><td class="mono sm">7500300107</td><td class="mono">ROW101</td><td><b class="sai rt">ปลีก-สส01</b></td><td class="mono sm">PMW101</td><td class="mono old">BV28</td><td class="mono new">BV12</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>ชาพะยอม (บางตะบูน)</td><td class="mono sm">7611300041</td><td class="mono">ROW105</td><td><b class="sai rt">ปลีก-สส05</b></td><td class="mono sm">PMW105</td><td class="mono old">BV28</td><td class="mono new">BV11</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>ร้าน เจริญ เบเกอรี่</td><td class="mono sm">7014000160</td><td class="mono">ROW304</td><td><b class="sai rt">ปลีก-รบ04</b></td><td class="mono sm">PMW304</td><td class="mono old">BV28</td><td class="mono new">BV18</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>คุณชญาณิศฐ์ สุวรรณสิงห์</td><td class="mono sm">7014300281</td><td class="mono">ROW304</td><td><b class="sai rt">ปลีก-รบ04</b></td><td class="mono sm">PMW304</td><td class="mono old">BV28</td><td class="mono new">BV18</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>นานาภัณฑ์</td><td class="mono sm">7500000032</td><td class="mono">ROW101</td><td><b class="sai rt">ปลีก-สส01</b></td><td class="mono sm">PMW101</td><td class="mono old">BV28</td><td class="mono new">BV12</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>คุณสมปอง(ดอนกรวย)</td><td class="mono sm">7013300161</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>นานาภัณฑ์</td><td class="mono sm">7500000032</td><td class="mono">ROW101</td><td><b class="sai rt">ปลีก-สส01</b></td><td class="mono sm">PMW101</td><td class="mono old">BV28</td><td class="mono new">BV12</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>บริษัท พี.เค.คุ้ม มินิมาร์</td><td class="mono sm">7013090047</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>บริษัท วรวัฒน์วิศวภัณฑ์ จำ</td><td class="mono sm">7400000332</td><td class="mono">ROW105</td><td><b class="sai rt">ปลีก-สส05</b></td><td class="mono sm">PMW105</td><td class="mono old">BV28</td><td class="mono new">BV11</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>บริษัท พี.เค.คุ้ม มินิมาร์</td><td class="mono sm">7013090047</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr><tr><td class="sm">order</td><td class="sm">01/09/2026</td><td>บริษัท พี.เค.คุ้ม มินิมาร์</td><td class="mono sm">7013090047</td><td class="mono">ROW102</td><td><b class="sai rt">ปลีก-สส02</b></td><td class="mono sm">PMW102</td><td class="mono old">BV28</td><td class="mono new">BV13</td></tr>
+</table></div></div>
+
+<h2>⑤ บั๊ค &amp; ปัญหาที่จะตามมา</h2>
+
+<div class="risk r"><h3>🔴 1. BV28 แทบไม่เหลือบิล &mdash; ระบบจะแยก &ldquo;ออเดอร์ ROO&rdquo; ไม่ออก</h3>
+<p>ตัว Picker ใช้ <b>เล่มเอกสารเป็นตัวสำรองจำแนกช่องทาง</b> อยู่ (เล่ม BK = ส่ง · BV28 = ROO · BV อื่น = ปลีก)
+ตอนแบ่งของให้แต่ละช่องทาง พอบิล ROO ไปอยู่ BV13/BV17/BK04 มันจะถูกนับเป็น ปลีก/ส่ง
+→ <b>ยอดของที่แบ่งให้แต่ละช่องทางเพี้ยน</b> (เคยเจอมาแล้วรอบหนึ่ง ปลีก+ROO เห็นของเกินจริง 4.7 เท่า)</p>
+<p>👉 ถ้าจะทำ ต้องแก้ตัวจำแนกช่องทางให้เลิกใช้เล่ม แล้วไปยึดพรีฟิกซ์รหัสเซลล์ (RO*) แทน <b>ก่อน</b> เปลี่ยนเล่ม</p></div>
+
+<div class="risk r"><h3>🔴 2. เลขที่เอกสารมีโอกาสซ้ำ</h3>
+<p>เลขรันนับ <b>ต่อ (เล่ม + วัน)</b> โดยดูจาก &ldquo;บิลที่จัดแล้ววันนี้&rdquo; + &ldquo;เลขที่เคยออกไปแล้วในเครื่องนี้&rdquo;
+(เก็บในเครื่อง ไม่ใช่ส่วนกลาง) &mdash; ทุกวันนี้ปลอดภัยเพราะ <b>BV28 เป็นของ ROO คนเดียว</b> ไม่มีใครมาแย่งเลข</p>
+<p>พอ ROO ไปใช้เล่มเดียวกับบิลที่เซลล์คีย์เอง ถ้า export คนละเครื่อง / คนละรอบ / บิลฝั่งเซลล์ยังไม่ขึ้นสถานะจัดแล้ว
+→ <b>ออกเลขทับกันได้</b> ต้องทดสอบจุดนี้ให้ผ่านก่อน</p></div>
+
+<div class="risk o"><h3>🟠 3. บิล &ldquo;ร้านส่ง&rdquo; บางใบ สายส่งชี้ไปเล่ม &ldquo;ปลีก&rdquo;</h3>
+<p>เจอจริง <b>16 ใบ</b> ในแท็บ Order ร้านส่ง ที่สายส่งเป็น <span class="sai rt">ปลีก-สส02</span> /
+<span class="sai rt">ปลีก-รบ01</span> → จะได้เล่ม BV13 / BV17 ซึ่งเป็นเล่มสายปลีก
+(เช่น ร้านภาคิน บางจะเกร็ง) &mdash; ต้องเคาะว่ายอมให้บิลร้านส่งไปอยู่เล่มปลีกไหม
+หรือให้ &ldquo;ช่องทางของบิล&rdquo; ชนะสายส่ง</p></div>
+
+<div class="risk o"><h3>🟠 4. ร้านที่ยังไม่มีสายส่ง = ครึ่งหนึ่ง</h3>
+<p>ชีท Customer มีสายส่งแค่ <b>2,605 จาก 4,499 ร้าน (58%)</b> &mdash;
+ร้านที่ไม่มีก็ยังลง BV28 เหมือนเดิม → จะได้ระบบที่ <b>ครึ่งหนึ่งอยู่เล่มเซลล์ อีกครึ่งอยู่ BV28</b>
+ตามยอดยากกว่าเดิมทั้งสองทาง จนกว่าจะกรอกสายส่งครบ</p></div>
+
+<div class="risk y"><h3>🟡 5. แก้สายส่งทีหลัง = เล่มของบิลเก่าเปลี่ยนตาม</h3>
+<p>ถ้าใครไปแก้คอลัมน์ AL ในชีท Customer แล้ว export บิลเดิมซ้ำ จะได้ <b>เล่มคนละอันกับที่ออกไปแล้ว</b>
+&mdash; เลขที่เอกสารต้องนิ่ง ต้องล็อกเล่มไว้ตั้งแต่ export ครั้งแรก (เก็บคู่กับ billId)</p></div>
+
+<div class="risk y"><h3>🟡 6. แล้ว D_CODE (เล่ม DC) จะตามไปด้วยไหม</h3>
+<p>Picker ออกเอกสาร 2 ชุด &mdash; SO ใช้ B_CODE, DC ใช้ D_CODE
+ถ้าเปลี่ยนแค่ B แต่ D ยังยึดรหัสเซลล์เดิม เอกสาร 2 ใบของบิลเดียวกันจะกลายเป็น <b>คนละเจ้าของ</b></p></div>
+
+<div class="risk g"><h3>🟢 7. ข่าวดี &mdash; ตัวข้อมูลเองไม่มีปัญหาเลย</h3>
+<p>สายส่ง 14 แบบ → เซลล์ 1:1 ไม่มีชนกัน · ทุกตัวมี B_CODE · ค่าสายส่งในชีทร้านไม่มีตัวแปลกปลอม ·
+Picker ดึงสายส่งมาอยู่แล้ว → <b>ตัวแปลงเขียนไม่เกินครึ่งชั่วโมง</b> ความเสี่ยงทั้งหมดอยู่ที่ปลายทาง ไม่ใช่ตัวจับคู่</p></div>
+
+<h2>⑥ ทางเลือก</h2>
+<div class="opt rec"><b>ก. ทำแบบมีสวิตช์ + ล็อกเล่ม (แนะนำ)</b>
+<p style="margin:6px 0 0">แก้ตัวจำแนกช่องทางให้เลิกใช้เล่มก่อน → ทำตัวแปลงสายส่ง→B_CODE →
+เปิดเป็นสวิตช์ในหน้า Picker (ปิดไว้ก่อน) → ลอง export จริง 1 วันแล้วเทียบเลขเอกสารกับของเซลล์ →
+ผ่านค่อยเปิดถาวร · เล่มที่ออกไปแล้วล็อกคู่ billId ไม่เปลี่ยนย้อนหลัง</p></div>
+
+<div class="opt"><b>ข. ทำเฉพาะสายส่ง &ldquo;ส่ง-&rdquo; ก่อน</b>
+<p style="margin:6px 0 0">เริ่มจากฝั่งร้านส่งที่เล่มเป็น BK อยู่แล้ว (แยกจาก BV ชัดเจน)
+กระทบตัวจำแนกช่องทางน้อยกว่า แล้วค่อยขยับมาฝั่งปลีก</p></div>
+
+<div class="opt"><b>ค. ไม่เปลี่ยนเล่ม แต่เพิ่มสายส่งลงในเอกสารแทน</b>
+<p style="margin:6px 0 0">ยังออก BV28 เหมือนเดิม (ทุกอย่างที่ใช้อยู่ไม่พัง) แต่ใส่สายส่งไว้ในหมายเหตุ
+(ทำไปแล้วใน v4.56) + เพิ่มคอลัมน์สายส่งในไฟล์ export ให้กรองเอาเอง &mdash;
+ถ้าเป้าหมายคือ &ldquo;รู้ว่าบิลนี้ใครส่ง&rdquo; อันนี้ได้ผลเท่ากันแต่ไม่มีความเสี่ยงเรื่องเลขเอกสาร</p></div>
+
+<footer>สร้างจากข้อมูลจริงในชีท ณ 10/09/2026 &middot; อ่านอย่างเดียว ไม่ได้เขียนอะไรกลับ &middot; ยังไม่มีอะไรขึ้นระบบจากหน้านี้</footer>
+</div></body></html>
