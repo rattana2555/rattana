@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.31: 🔁 ของที่ "สั่งไปแล้ว" ห้ามกลับมาเป็นแถวรออนุมัติอีก (ร้านหลายเครื่อง: เครื่องที่ไม่ได้กดยืนยันดันตะกร้าเดิมขึ้นซ้ำ)
  *   v2.30: 🚚 "คลังส่ง" ยึดชีท Customer ของร้านทุกจุด (Discord/ตอน confirm/เมนูซ่อม เดิมยึดของเซลล์ → เข้าห้องผิด W1 ไม่เห็นออเดอร์)
  *   v2.29: 🔢 หมายเหตุที่เป็นตัวเลขล้วนโดนชีทกลืน (13.30 → 13.3) — เขียนเป็นข้อความแทน
  *   v2.28: 🐛 หัวคอลัมน์แท็บเคยซื้อฯ ค้างของเก่า + แท็บสรุปหลุดกลางทางเพราะยิง DV ทุกแถว
@@ -469,7 +470,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.30-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.31-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -750,6 +751,23 @@ function getPendingFor(shop, special, branch, code){
   }
   function isPending(r){ return String(data[r][c.shop]).trim()===shop && String(data[r][c.status]||'').trim()==='รออนุมัติ' && branchOK(r) && codeOK(r); }
   // ใหม่สุด = orderId มากสุด (ORD+เวลา ความยาวเท่ากัน เทียบสตริงได้)
+  /* ⭐ v2.31: บอกแอปด้วยว่า "ของชิ้นไหนร้านนี้ยืนยันไปแล้วใน 12 ชม."
+     แอปเอาไปตัดออกจากตะกร้าในเครื่อง (เครื่องที่ไม่ได้เป็นคนกดยืนยันจะไม่รู้เอง) */
+  try{
+    var _cD=col('วัน'), _cT=col('เวลา'), _now=new Date().getTime(), _dm={};
+    for(var _r=0;_r<data.length;_r++){
+      if(String(data[_r][c.shop]||'').trim()!==shop) continue;
+      if(!branchOK(_r) || !codeOK(_r)) continue;
+      if(String(data[_r][c.status]||'').trim()!=='อนุมัติ') continue;
+      var _st=_rowStamp_(data[_r][_cD], data[_r][_cT]); if(!_st || (_now-_st)>DONE_WIN_MS) continue;
+      var _nm=String(data[_r][c.name]||'').trim(); if(!_nm) continue;
+      var _ty=c.unit>=0 ? _unitType_(String(data[_r][c.unit]||'')) : ''; if(!_ty) continue;
+      var _k=_nm+'__'+_ty;
+      if(!_dm[_k] || _st>_dm[_k].t) _dm[_k]={ k:_k, t:_st, bc:String(data[_r][c.bc]||'').trim() };
+    }
+    out.done = Object.keys(_dm).map(function(k){ return _dm[k]; });
+  }catch(e){ out.done = []; }
+
   var bestOid='';
   for(var r=0;r<data.length;r++){ if(isPending(r)){ var oid=String(data[r][c.oid]||'').trim(); if(oid>bestOid) bestOid=oid; } }
   if(!bestOid) return out;
@@ -1657,8 +1675,67 @@ function fixOrderHeader_(sh){
   return false;
 }
 function typeKey(t){ return String(t||'').trim()==='แถม' ? 'แถม' : 'ขาย'; }
+/* 🔁 v2.31 — "ของที่สั่งไปแล้ว" ห้ามกลับมาเป็นแถวรออนุมัติอีก
+   เคสจริง เจ๊ลั้ง วัดคู้ 11/09: 08.53 ยืนยัน ORD1788965308761 → 10.20 ชุดเดิมเป๊ะ ๆ
+   โผล่เป็น "รออนุมัติ" ใต้ ORD1789096836346  (ร้านเปิดหลายเครื่อง: เครื่อง B ยืนยัน
+   เครื่อง A ไม่รู้ เห็นชีทว่างเลยคิดว่า sync ตัวเองหาย → ดันตะกร้าเดิมขึ้นใหม่) */
+var DONE_WIN_MS = 12*3600*1000;   // บอกแอปว่า "ของพวกนี้สั่งไปแล้ว" → แอปตัดออกจากตะกร้า
+var DUP_WIN_MS  =  2*3600*1000;   // ฝั่งเขียน: ไม่ append แถวรออนุมัติซ้ำของที่เพิ่งยืนยัน
+
+/* หน่วยในชีทเก็บเป็น "ลังx12(CS)" / "ชิ้นx1(EA)" → ดึงตัวย่อในวงเล็บออกมา
+   ต้องให้ตรงกับคีย์ตะกร้าฝั่งแอป (ชื่อสินค้า + '__' + CS/PA/BP/EA) */
+function _unitType_(u){
+  var m = /\((CS|PA|BP|EA)\)\s*$/i.exec(String(u||'').trim());
+  return m ? m[1].toUpperCase() : '';
+}
+/* คีย์ "ของที่สั่งไปแล้ว" ของร้านนี้ภายใน winMs — แคช 90 วิ (draft ยิงถี่มาก)
+   จับสาขาด้วย เพราะร้านเดียวกันคนละสาขาสั่งของตัวเดียวกันได้ */
+function _shopDoneKeys_(sh, shop, branch, winMs){
+  var out = {};
+  try{
+    shop = String(shop||'').trim(); if(!shop || !sh) return out;
+    branch = String(branch||'').trim();
+    var ck = 'dk_' + sh.getSheetId() + '_' + Utilities.base64EncodeWebSafe(shop + '|' + branch).slice(0,60) + '_' + winMs;
+    var cache = null;
+    try{ cache = CacheService.getScriptCache(); var hit = cache.get(ck); if(hit) return JSON.parse(hit); }catch(_){}
+    var last = sh.getLastRow(); if(last < 2) return out;
+    var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    function col(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+    var cShop=col('ชื่อร้าน'), cSt=col('สถานะอนุมัติ'), cNm=col('ชื่อสินค้า'), cUn=col('หน่วย'),
+        cBc=col('Barcode'), cD=col('วัน'), cT=col('เวลา'), cOid=col('orderId'), cNote=col('หมายเหตุ');
+    if(cShop<0 || cSt<0 || cNm<0) return out;
+    var need = Math.max(cShop,cSt,cNm,cUn,cBc,cD,cT,cOid,cNote) + 1;
+    /* ออเดอร์ append ตามเวลา → ของใหม่อยู่ท้ายชีท อ่านแค่ 3,000 แถวท้ายพอ
+       (ครอบคลุมหลายวัน — กว้างกว่าหน้าต่าง 12 ชม. เยอะ) */
+    var n = Math.min(3000, last-1), start = last - n + 1;
+    var V = sh.getRange(start, 1, n, need).getValues();
+    var now = new Date().getTime();
+    var bkey = branch ? ('สาขา' + branch.replace(/\s+/g,'')) : '';
+    for(var i=0;i<V.length;i++){
+      if(String(V[i][cShop]||'').trim() !== shop) continue;
+      if(String(V[i][cSt]||'').trim() !== 'อนุมัติ') continue;
+      if(bkey && cNote>=0 && String(V[i][cNote]||'').replace(/\s+/g,'').indexOf(bkey) < 0) continue;
+      var stp = _rowStamp_(V[i][cD], V[i][cT]); if(!stp || (now-stp) > winMs) continue;
+      var nm = String(V[i][cNm]||'').trim(); if(!nm) continue;
+      var ty = cUn>=0 ? _unitType_(V[i][cUn]) : ''; if(!ty) continue;
+      var k = nm + '__' + ty;
+      if(!out[k] || stp > out[k].t) out[k] = { k:k, t:stp, oid: cOid>=0 ? String(V[i][cOid]||'').trim() : '' };
+    }
+    try{ if(cache) cache.put(ck, JSON.stringify(out), 90); }catch(_){}
+  }catch(e){ try{ Logger.log('[_shopDoneKeys_] ' + e); }catch(_){} }
+  return out;   // ผิดพลาด = คืนว่าง = ทำงานเหมือนเดิมทุกอย่าง (fail-open)
+}
 function lineKey(barcode, type, unit){
   return String(barcode||'').trim() + '|' + typeKey(type) + '|' + String(unit||'').trim();
+}
+/* v2.31: รายการนี้ร้าน "เพิ่งยืนยันไปแล้วในบิลอื่น" หรือเปล่า */
+function _shopDoneHit_(map, it, oid){
+  try{
+    if(!map) return null;
+    var ty = _unitType_((it && it.unit) || ''); if(!ty) return null;
+    var h = map[String((it && it.name) || '').trim() + '__' + ty];
+    return (h && h.oid && h.oid !== String(oid||'').trim()) ? h : null;
+  }catch(e){ return null; }
 }
 function writeOrderToSheet(d, opts) {
   opts = opts || {};
@@ -1717,6 +1794,14 @@ function writeOrderToSheet(d, opts) {
     //   *freeze เฉพาะ "อนุมัติ"* — "ไม่อนุมัติ" ไม่ freeze (สั่งสินค้าตัวเดิมซ้ำ = append แถวใหม่ได้ ตามที่ต้องการ)
     //   → partial-checkout: บิลที่ยืนยันบางส่วน (มีทั้งอนุมัติ+รออนุมัติ) ยัง sync/แก้ draft ต่อได้ (ไม่ block ทั้งบิลเหมือน skipIfConfirmed เดิม)
     var live = {}, frozen = {}, block = [], blockTop = 0;
+    /* 🔁 v2.31: ของที่ร้านนี้ "เพิ่งยืนยันไปใน 2 ชม." (บิลอื่น) — ใช้เฉพาะตอนซิงก์ตะกร้า */
+    var _shopDone = null;
+    if (opts.skipIfConfirmed) {
+      try{
+        var _br = (String(d.note||'').match(/สาขา\s*(\S+)/) || [])[1] || '';
+        _shopDone = _shopDoneKeys_(sh, String(d.customerName||'').trim(), _br, DUP_WIN_MS);
+      }catch(_e){ _shopDone = null; }
+    }
     // ค้นเฉพาะแถวของ orderId นี้ด้วย TextFinder แทนอ่านทั้งชีท → เร็วคงที่แม้ชีทโตหลายพันแถว (กันหน่วง/ค้างตอนออเดอร์เยอะ)
     if (oidCol >= 0 && d.orderId) {
       var _oid = String(d.orderId).trim();
@@ -1839,6 +1924,12 @@ function writeOrderToSheet(d, opts) {
         }
       } else if (frozen[key]) {
         return;   // รายการนี้ "อนุมัติ" ไปแล้ว → ไม่ append "รออนุมัติ" ซ้ำ (กัน draft ที่ค้างมา resurrect หลังยืนยัน)
+      } else if (_shopDoneHit_(_shopDone, it, d.orderId)) {
+        /* 🔁 v2.31: ร้านนี้เพิ่งยืนยันของชิ้นนี้ไปในบิลอื่นภายใน 2 ชม.
+           = เครื่องอื่นของร้านสั่งไปแล้ว เครื่องนี้แค่ยังไม่รู้ → ห้าม append แถวรออนุมัติซ้ำ
+           ⚠️ ทำเฉพาะตอน "ซิงก์ตะกร้า" (skipIfConfirmed) — ตอนกดยืนยันจริงไม่แตะ ลูกค้าสั่งซ้ำได้ปกติ */
+        try{ Logger.log('[dup] ข้ามแถวซ้ำ ' + (it.name||'') + ' → เพิ่งยืนยันในบิล ' + _shopDoneHit_(_shopDone, it, d.orderId).oid); }catch(_e){}
+        return;
       } else if (newIdx.hasOwnProperty(key)) {
         newRows[newIdx[key]] = buildOrderRow_(headers, d, it);   // รายการเดิมส่งมาซ้ำในบิลเดียว → ใช้ค่าล่าสุด (เหมือนเดิมที่ทับแถวที่เพิ่ง append)
       } else {
