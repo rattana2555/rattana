@@ -2,6 +2,8 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.35: 🪪 ชื่อร้าน/ชื่อเซลล์/คลัง ใน Supabase ไม่ตรงชีท — ตัวเฝ้าระวังเดิมเทียบแค่จำนวนแถว
+ *           + แถวที่ Picker มาร์ค "จัดแล้ว" เคยค้างค่าเก่าถาวร (mirror ห้ามแตะ) → patch เฉพาะช่องตัวตน
  *   v2.34: 🧹 archive/purge เลิกพึ่ง ScriptProperties (ของโปรเจกต์เต็ม) + action pruneProps ล้างแคชงวดเก่า
  *   v2.33: 📦 archiveOld / purgeOld — ย้ายแถวออเดอร์เก่าไปไฟล์เก็บถาวรแล้วค่อยลบ (ห้ามลบถ้ายังเก็บไม่ครบ · ไม่แตะแถวรออนุมัติ · จับล็อกเดียวกับที่เขียนออเดอร์)
  *   v2.32: 🚚 action fixWhAll — ไล่ซ่อม "คลังส่ง" ของแถวเก่าให้ตรงชีท Customer (แถวก่อน v2.30 ยังยึดคลังของเซลล์อยู่)
@@ -298,6 +300,30 @@ var SUPA_ALL = true;
    (ทุกครั้งที่ลูกค้ากด +/- = ลบทั้งบิล+เขียนใหม่ทั้งบิล — บิล 200 รายการยิงถี่ ๆ = timeout/แถวเบิ้ล)
    ยังลงชีทครบเหมือนเดิม และ mirror ทีเดียวตอนกดยืนยัน · ร้านส่งข้ามอยู่แล้วทุกขนาด (v1.42) */
 var SUPA_DRAFT_MAX = 60;
+/* 🪪 v2.35 — "ช่องตัวตนของแถว" = ใคร/ร้านไหน/คลังอะไร
+   ไม่เกี่ยวกับ จำนวน/ราคา/สถานะจัด → แก้ได้โดยไม่กระทบใบจัดของหรือยอดเงินเลย */
+var SUPA_ID_COLS = ['ชื่อ-สกุล','รหัสเซลล์','คลัง','ชื่อร้าน','รหัสร้าน','คลังส่ง'];
+function _idNorm_(v){ if(v==null) return ''; return String(v).trim().replace(/\.0$/,''); }
+/* PATCH ทีละก้อน — PATCH "อัปเดตได้อย่างเดียว insert ไม่ได้"
+   → ต่อให้ยิงซ้ำ/ยิงพลาด ก็สร้างแถวเบิ้ลไม่ได้เลย (ต่างจาก mirror ที่เป็น delete+insert)
+   ⚠️ ก้อนละ 100 id — UrlFetchApp ยิง URL ยาวได้จำกัด ~2KB (บทเรียน v1.45) */
+function _supaPatchIds_(table, ids, obj){
+  if(!ids || !ids.length) return 0;
+  var base = SUPABASE_URL + '/rest/v1/' + table;
+  var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
+  var n = 0;
+  for (var i=0; i<ids.length; i+=100){
+    var part = ids.slice(i, i+100);
+    try{
+      var r = UrlFetchApp.fetch(base + '?id=in.(' + part.join(',') + ')',
+        { method:'patch', contentType:'application/json', headers:HW, payload:JSON.stringify(obj), muteHttpExceptions:true });
+      var c = r.getResponseCode();
+      if (c>=200 && c<300) n += part.length;
+      else Logger.log('[patchId] HTTP ' + c + ' · ' + table + ' · ' + String(r.getContentText()).slice(0,200));
+    }catch(e){ Logger.log('[patchId] ' + e); }
+  }
+  return n;
+}
 /* ── ทดสอบ: เลือกฟังก์ชันนี้ใน Apps Script แล้วกด Run → ดู Execution log ว่าได้ HTTP อะไร ── */
 function testSupabaseInsert(){
   var row = { 'วัน':Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd'), 'เวลา':'TEST',
@@ -371,6 +397,7 @@ function doPost(e) {
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
+    if (data.action === 'auditIdentity') return json(auditSupaIdentity_(Number(data.days)||0, !!data.apply));   /* 🪪 v2.35: เทียบ/ซ่อม ชื่อร้าน-เซลล์-คลัง ให้ตรงชีท */
     if (data.action === 'pdpaConsent') return json(handlePdpaConsent(data));
     if (data.action === 'pdpaWithdraw') return json(handlePdpaWithdraw(data));   /* 🗑️ v1.98: ถอนความยินยอม/ลบแถวทดสอบ */   /* 📋 v1.96: ความยินยอม PDPA */
     /* 🏪 v2.01 — ย้ายบิลไป "Order ร้านส่ง" + คิดราคา Step ใหม่ (เดิมสั่งได้แค่จากเมนูในชีท)
@@ -478,7 +505,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.34-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.35-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2286,6 +2313,78 @@ function _supaCountOrder_(table, oid, approvedOnly){
     return m ? +m[1] : -1;
   } catch (e) { return -1; }
 }
+/* 🪪 v2.35 (Surat 12/09: "ชื่อร้าน ชื่อเซลล์ไม่อัพเดตใน supabase แก้เดี๋ยวนี้")
+   เทียบ "ช่องตัวตน" ของทุกแถวระหว่างชีทกับ Supabase (จับคู่ด้วย lineId) แล้วซ่อมให้ตรง
+   ทำไมต้องมี: ตัวเฝ้าระวังเดิม (v1.82) เทียบแค่ "จำนวนแถว" — 22 แถว = 22 แถว = ผ่าน
+               เนื้อในแถวเพี้ยนยังไงก็ไม่มีใครรู้ (ค้างได้ตลอดกาล)
+   ⚠️ กติกาของตัวนี้ — ทำให้ "ปลอดภัยที่จะรันซ้ำกี่รอบก็ได้":
+     · PATCH เท่านั้น (insert/delete ไม่ได้) → แถวเบิ้ล/แถวหาย เกิดไม่ได้
+     · แตะแค่ SUPA_ID_COLS → จำนวน/ราคา/สถานะจัด/ใบจัดของ ไม่กระทบ
+     · ชีทว่าง = ไม่แตะ (เติมกับแก้เท่านั้น ไม่ลบของที่มีอยู่ทิ้ง)
+     apply=false → ดูก่อนเฉย ๆ · days>0 → เฉพาะ N วันล่าสุด (0 = ทั้งชีท) */
+function auditSupaIdentity_(days, apply){
+  var res = { ok:true, apply:!!apply, days:days||0, tabs:[] };
+  try{
+    if (!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0)
+      return { ok:false, error:'ยังไม่ได้ตั้งค่า Supabase' };
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var cutMs = days>0 ? (new Date().getTime() - days*864e5) : 0;
+    var cutStr = cutMs ? Utilities.formatDate(new Date(cutMs),'Asia/Bangkok','yyyy-MM-dd') : '';
+    [{ nm:ORDER_SHEET_NAME, sh: ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), tb:'roo_sales' },
+     { nm:SPECIAL_ORDER_SHEET_NAME, sh: specialOrderSheet_(ss), tb:'roo_special_sales' }].forEach(function(T){
+      if(!T.sh) return;
+      var info = { tab:T.nm, table:T.tb, matched:0, rows:0, bills:0, patched:0, detail:{} };
+      var last = T.sh.getLastRow(); if(last<2){ res.tabs.push(info); return; }
+      var H = T.sh.getRange(1,1,1,T.sh.getLastColumn()).getValues()[0];
+      function c(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+      var cL=c('lineId'), cD=c('วัน'), cT=c('เวลา'), cO=c('orderId');
+      if(cL<0){ info.error='ไม่เจอคอลัมน์ lineId'; res.tabs.push(info); return; }
+      var cIdx={}; SUPA_ID_COLS.forEach(function(f){ cIdx[f]=c(f); });
+      var V = T.sh.getRange(2,1,last-1,H.length).getValues(), want = {};
+      for (var i=0;i<V.length;i++){
+        var k = _idNorm_(V[i][cL]); if(!k) continue;
+        if(cutMs){ var st=_rowStamp_(V[i][cD], V[i][cT]); if(!st || st<cutMs) continue; }
+        var obj = { _oid: (cO>=0 ? _idNorm_(V[i][cO]) : '') };
+        SUPA_ID_COLS.forEach(function(f){ obj[f] = (cIdx[f]>=0) ? _idNorm_(V[i][cIdx[f]]) : ''; });
+        want[k] = obj;   // lineId ซ้ำได้จริง (สั่งเพิ่มบิลเดิม) — เอาแถวล่างสุดเป็นตัวจริง
+      }
+      var sel = 'id,lineId,' + SUPA_ID_COLS.map(function(f){ return '"'+f+'"'; }).join(',');
+      var base = SUPABASE_URL + '/rest/v1/' + T.tb;
+      var HH = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY };
+      var off = 0, groups = {}, bills = {};
+      while (off <= 300000){
+        var u = base + '?select=' + encodeURIComponent(sel) + '&order=id.asc&limit=1000&offset=' + off;
+        if (cutStr) u += '&' + encodeURIComponent('"วัน"') + '=gte.' + cutStr;   // ⚠️ คอลัมน์ไทยต้องครอบ "..." ทั้ง select และตัวกรอง
+        var rr, arr;
+        try{ rr = UrlFetchApp.fetch(u, { method:'get', headers:HH, muteHttpExceptions:true }); }
+        catch(eF){ info.error='อ่าน Supabase พัง: '+eF; break; }
+        if (rr.getResponseCode()>=300){ info.error='อ่าน Supabase ไม่ได้ HTTP '+rr.getResponseCode(); break; }
+        try{ arr = JSON.parse(rr.getContentText()||'[]'); }catch(eJ){ info.error='อ่าน Supabase ไม่ออก'; break; }
+        for (var j=0;j<arr.length;j++){
+          var row = arr[j], k2 = _idNorm_(row['lineId']); if(!k2) continue;
+          var w = want[k2]; if(!w) continue;                 // ไม่มีในชีทแล้ว (ย้ายไปไฟล์เก็บถาวร) = ไม่ใช่หน้าที่ตัวนี้
+          info.matched++;
+          var d = {}, names = [];
+          SUPA_ID_COLS.forEach(function(f){
+            var wv = w[f]; if(wv === '') return;              // ชีทว่าง → ไม่แตะ
+            if (_idNorm_(row[f]) === wv) return;
+            d[f] = wv; names.push(f);
+          });
+          if(!names.length) continue;
+          info.rows++; if(w._oid) bills[w._oid]=1;
+          var gk = JSON.stringify(d); (groups[gk]||(groups[gk]=[])).push(String(row['id']));
+          var dk = names.join('+'); info.detail[dk] = (info.detail[dk]||0)+1;
+        }
+        if (arr.length < 1000) break;
+        off += 1000;
+      }
+      info.bills = Object.keys(bills).length;
+      if (apply) Object.keys(groups).forEach(function(gk){ info.patched += _supaPatchIds_(T.tb, groups[gk], JSON.parse(gk)); });
+      res.tabs.push(info);
+    });
+  }catch(e){ return { ok:false, error:String(e) }; }
+  return res;
+}
 function handleResyncOrder(d){
   var oid = String((d && d.orderId) || '').trim();
   if (!oid) return { ok:false, error:'no orderId' };
@@ -2508,6 +2607,7 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   var _byKey = {}, _lockSkip = {};   // _lockSkip[index แถวชีท] = มีตัวจัดแล้วคุมอยู่ → ไม่ insert ซ้ำ
   rows.forEach(function(o, i){ var _k = _pkLine(o); (_byKey[_k] || (_byKey[_k] = [])).push(i); });
   var _wb = {};   // _wb[คอลัมน์] = { เลขแถว : ค่า }
+  var _idFix = [];   /* 🪪 v2.35: แถวที่ล็อก "จัดแล้ว" — เก็บไว้ patch ช่องตัวตนทีหลัง */
   Object.keys(_lockedLine).forEach(function(_k){
     var _locks = _lockedLine[_k], _cand = _byKey[_k] || [];
     _locks.forEach(function(_s){
@@ -2520,6 +2620,19 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
       if (_iRow < 0) return;      // ชีทไม่เหลือแถวให้จับคู่ (แถวถูกลบไปแล้ว) — แถวล็อกยังอยู่ใน Supabase ตามเดิม
       _lockSkip[_iRow] = 1;
       var o = rows[_iRow];
+      /* 🪪 v2.35 — แถวนี้ "จัดแล้ว" = ไม่ลบ ไม่ insert ทับ (กันสแตมป์ของ Picker หาย)
+         ผลข้างเคียงที่เพิ่งเจอ 12/09: ช่อง ชื่อร้าน/ชื่อเซลล์/คลัง ค้างค่าเก่า **ถาวร**
+         เพราะไม่มีทางไหนเขียนทับได้อีกเลย (ร้านส่ง 5 บิล 40 แถว ค้างมาตั้งแต่ ส.ค.)
+         → patch เฉพาะช่องตัวตน ไม่แตะ จำนวน/ราคา/สถานะจัด = ใบจัดของไม่กระทบ */
+      if (_s['id'] != null){
+        var _pd = {}, _pn = 0;
+        SUPA_ID_COLS.forEach(function(f){
+          var wv = _idNorm_(o[f]); if(wv === '') return;          // ชีทว่าง = ไม่แตะ (เติม/แก้เท่านั้น)
+          if (_idNorm_(_s[f]) === wv) return;
+          _pd[f] = o[f]; _pn++;
+        });
+        if (_pn) _idFix.push({ id:String(_s['id']), d:_pd });
+      }
       _PICK.forEach(function(pk){
         if (o[pk] != null && o[pk] !== '') return;      // ชีทมีค่าอยู่แล้ว → ไม่แตะ
         var v = _s[pk]; if (v == null || v === '') return;
@@ -2537,6 +2650,15 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
       for (var _x=_lo; _x<=_hi; _x++) if (_m.hasOwnProperty(_x)) _cur[_x-_lo][0] = _m[_x];
       sh.getRange(_lo, Number(_wc)+1, _cur.length, 1).setValues(_cur);
     } catch(_eW){ try{ Logger.log('[supaSync] เขียนสถานะจัดลงชีทไม่สำเร็จ: '+_eW); }catch(_){} }
+  }
+  /* 🪪 v2.35: ซ่อมช่องตัวตนของแถวที่ "จัดแล้ว" (รวมกลุ่มค่าเดียวกันยิงทีเดียว) */
+  if (_idFix.length){
+    try{
+      var _gp = {};
+      _idFix.forEach(function(x){ var k=JSON.stringify(x.d); (_gp[k]||(_gp[k]=[])).push(x.id); });
+      Object.keys(_gp).forEach(function(k){ _supaPatchIds_(table, _gp[k], JSON.parse(k)); });
+      Logger.log('[supaSync] ซ่อมช่องตัวตนแถวที่จัดแล้ว ' + _idFix.length + ' แถว · บิล ' + _oid);
+    }catch(_eI){ Logger.log('[supaSync] patch ตัวตน: ' + _eI); }
   }
 
   /* 🪞 มิเรอร์ชีท 1:1 — ลบทุกแถวของ orderId นี้ แล้ว insert ชุดล่าสุดจากชีท (ชีท = แหล่งจริง)
@@ -4363,6 +4485,18 @@ function backfillShopCodesAll(){
   var m=regCodeMaps_(ss);
   var nOrders=backfillOrderCodes_(ss, m.byUid, m.byName, m.nameByUid);   // เติมออเดอร์ (ใช้ชื่อลงทะเบียนเดิมช่วยจับก่อน)
   syncRegNamesFromCustomer_(ss);                                          // แล้วค่อยอัปเดตชื่อร้านในลงทะเบียนให้ตรง Customer
+  /* 🪪 v2.35: back-fill เติม "ชีท" เสร็จแล้ว ต้องมีคนตามไปดูว่า Supabase ได้ตามด้วยจริงไหม
+     mirror ที่ต่อท้าย back-fill เป็น best-effort (try/catch เงียบ + ล็อกรอ 45 วิแล้วยอมแพ้)
+     — พลาดเมื่อไหร่ไม่เคยมีใครรู้ (เคสร้านยินดีถูก 12/09 ค้าง 22 แถว) */
+  try{
+    var _au = auditSupaIdentity_(60, true);
+    (_au.tabs||[]).forEach(function(x){
+      if (x.rows && x.patched < x.rows)
+        _supaAlert_('ช่อง ชื่อร้าน/เซลล์/คลัง ใน ' + x.table + ' ไม่ตรงชีท ' + x.rows + ' แถว — ซ่อมได้ ' + x.patched + ' แถว',
+                    JSON.stringify(x.detail||{}).slice(0,600), '🪪 ข้อมูลร้าน/เซลล์ใน Supabase ไม่ตรงชีท');
+    });
+    Logger.log('[backfillAll] audit identity: ' + JSON.stringify(_au));
+  }catch(_eA){ Logger.log('[backfillAll] audit: ' + _eA); }
   return nOrders;
 }
 
