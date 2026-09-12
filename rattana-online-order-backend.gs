@@ -2,6 +2,8 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.34: 🧹 archive/purge เลิกพึ่ง ScriptProperties (ของโปรเจกต์เต็ม) + action pruneProps ล้างแคชงวดเก่า
+ *   v2.33: 📦 archiveOld / purgeOld — ย้ายแถวออเดอร์เก่าไปไฟล์เก็บถาวรแล้วค่อยลบ (ห้ามลบถ้ายังเก็บไม่ครบ · ไม่แตะแถวรออนุมัติ · จับล็อกเดียวกับที่เขียนออเดอร์)
  *   v2.32: 🚚 action fixWhAll — ไล่ซ่อม "คลังส่ง" ของแถวเก่าให้ตรงชีท Customer (แถวก่อน v2.30 ยังยึดคลังของเซลล์อยู่)
  *   v2.31: 🔁 ของที่ "สั่งไปแล้ว" ห้ามกลับมาเป็นแถวรออนุมัติอีก (ร้านหลายเครื่อง: เครื่องที่ไม่ได้กดยืนยันดันตะกร้าเดิมขึ้นซ้ำ)
  *   v2.30: 🚚 "คลังส่ง" ยึดชีท Customer ของร้านทุกจุด (Discord/ตอน confirm/เมนูซ่อม เดิมยึดของเซลล์ → เข้าห้องผิด W1 ไม่เห็นออเดอร์)
@@ -395,6 +397,10 @@ function doPost(e) {
     if (data.action === 'restoreRows') return json(restorePendingRows_(data));
     if (data.action === 'fixWh') return json(fixWhForOrders_(String(data.orderIds||'')));   /* 🚚 v2.03: เติมคลัง/คลังส่งให้บิลที่ระบุ */
     if (data.action === 'fixWhAll') return json(fixWhAll_(!!data.apply, Number(data.days)||0));  /* 🚚 v2.32: ไล่ซ่อมคลังส่งทั้งชีทให้ตรงชีท Customer */
+    if (data.action === 'archiveOld') return json(archiveOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));  /* 📦 v2.33 */
+    if (data.action === 'purgeOld')   return json(purgeOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));    /* 🧹 v2.33 */
+    if (data.action === 'pruneProps') { var _pp=''; try{ _pp = pruneOldHistoryCache(); }catch(e){ _pp = String(e); }
+      return json({ ok:true, msg:_pp }); }   /* 🧹 v2.34: คืนพื้นที่ ScriptProperties (เต็มแล้วตัวกันเบิ้ลจะเงียบ ๆ ไม่ทำงาน) */
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
     if (data.action === 'clearGhosts') return json(clearGhostRows_(data.dry !== false));   /* 🧹 v1.89: ล้างแถวผี (dry เว้นแต่ส่ง dry:false) */
     if (data.action === 'syncOrder') return json(handleSyncOrder(data));
@@ -472,7 +478,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.32-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.34-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -5108,6 +5114,163 @@ function restorePendingRows_(d){
      days>0       → ทำเฉพาะ N วันล่าสุด (0 = ทั้งชีท)
    ⚠️ แตะเฉพาะคอลัมน์ "คลังส่ง" · เขียนเฉพาะช่วงที่เปลี่ยนจริง (_writeRuns_) ไม่ทับแถวที่คนอื่นกำลังเขียน
    ⚠️ ร้านที่ไม่มีในชีท Customer = ไม่แตะ (ไม่เดา) */
+/* ═══ 📦 v2.33 (Surat 12/09) — เก็บถาวร + ล้างแถวออเดอร์เก่า ═══
+   ชีทโตจน IMPORTRANGE หนัก → ย้ายแถวที่ "จบแล้ว" ของเก่าออกไปไฟล์แยก
+   🔴 กติกาที่ห้ามพลาด:
+     ① แถว "รออนุมัติ" ห้ามแตะเด็ดขาด — นั่นคือตะกร้าลูกค้าที่ยังค้างอยู่
+     ② แถวที่อ่านวันไม่ออก ห้ามลบ (ไม่เดา)
+     ③ ลบต้องจับ ScriptLock ตัวเดียวกับที่เขียนออเดอร์ + ลบจากล่างขึ้นบนเป็นช่วง ๆ
+        (ลบตอนออเดอร์กำลังเขียน = แถวผี — ตัวจุดชนวนเดิม)
+     ④ **ห้ามลบถ้ายังไม่ได้เก็บ** — purgeOld เช็คว่า archiveOld เก็บไว้ครบก่อนเสมอ
+     ⑤ Supabase ไม่แตะ — ข้อมูลยังอยู่ครบ ดึงกลับได้ */
+/* ⚠️ v2.34: เลิกใช้ ScriptProperties — ของโปรเจกต์นี้ **เต็ม** (แคชประวัติ BQ กินหมด)
+   เจอตอนรันจริง 12/09: "ใช้พื้นที่เก็บข้อมูลพร็อพเพอร์ตี้เกินโควต้าแล้ว"
+   → หาไฟล์เก็บถาวรจาก "ชื่อไฟล์ใน Drive" และเช็คความครบจาก "จำนวนแถวในไฟล์จริง"
+   ไม่มี state ให้ค้าง/เพี้ยน และไม่ไปเบียดโควต้าของฟีเจอร์อื่น */
+var ARC_FILE_NAME = 'ROO ออเดอร์เก็บถาวร (archive)';
+
+function _arcCut_(cutoff){              // 'yyyy-MM-dd' → timestamp ต้นวัน
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(cutoff||'').trim());
+  if(!m) return 0;
+  return new Date(Number(m[1]), Number(m[2])-1, Number(m[3]), 0, 0, 0).getTime();
+}
+function _arcFile_(make){
+  try{
+    var it = DriveApp.getFilesByName(ARC_FILE_NAME);
+    while(it.hasNext()){
+      var f = it.next();
+      if(f.isTrashed && f.isTrashed()) continue;
+      return SpreadsheetApp.openById(f.getId());
+    }
+  }catch(e){ try{ Logger.log('[arcFile] ' + e); }catch(_){} }
+  if(make === false) return null;
+  var ss = SpreadsheetApp.create(ARC_FILE_NAME);
+  try{ ss.getSheets()[0].setName('อ่านก่อน').getRange(1,1,3,1).setValues([
+    ['ไฟล์นี้สร้างโดยระบบ ROO — เก็บแถวออเดอร์เก่าที่ย้ายออกจากชีทหลัก'],
+    ['ข้อมูลเดิมยังอยู่ใน Supabase ครบทุกแถว ไฟล์นี้เป็นสำเนาสำรองอีกชั้น'],
+    ['ห้ามแก้ด้วยมือ — ระบบต่อท้ายอย่างเดียว ไม่ลบ']]); }catch(e){}
+  return ss;
+}
+/* หาแถวที่เข้าเกณฑ์ = จบแล้ว (อนุมัติ/ไม่อนุมัติ) + วันเก่ากว่า cutoff */
+function _arcScan_(sh, cutMs){
+  var out = { rows:[], mark:[], head:null, total:0, pending:0, nodate:0 };
+  var last = sh.getLastRow(); if(last < 2) return out;
+  var w = sh.getLastColumn();
+  out.head = sh.getRange(1,1,1,w).getValues()[0];
+  function col(n){ for(var i=0;i<out.head.length;i++){ if(normHead(out.head[i])===normHead(n)) return i; } return -1; }
+  var cD=col('วัน'), cT=col('เวลา'), cS=col('สถานะอนุมัติ');
+  if(cD<0 || cS<0) { out.error='ไม่เจอคอลัมน์ วัน/สถานะอนุมัติ'; return out; }
+  var V = sh.getRange(2,1,last-1,w).getValues();
+  out.total = V.length;
+  for(var i=0;i<V.length;i++){
+    out.mark.push(false);
+    var st = String(V[i][cS]||'').trim();
+    if(st === 'รออนุมัติ'){ out.pending++; continue; }        // ① ห้ามแตะ
+    if(st !== 'อนุมัติ' && st !== 'ไม่อนุมัติ') continue;      // สถานะแปลก = ไม่แตะ
+    var ts = _rowStamp_(V[i][cD], cT>=0 ? V[i][cT] : '');
+    if(!ts){ out.nodate++; continue; }                         // ② อ่านวันไม่ออก = ไม่ลบ
+    if(ts >= cutMs) continue;
+    out.mark[i] = true; out.rows.push(V[i]);
+  }
+  return out;
+}
+function _arcSheets_(ss, tabName){
+  var L = [];
+  if(!tabName || tabName === ORDER_SHEET_NAME)
+    L.push({ nm:ORDER_SHEET_NAME, sh: ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID) });
+  if(!tabName || tabName === SPECIAL_ORDER_SHEET_NAME)
+    L.push({ nm:SPECIAL_ORDER_SHEET_NAME, sh: specialOrderSheet_(ss) });
+  return L.filter(function(x){ return !!x.sh; });
+}
+
+/* ── ① เก็บถาวร (ก็อปอย่างเดียว ไม่ลบอะไร) ─────────────────────────── */
+function archiveOld_(cutoff, tabName, apply){
+  var cutMs = _arcCut_(cutoff);
+  if(!cutMs) return { ok:false, error:'ใส่ cutoff เป็น yyyy-MM-dd เช่น 2026-09-01' };
+  var res = { ok:true, cutoff:cutoff, apply:!!apply, tabs:[] };
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var arc = apply ? _arcFile_(true) : null;
+    if(arc) res.archiveUrl = arc.getUrl();
+    _arcSheets_(ss, tabName).forEach(function(T){
+      var s = _arcScan_(T.sh, cutMs);
+      var info = { tab:T.nm, total:s.total, willArchive:s.rows.length,
+                   keepPending:s.pending, keepNoDate:s.nodate, willRemain:s.total - s.rows.length };
+      if(s.error){ info.error = s.error; res.tabs.push(info); return; }
+      if(apply && s.rows.length){
+        var name = T.nm + ' ถึง ' + cutoff;
+        var tgt = arc.getSheetByName(name);
+        if(!tgt){ tgt = arc.insertSheet(name); tgt.getRange(1,1,1,s.head.length).setValues([s.head]).setFontWeight('bold'); tgt.setFrozenRows(1); }
+        else { tgt.getRange(2,1,Math.max(tgt.getLastRow()-1,1), Math.max(tgt.getLastColumn(),1)).clearContent(); }
+        var CH = 1500, wrote = 0;                        // เขียนทีละก้อน กันหมดเวลา
+        for(var p=0;p<s.rows.length;p+=CH){
+          var part = s.rows.slice(p, p+CH);
+          tgt.getRange(2+p, 1, part.length, s.head.length).setValues(part);
+          wrote += part.length;
+        }
+        SpreadsheetApp.flush();
+        info.archived = wrote;
+        info.archiveRows = tgt.getLastRow() - 1;          // นับจากไฟล์จริง ไม่ใช่นับจากตัวแปร
+      }
+      res.tabs.push(info);
+    });
+  }catch(e){ return { ok:false, error:String(e) }; }
+  return res;
+}
+
+/* ── ② ลบจริง (ยอมลบเฉพาะที่เก็บไว้ครบแล้ว) ───────────────────────── */
+function purgeOld_(cutoff, tabName, apply){
+  var cutMs = _arcCut_(cutoff);
+  if(!cutMs) return { ok:false, error:'ใส่ cutoff เป็น yyyy-MM-dd เช่น 2026-09-01' };
+  var res = { ok:true, cutoff:cutoff, apply:!!apply, tabs:[] };
+  var lock = null;
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var arc = _arcFile_(false);     /* v2.34: เช็คความครบจาก "ไฟล์เก็บถาวรจริง" ไม่ใช่ตัวเลขที่จำไว้ */
+    if(!arc) return { ok:false, error:'ยังไม่มีไฟล์เก็บถาวร — สั่ง archiveOld ก่อน' };
+    res.archiveUrl = arc.getUrl();
+    if(apply){
+      /* ③ ล็อกตัวเดียวกับที่เขียนออเดอร์ — ห้ามลบตอนมีบิลกำลังวิ่ง */
+      lock = LockService.getScriptLock();
+      if(!lock.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+    }
+    _arcSheets_(ss, tabName).forEach(function(T){
+      var s = _arcScan_(T.sh, cutMs);
+      var _at = arc.getSheetByName(T.nm + ' ถึง ' + cutoff);
+      var kept = _at ? Math.max(_at.getLastRow() - 1, 0) : 0;
+      var info = { tab:T.nm, total:s.total, willDelete:s.rows.length, archived:kept,
+                   keepPending:s.pending, keepNoDate:s.nodate };
+      if(s.error){ info.error = s.error; res.tabs.push(info); return; }
+      /* ④ ตัวล็อกกันลบก่อนเก็บ */
+      if(s.rows.length && kept < s.rows.length){
+        info.error = 'ยังเก็บถาวรไม่ครบ (เก็บ ' + kept + ' / จะลบ ' + s.rows.length + ') — สั่ง archiveOld ก่อน';
+        res.tabs.push(info); return;
+      }
+      if(!apply || !s.rows.length){ res.tabs.push(info); return; }
+      /* รวมเป็นช่วงติดกัน แล้วลบจาก "ล่างขึ้นบน" — เร็วกว่าและ index ไม่เลื่อน */
+      var runs = [], i = s.mark.length - 1;
+      while(i >= 0){
+        if(!s.mark[i]){ i--; continue; }
+        var j = i; while(j-1 >= 0 && s.mark[j-1]) j--;
+        runs.push({ start: j+2, count: i-j+1 });
+        i = j - 1;
+      }
+      var deleted = 0, t0 = new Date().getTime();
+      for(var k=0;k<runs.length;k++){
+        if(new Date().getTime()-t0 > 220000){ info.note = '⏱ ใกล้หมดเวลา — ลบไปได้ ' + deleted + ' แถว (สั่งซ้ำได้ ปลอดภัย)'; break; }
+        T.sh.deleteRows(runs[k].start, runs[k].count);
+        deleted += runs[k].count;
+      }
+      SpreadsheetApp.flush();
+      info.deleted = deleted; info.runs = runs.length;
+      info.rowsAfter = T.sh.getLastRow() - 1;
+      res.tabs.push(info);
+    });
+  }catch(e){ return { ok:false, error:String(e) }; }
+  finally{ try{ if(lock) lock.releaseLock(); }catch(e){} }
+  return res;
+}
+
 function fixWhAll_(apply, days){
   var res = { ok:true, apply:!!apply, days:days||0, tabs:[] };
   try{
