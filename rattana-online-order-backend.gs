@@ -2,6 +2,10 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.38: 🩺 action pickLineStatus — ตัวเฝ้ายามใบจัดยังวิ่งอยู่ไหม (รอบล่าสุด · บิลที่เจอ/ซ่อม · ทริกเกอร์)
+ *   v2.37: 🧾 ใบจัดต้องครบทุกบรรทัด — ตรวจรายบรรทัด (ชีทอนุมัติ ↔ Supabase ต่อ billId) แทนนับแถวทั้ง orderId · หลังยืนยัน + ตัวเฝ้ายามทุก 15 นาที ซ่อมเอง
+ *          เด้ง Discord เฉพาะบิลที่ Picker มองไม่เห็นจริง พร้อมชื่อสินค้า · DELETE/INSERT สะดุดลองใหม่เงียบ ๆ (เลิกเด้ง "Supabase mirror ล้ม")
+ *          · ยิง insert ซ้ำไม่ลบแถวจัดแล้ว · ล็อกจัดแล้วเทียบเวลาในวันเดียวกัน (เคส ต้นหอมเตี๋ยว 14/09 ข้าวฉัตร 40กก. หลุดใบจัด)
  *   v2.36: 🔢 รอบบิล/lineId ซ้ำรอบเก่าหลัง archive — ชีทไม่มีประวัติบิลแล้วให้ต่อเลขจาก Supabase (_supaOrderMax_) · ตัวล็อก "จัดแล้ว" ใน supaSync ห้ามจับแถวที่คีย์หลังวันจัด (แถวใหม่ 14/09 เคยติดสแตมป์ 18/08 + ไม่เข้า Supabase = Picker ไม่เห็น ฿4,406) · action rebillRound ซ่อมบิลที่โดน (dry เว้นแต่ apply)
  *   v2.35: 🪪 ชื่อร้าน/ชื่อเซลล์/คลัง ใน Supabase ไม่ตรงชีท — ตัวเฝ้าระวังเดิมเทียบแค่จำนวนแถว
  *           + แถวที่ Picker มาร์ค "จัดแล้ว" เคยค้างค่าเก่าถาวร (mirror ห้ามแตะ) → patch เฉพาะช่องตัวตน
@@ -427,6 +431,9 @@ function doPost(e) {
     if (data.action === 'fixWhAll') return json(fixWhAll_(!!data.apply, Number(data.days)||0));  /* 🚚 v2.32: ไล่ซ่อมคลังส่งทั้งชีทให้ตรงชีท Customer */
     if (data.action === 'archiveOld') return json(archiveOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));  /* 📦 v2.33 */
     if (data.action === 'purgeOld')   return json(purgeOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));    /* 🧹 v2.33 */
+    if (data.action === 'auditPickLines') return json(auditPickLines_(Number(data.days)||PL_DAYS, !!data.apply));   /* 🧾 v2.37: ตรวจใบจัดครบทุกบรรทัด (ดูอย่างเดียว เว้นแต่ apply:true) */
+    if (data.action === 'setupPickLineWatch') return json(setupPickLineWatch());   /* 🧾 v2.37: ติดตั้งตัวเฝ้ายามทุก 15 นาที */
+    if (data.action === 'pickLineStatus') return json(pickLineStatus_());          /* 🩺 v2.38: ตัวเฝ้ายามยังวิ่งอยู่ไหม */
     if (data.action === 'rebillRound') return json(rebillRound_(data));   /* 🔢 v2.36: ซ่อมบิลที่รอบบิล/สแตมป์จัดชนกับรอบเก่า (dry เว้นแต่ apply:true) */
     if (data.action === 'pruneProps') { var _pp=''; try{ _pp = pruneOldHistoryCache(); }catch(e){ _pp = String(e); }
       return json({ ok:true, msg:_pp }); }   /* 🧹 v2.34: คืนพื้นที่ ScriptProperties (เต็มแล้วตัวกันเบิ้ลจะเงียบ ๆ ไม่ทำงาน) */
@@ -507,7 +514,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.36-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.38-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2275,20 +2282,16 @@ function handleOrder(d) {
      เคสจริง 22/08 บุ๋มกะทิสด ORD1787226263671: ลูกค้าแก้ของ (ลบ 5 มัด → สั่งใหม่ 10 มัด) แล้วยืนยันซ้ำ
      mirror รอบท้ายหายเงียบ -> Supabase ค้าง snapshot เก่า -> ใบจัดของ Picker ขาดแป้งมัน 10 มัด ฿6,300
      ไม่ตรง = sync ซ้ำ 1 รอบ · ยังไม่ตรงอีก = เด้ง Discord ให้แอดมินรู้ทันที (ห้ามหายเงียบ) */
+  /* 🧾 v2.37 — ด่านนับแถวเดิมนับ "แถวอนุมัติทั้ง orderId" → หลัง archive รอบเก่าที่ยังอยู่ใน Supabase ถูกนับรวม = เด้งผิด
+     (สแกน 15/09: 10 บิล/สัปดาห์) และถ้าจำนวนบังเอิญเท่ากัน = ของหายเงียบ
+     เคสจริง 14/09 ต้นหอมเตี๋ยว ORD1787649534233: เด้ง "ชีท 4 แต่ roo_sales มี 8" ไม่บอกว่าขาดอะไร → เช้า 15/09 Picker ออกใบจัด 3 จาก 4 (ข้าวฉัตร 40กก. ฿725)
+     ตอนนี้เทียบ "รายบรรทัด" ในรอบบิลที่มีในชีท → ไม่ครบ sync ซ้ำ → ยังไม่ครบ = เด้งพร้อมชื่อสินค้า (ตัวเฝ้ายามลองซ่อมต่อทุก 15 นาที) */
   try {
     if (SUPA_ALL) {
-      var _vTbl = special ? 'roo_special_sales' : 'roo_sales';
-      var _vSheet = _countOrderRows_(r.sh, d.orderId, true);   /* v1.84: เทียบเฉพาะแถว "อนุมัติ" (แถวประวัติที่คีย์ชนโดนตัวกันซ้ำ DB ปัดโดยตั้งใจ) */
-      var _vSupa  = _supaCountOrder_(_vTbl, d.orderId, true);
-      if (_vSheet > 0 && _vSupa >= 0 && _vSupa !== _vSheet) {
-        Logger.log('[verifySync] บิล ' + d.orderId + ' ชีทอนุมัติ ' + _vSheet + ' / Supabase ' + _vSupa + ' -> sync ซ้ำ');
-        try { syncOrderIdToSupabase(r.sh, null, d.orderId, _vTbl); } catch (_e8) {}
-        _vSupa = _supaCountOrder_(_vTbl, d.orderId, true);
-        if (_vSupa >= 0 && _vSupa !== _vSheet)
-          _supaAlert_('บิล ' + d.orderId + ' (' + (d.customerName||'') + ') ชีทมีแถวอนุมัติ ' + _vSheet + ' แต่ ' + _vTbl + ' มี ' + _vSupa + ' - sync ซ้ำแล้วยังไม่ตรง ใบจัดจะขาด', 'ยิง action resyncOrder หรือกดเมนู 2️⃣ ดันข้อมูลชีท -> Supabase');
-      }
+      var _pl = _pickLineEnsure_(r.sh, special ? 'roo_special_sales' : 'roo_sales', d.orderId);
+      if (_pl.outcome === 'fail' || _pl.outcome === 'late') _plNotify_([_pl]);
     }
-  } catch (_eV) {}
+  } catch (_eV) { try { Logger.log('[pickLine] confirm ' + _eV); } catch (_) {} }
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   /* 🏪 v2.02 — บิลนี้เข้ามาแบบ "ลูกค้าทั่วไป" แต่ uid อยู่ในชีทร้านทำราคาพิเศษ
      = ลูกค้ายังใช้แอปตัวเก่า (ก่อน v4.46 ที่แก้เรื่องหัวคอลัมน์ 'User ID ') -> ย้ายให้เองเลย
@@ -2488,6 +2491,258 @@ function rebillRound_(d){
   Logger.log('[rebillRound] ' + JSON.stringify(out));
   return out;
 }
+/* ═══ 🧾 v2.37 — "ใบจัดต้องครบทุกบรรทัด" (ชีท = แหล่งจริง · Pre-order Picker อ่าน Supabase) ═══
+   กติกา: ทุกแถว "อนุมัติ" ในชีท ต้องมีคู่ใน Supabase ที่ billId + Barcode|รูปแบบ|หน่วย|จำนวน ตรงกัน (นับซ้ำได้)
+     · เทียบเฉพาะรอบบิลที่มีในชีท — รอบที่ archive ออกไปแล้วไม่ใช่เรื่องของตัวนี้ (ต้นเหตุด่านนับแถวเดิมเด้งผิด)
+     · Supabase มีเกินแต่เป็นแถว "จัดแล้ว" = ประวัติที่ล็อกไว้ ไม่นับ (สแกน 15/09 เจอ 101 แถวแบบนี้ ไม่อันตราย)
+     · เกินแบบ "ยังไม่จัด" = บรรทัดเบิ้ล เสี่ยงจัดซ้ำ → ซ่อมด้วย
+   ซ่อม = syncOrderIdToSupabase ซ้ำ แล้วตรวจอีกรอบ · ยังไม่ผ่านถึงเด้ง Discord (ห้องคลังส่ง) พร้อมชื่อสินค้า
+   ตัวเฝ้ายาม pickLineWatch (ทริกเกอร์ทุก 15 นาที) ไล่ทุกบิลอนุมัติ 7 วันหลังสุด = จับได้ทุกสาเหตุ (504/คิวเต็ม/สคริปต์ล้ม) ก่อน Picker ออกใบจัด */
+var PL_DAYS = 7;
+var PL_GRACE_MS = 5 * 60 * 1000;   // บิลที่เพิ่งยืนยันไม่ถึง 5 นาที ให้ด่านหลังยืนยันทำงานก่อน
+var PL_MAX_FIX = 20;               // ซ่อมสูงสุดต่อรอบ (กันรันเกิน 6 นาที)
+function _plNum_(v){ var s = String(v == null ? '' : v).replace(/,/g, '').trim(); if (s === '') return ''; var n = Number(s); return isNaN(n) ? s : String(n); }
+function _plKey_(bc, kind, unit, qty){
+  return String(bc == null ? '' : bc).trim().replace(/^'/, '') + '|' + (String(kind || '').trim() === 'แถม' ? 'แถม' : 'ขาย') + '|' +
+         String(unit == null ? '' : unit).trim() + '|' + _plNum_(qty);
+}
+function _plIso_(v){
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd');
+  var s = String(v == null ? '' : v).trim(), m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? (m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2)) : s.slice(0, 10);
+}
+function _plRead_(url){
+  var r = UrlFetchApp.fetch(url, { method:'get', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, muteHttpExceptions:true });
+  if (r.getResponseCode() !== 200) throw new Error('อ่าน Supabase ไม่ได้ HTTP ' + r.getResponseCode());
+  return JSON.parse(r.getContentText() || '[]');
+}
+/* ตรวจบิลเดียว (ทุกรอบของ orderId ที่อยู่ในชีท) · ok:false = อ่านไม่ได้ ห้ามตีว่าไม่ครบ */
+function _pickLineAudit_(sh, table, oid){
+  var o = String(oid || '').trim();
+  var out = { ok:true, oid:o, table:table, shop:'', wh:'', missing:[], dups:[], pickedBills:{} };
+  if (!o || !sh) return out;
+  try {
+    var H = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var c = function(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; };
+    var cO = c('orderId'), cB = c('billId'), cS = c('สถานะอนุมัติ'), cBc = c('Barcode'), cT = c('รูปแบบ'), cU = c('หน่วย'),
+        cQ = c('จำนวน'), cN = c('ชื่อสินค้า'), cShop = c('ชื่อร้าน'), cWh = c('คลังส่ง');
+    if (cO < 0 || cS < 0 || cBc < 0 || cU < 0 || cQ < 0) { out.ok = false; out.error = 'หัวคอลัมน์ไม่ครบ'; return out; }
+    var f = sh.createTextFinder(o).matchEntireCell(true).findAll(), rws = [];
+    for (var k = 0; k < f.length; k++){ if (f[k].getColumn() - 1 === cO && f[k].getRow() >= 2) rws.push(f[k].getRow()); }
+    if (!rws.length) return out;
+    var minR = Math.min.apply(null, rws), maxR = Math.max.apply(null, rws);
+    var V = sh.getRange(minR, 1, maxR - minR + 1, H.length).getValues(), want = {};
+    for (var i = 0; i < V.length; i++){
+      var rv = V[i];
+      if (String(rv[cO]).trim() !== o || String(rv[cS] || '').trim() !== 'อนุมัติ') continue;
+      var b = cB >= 0 ? String(rv[cB] || '').trim() : '';
+      var kk = _plKey_(rv[cBc], cT >= 0 ? rv[cT] : '', rv[cU], rv[cQ]);
+      var g = want[b] || (want[b] = {});
+      var e = g[kk] || (g[kk] = { n:0, name:(cN >= 0 ? String(rv[cN] || '') : ''), qty:rv[cQ], unit:String(rv[cU] || ''),
+                                   kind:(cT >= 0 && String(rv[cT] || '').trim() === 'แถม') ? 'แถม' : 'ขาย' });
+      e.n++;
+      if (!out.shop && cShop >= 0) out.shop = String(rv[cShop] || '');
+      if (!out.wh && cWh >= 0) out.wh = String(rv[cWh] || '');
+    }
+    if (!Object.keys(want).length) return out;
+    var sel = 'id,billId,Barcode,' + ['รูปแบบ', 'หน่วย', 'จำนวน', 'สถานะอนุมัติ', 'สถานะจัด', 'ชื่อสินค้า'].map(function(x){ return '"' + x + '"'; }).join(',');
+    var rows = _plRead_(SUPABASE_URL + '/rest/v1/' + table + '?orderId=eq.' + encodeURIComponent(o) + '&select=' + encodeURIComponent(sel) + '&limit=5000');
+    var have = {};
+    rows.forEach(function(r){
+      var b2 = String(r['billId'] || '').trim();
+      if (!want[b2]) return;
+      var picked = String(r['สถานะจัด'] || '').indexOf('จัดแล้ว') >= 0;
+      if (picked) out.pickedBills[b2] = (out.pickedBills[b2] || 0) + 1;
+      if (String(r['สถานะอนุมัติ'] || '').trim() !== 'อนุมัติ') return;
+      var k2 = _plKey_(r['Barcode'], r['รูปแบบ'], r['หน่วย'], r['จำนวน']);
+      var hb = have[b2] || (have[b2] = {});
+      var h = hb[k2] || (hb[k2] = { n:0, picked:0, name:String(r['ชื่อสินค้า'] || ''), qty:r['จำนวน'], unit:String(r['หน่วย'] || '') });
+      h.n++; if (picked) h.picked++;
+    });
+    Object.keys(want).forEach(function(b3){
+      var w = want[b3], hv = have[b3] || {};
+      Object.keys(w).forEach(function(k3){
+        var miss = w[k3].n - (hv[k3] ? hv[k3].n : 0);
+        if (miss > 0) out.missing.push({ billId:b3, n:miss, name:w[k3].name, qty:w[k3].qty, unit:w[k3].unit, kind:w[k3].kind });
+      });
+      Object.keys(hv).forEach(function(k4){
+        var dup = Math.min(hv[k4].n - (w[k4] ? w[k4].n : 0), hv[k4].n - hv[k4].picked);
+        if (dup > 0) out.dups.push({ billId:b3, n:dup, name:hv[k4].name, qty:hv[k4].qty, unit:hv[k4].unit });
+      });
+    });
+  } catch (err) { out.ok = false; out.error = String(err); }
+  return out;
+}
+/* ตรวจ → ไม่ครบ sync ซ้ำ → ตรวจอีกรอบ
+   outcome: ok · fixed · late (ซ่อมแล้ว แต่บิลนั้นออกใบจัดไปบางส่วนแล้ว = ต้องออกใบจัดเพิ่ม) · fail · unread */
+function _pickLineEnsure_(sh, table, oid){
+  var a = _pickLineAudit_(sh, table, oid);
+  if (!a.ok) { a.outcome = 'unread'; return a; }
+  if (!a.missing.length && !a.dups.length) { a.outcome = 'ok'; return a; }
+  Logger.log('[pickLine] บิล ' + a.oid + ' ขาด ' + JSON.stringify(a.missing).slice(0, 400) + ' · เบิ้ล ' + a.dups.length + ' → sync ใหม่');
+  try { syncOrderIdToSupabase(sh, null, a.oid, table); } catch (e) { Logger.log('[pickLine] sync ' + e); }
+  var b = _pickLineAudit_(sh, table, oid);
+  if (!b.ok) { a.outcome = 'unread'; a.error = b.error; return a; }
+  b.before = a.missing;
+  if (b.missing.length || b.dups.length) { b.outcome = 'fail'; return b; }
+  b.late = a.missing.filter(function(m){ return (b.pickedBills[m.billId] || 0) > 0; });
+  b.outcome = b.late.length ? 'late' : 'fixed';
+  Logger.log('[pickLine] ✅ ซ่อมบิล ' + b.oid + ' แล้ว (' + b.outcome + ')');
+  return b;
+}
+/* เด้ง Discord ห้องคลังส่งของบิล · 1 บิล/เรื่อง/6 ชม. · หลายบิลรวมเป็นข้อความเดียวต่อห้อง */
+function _plNotify_(items){
+  var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
+  var byHook = {};
+  (items || []).forEach(function(x){
+    if (!x || (x.outcome !== 'fail' && x.outcome !== 'late')) return;
+    var ck = 'plw_' + x.outcome + '_' + String(x.oid).replace(/[^A-Za-z0-9]/g, '');
+    try { if (cache && cache.get(ck)) return; if (cache) cache.put(ck, '1', 21600); } catch (e) {}
+    var hook = discordOrderHook_(x.wh);
+    if (!hook.url || hook.url.indexOf('PASTE') >= 0) return;
+    (byHook[hook.url] || (byHook[hook.url] = { fail:[], late:[] }))[x.outcome].push(x);
+  });
+  var fmt = function(m){ return '• ' + (m.name || '-') + ' × ' + m.qty + ' ' + m.unit + (m.kind === 'แถม' ? ' (แถม)' : '') + (m.n > 1 ? ' [' + m.n + ' บรรทัด]' : ''); };
+  var bills = function(list){ var s = {}; list.forEach(function(m){ s[m.billId || '-'] = 1; }); return Object.keys(s).join(', '); };
+  Object.keys(byHook).forEach(function(url){
+    var g = byHook[url], embeds = [];
+    if (g.fail.length) embeds.push({ title:'🧾 ใบจัดขาด — Picker มองไม่เห็นบางรายการ', color:0xE03131,
+      description:(g.fail.map(function(x){
+        return '**' + (x.shop || '-') + '** · บิล ' + bills(x.missing.concat(x.dups)) + '\n' + x.missing.map(fmt).join('\n') +
+               (x.dups.length ? '\n' + x.dups.map(function(m){ return '• (บรรทัดเบิ้ล เสี่ยงจัดซ้ำ) ' + fmt(m).slice(2); }).join('\n') : '');
+      }).join('\n\n') + '\n\nของครบในชีทแล้ว แต่ซิงก์เข้า Supabase ไม่ผ่าน · ระบบลองซ่อมเองทุก 15 นาที · เกิน 1 ชม. ยังเด้งอยู่ให้แจ้งทีมระบบ').slice(0, 3800) });
+    if (g.late.length) embeds.push({ title:'📦 ใบจัดตกหล่น — เติมเข้า Picker แล้ว ออกใบจัดเพิ่มด้วย', color:0xE8A33D,
+      description:(g.late.map(function(x){
+        return '**' + (x.shop || '-') + '** · บิล ' + bills(x.late) + '\n' + x.late.map(fmt).join('\n');
+      }).join('\n\n') + '\n\nรายการนี้ไม่อยู่ในใบจัดที่ออกไปแล้ว ตอนนี้ขึ้น "ยังไม่จัด" ใน Pre-order Picker').slice(0, 3800) });
+    try { UrlFetchApp.fetch(url, { method:'post', contentType:'application/json', muteHttpExceptions:true, payload:JSON.stringify({ username:'Roo', embeds:embeds }) }); } catch (e) {}
+  });
+}
+/* ไล่ทุกบิลอนุมัติ N วันหลังสุด (ทั้ง 2 แท็บ) · apply=false = ดูอย่างเดียว (ไม่ซ่อม ไม่เด้ง) */
+function auditPickLines_(days, apply){
+  days = Number(days) || PL_DAYS;
+  var res = { ok:true, ver:'v2.38', days:days, apply:!!apply, unread:0, tabs:[] };
+  if (!SUPA_ALL || !SUPABASE_URL || SUPABASE_URL.indexOf('PASTE') >= 0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE') >= 0)
+    return { ok:false, error:'ยังไม่ได้ตั้งค่า Supabase' };
+  var t0 = new Date().getTime(), notify = [];
+  var cut = Utilities.formatDate(new Date(t0 - days * 864e5), 'Asia/Bangkok', 'yyyy-MM-dd');
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  [{ nm:ORDER_SHEET_NAME, sh:(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID)), tb:'roo_sales' },
+   { nm:SPECIAL_ORDER_SHEET_NAME, sh:specialOrderSheet_(ss), tb:'roo_special_sales' }].forEach(function(T){
+    var info = { tab:T.nm, table:T.tb, bills:0, lines:0, suspects:0, fixed:0, late:0, fail:0, unread:0, detail:[] };
+    res.tabs.push(info);
+    try {
+      if (!T.sh) throw new Error('ไม่เจอแท็บ');
+      var last = T.sh.getLastRow(); if (last < 2) return;
+      var H = T.sh.getRange(1, 1, 1, T.sh.getLastColumn()).getValues()[0];
+      var c = function(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; };
+      var need = ['orderId', 'billId', 'สถานะอนุมัติ', 'Barcode', 'รูปแบบ', 'หน่วย', 'จำนวน', 'วัน', 'เวลา'], C = {};
+      need.forEach(function(n){
+        var ci = c(n); if (ci < 0) throw new Error('ไม่เจอคอลัมน์ ' + n);
+        C[n] = T.sh.getRange(2, ci + 1, last - 1, 1).getValues();   // อ่านทีละคอลัมน์ (9 จาก ~39) เร็วกว่าอ่านทั้งแถว
+      });
+      var want = {};   // orderId  billId → { key: จำนวนบรรทัด }
+      for (var i = 0; i < last - 1; i++){
+        if (String(C['สถานะอนุมัติ'][i][0] || '').trim() !== 'อนุมัติ') continue;
+        var o = String(C['orderId'][i][0] || '').trim(); if (!o) continue;
+        var dIso = _plIso_(C['วัน'][i][0]); if (!dIso || dIso < cut) continue;
+        var st = _rowStamp_(C['วัน'][i][0], C['เวลา'][i][0]); if (st && t0 - st < PL_GRACE_MS) continue;
+        var g = want[o + '' + String(C['billId'][i][0] || '').trim()] || (want[o + '' + String(C['billId'][i][0] || '').trim()] = {});
+        var kk = _plKey_(C['Barcode'][i][0], C['รูปแบบ'][i][0], C['หน่วย'][i][0], C['จำนวน'][i][0]);
+        g[kk] = (g[kk] || 0) + 1; info.lines++;
+      }
+      info.bills = Object.keys(want).length;
+      var have = {}, sel = 'id,orderId,billId,Barcode,' + ['รูปแบบ', 'หน่วย', 'จำนวน', 'สถานะจัด'].map(function(x){ return '"' + x + '"'; }).join(',');
+      for (var off = 0; off <= 200000; off += 1000){
+        var arr = _plRead_(SUPABASE_URL + '/rest/v1/' + T.tb + '?select=' + encodeURIComponent(sel) +
+                           '&' + encodeURIComponent('"วัน"') + '=gte.' + cut +
+                           '&' + encodeURIComponent('"สถานะอนุมัติ"') + '=eq.' + encodeURIComponent('อนุมัติ') + '&order=id.asc&limit=1000&offset=' + off);
+        arr.forEach(function(r){
+          var gk = String(r['orderId'] || '').trim() + '' + String(r['billId'] || '').trim();
+          if (!want[gk]) return;
+          var hb = have[gk] || (have[gk] = {}), hk = _plKey_(r['Barcode'], r['รูปแบบ'], r['หน่วย'], r['จำนวน']);
+          var h = hb[hk] || (hb[hk] = { n:0, picked:0 });
+          h.n++; if (String(r['สถานะจัด'] || '').indexOf('จัดแล้ว') >= 0) h.picked++;
+        });
+        if (arr.length < 1000) break;
+      }
+      var sus = {};
+      Object.keys(want).forEach(function(gk2){
+        var w = want[gk2], hv = have[gk2] || {}, bad = false;
+        Object.keys(w).forEach(function(k){ if (!hv[k] || hv[k].n < w[k]) bad = true; });
+        Object.keys(hv).forEach(function(k){ if (Math.min(hv[k].n - (w[k] || 0), hv[k].n - hv[k].picked) > 0) bad = true; });
+        if (bad) sus[gk2.split('')[0]] = 1;
+      });
+      var oids = Object.keys(sus); info.suspects = oids.length;
+      oids.slice(0, apply ? PL_MAX_FIX : 50).forEach(function(o2){
+        var x = apply ? _pickLineEnsure_(T.sh, T.tb, o2) : _pickLineAudit_(T.sh, T.tb, o2);
+        if (!apply) x.outcome = !x.ok ? 'unread' : ((x.missing.length || x.dups.length) ? 'bad' : 'ok');
+        if (x.outcome === 'ok') return;
+        if (info[x.outcome] != null) info[x.outcome]++;
+        if (x.outcome === 'late' || x.outcome === 'fail') notify.push(x);
+        info.detail.push({ oid:o2, shop:x.shop, outcome:x.outcome, before:x.before, missing:x.missing, dups:x.dups, late:x.late, error:x.error });
+      });
+    } catch (eT) { info.error = String(eT); res.unread++; }
+  });
+  if (apply) { try { _plNotify_(notify); } catch (eN) { Logger.log('[pickLine] notify ' + eN); } }
+  res.ms = new Date().getTime() - t0;
+  return res;
+}
+/* ▶ ทริกเกอร์ทุก 15 นาที — ติดตั้งด้วย setupPickLineWatch() (หรือ action setupPickLineWatch) */
+function pickLineWatch(){
+  var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
+  try { if (cache && cache.get('plw_running')) return; if (cache) cache.put('plw_running', '1', 600); } catch (e) {}
+  try {
+    var r = auditPickLines_(PL_DAYS, true);
+    Logger.log('[pickLineWatch] ' + JSON.stringify(r).slice(0, 1500));
+    if (!cache) return;
+    /* 🩺 v2.38: เก็บผลรอบล่าสุด + เหตุการณ์ 30 รายการหลังสุด (CacheService 6 ชม.) ให้ action pickLineStatus อ่าน */
+    try {
+      var _now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm');
+      cache.put('plw_last', JSON.stringify({ at:_now, ms:r.ms, ok:r.ok, unread:r.unread, error:r.error,
+        tabs:(r.tabs || []).map(function(t){ return { tab:t.tab, bills:t.bills, lines:t.lines, suspects:t.suspects, fixed:t.fixed, late:t.late, fail:t.fail, unread:t.unread, error:t.error }; }) }), 21600);
+      var ev = [];
+      (r.tabs || []).forEach(function(t){ (t.detail || []).forEach(function(x){
+        ev.push({ at:_now, table:t.table, oid:x.oid, outcome:x.outcome, lines:((x.before && x.before.length) ? x.before : (x.missing || [])).length, dups:(x.dups || []).length });
+      }); });
+      if (ev.length) { var old = []; try { old = JSON.parse(cache.get('plw_events') || '[]'); } catch (eJ) {} cache.put('plw_events', JSON.stringify(ev.concat(old).slice(0, 30)), 21600); }
+    } catch (eS) {}
+    /* อ่านข้อมูลไม่ได้ติดกัน 3 รอบ (~45 นาที) = ตัวเฝ้ายามตาบอด → บอกครั้งแรก แล้วซ้ำทุก ~3 ชม. */
+    if (!r.ok || r.unread > 0) {
+      var n = Number(cache.get('plw_blind') || 0) + 1; cache.put('plw_blind', String(n), 21600);
+      if (n === 3 || (n > 3 && n % 12 === 3))
+        _supaAlert_('ตัวตรวจใบจัดอ่านข้อมูลไม่ได้ติดกัน ' + n + ' รอบ — ' + String(r.error || (r.tabs || []).map(function(t){ return t.error || ''; }).join(' | ')).slice(0, 400),
+                    '', '📡 ตรวจใบจัดไม่ได้ชั่วคราว (Supabase ไม่ตอบ?)');
+    } else cache.remove('plw_blind');
+  } finally { try { if (cache) cache.remove('plw_running'); } catch (e) {} }
+}
+/* 🩺 v2.38 — ตัวเฝ้ายามยังวิ่งอยู่ไหม: รอบล่าสุด (เวลา/บิลที่ตรวจ/เจอ/ซ่อม) + เหตุการณ์หลังสุด + ทริกเกอร์ · อ่านอย่างเดียว ไม่มีชื่อร้าน/สินค้า */
+function pickLineStatus_(){
+  var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
+  var j = function(k){ try { return JSON.parse((cache && cache.get(k)) || 'null'); } catch (e) { return null; } };
+  var trig = [];
+  try { trig = ScriptApp.getProjectTriggers().filter(function(t){ return t.getHandlerFunction() === 'pickLineWatch'; }).map(function(t){ return String(t.getEventType()); }); }
+  catch (e) { trig = ['error: ' + e]; }
+  return { ok:true, ver:'v2.38', trigger:trig, last:j('plw_last'), events:j('plw_events'), blindStreak:Number((cache && cache.get('plw_blind')) || 0) };
+}
+function setupPickLineWatch(){
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'pickLineWatch') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('pickLineWatch').timeBased().everyMinutes(15).create();
+  return { ok:true, msg:'ตั้งตัวตรวจใบจัดทุก 15 นาทีแล้ว',
+           triggers:ScriptApp.getProjectTriggers().map(function(t){ return t.getHandlerFunction() + ':' + String(t.getEventType()); }) };
+}
+/* 🔐 v2.37 — ลบแถวของบิลที่ "ยังไม่จัด" ทั้งหมด (ใช้ก่อนยิง insert ซ้ำ) · คืน true หรือข้อความ error */
+function _supaDelUnlocked_(base, H, HW, oid, lockedIds){
+  var g = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid) + '&select=id&limit=5000', { method:'get', headers:H, muteHttpExceptions:true });
+  if (g.getResponseCode() !== 200) return 'read HTTP ' + g.getResponseCode();
+  var ids = JSON.parse(g.getContentText() || '[]').map(function(x){ return String(x.id); })
+              .filter(function(id){ return id && id !== 'null' && !lockedIds[id]; });
+  for (var i = 0; i < ids.length; i += 120){
+    var d = UrlFetchApp.fetch(base + '?id=in.(' + ids.slice(i, i + 120).join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+    var cc = d.getResponseCode(); if (cc < 200 || cc >= 300) return 'delete HTTP ' + cc;
+  }
+  return true;
+}
 function handleResyncOrder(d){
   var oid = String((d && d.orderId) || '').trim();
   if (!oid) return { ok:false, error:'no orderId' };
@@ -2506,7 +2761,9 @@ function handleResyncOrder(d){
     var nA = _countOrderRows_(sh, oid, true);
     var m = _supaCountOrder_(table, oid);
     var mA = _supaCountOrder_(table, oid, true);
-    out.tabs.push({ table:table, sheet:n, supa:m, sheetApproved:nA, supaApproved:mA, match:(mA === nA) });   /* v1.84: ตัดสินจากแถวอนุมัติ */
+    var _la = _pickLineAudit_(sh, table, oid);   /* 🧾 v2.37: ตัดสินรายบรรทัด (นับแถวทั้ง orderId รวมรอบที่ archive แล้ว = ไม่ตรงตลอด) */
+    out.tabs.push({ table:table, sheet:n, supa:m, sheetApproved:nA, supaApproved:mA, match:(mA === nA),
+                    linesOk:(_la.ok && !_la.missing.length && !_la.dups.length), missing:_la.missing, dups:_la.dups, lineError:_la.error });
   }
   Logger.log('[resyncOrder] ' + JSON.stringify(out));
   return out;
@@ -2718,7 +2975,17 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
          เคสจริง ORD1786931596990: รอบ 17/08 นำเข้าแล้ว 18/08 แล้วถูกเก็บถาวรออกจากชีท · ลูกค้าสั่งรอบใหม่ 14/09 ได้ billId -1 ซ้ำ
          → ล็อกเก่าจับแถวใหม่ 4 แถว = ชีทติดสแตมป์ 18/08 + แถวไม่เข้า Supabase → Picker ไม่เห็น ของหาย ฿4,406 */
       var _pd = String(_s['วันสั่งจัด'] || '').slice(0, 10);
-      var _okRow = function(i){ if (!_pd) return true; var _kd = String(rows[i]['วัน'] || '').slice(0, 10); return !(_kd && _kd > _pd); };
+      /* 🕐 v2.37: วันเดียวกันต้องเทียบเวลาด้วย — แถวที่คีย์ "หลังเวลาจัด" เป็นแถวที่จัดไปแล้วไม่ได้
+         (แถวอนุมัติไม่ถูกประทับวัน/เวลาใหม่อีก · กันรอบบิลซ้ำแล้วลูกค้าสั่งใหม่วันเดียวกับที่แอดมินจัด) */
+      var _pt = hhmm_(_s['เวลาสั่งจัด']);
+      var _okRow = function(i){
+        if (!_pd) return true;
+        var _kd = String(rows[i]['วัน'] || '').slice(0, 10);
+        if (!_kd || _kd < _pd) return true;
+        if (_kd > _pd) return false;
+        var _kt = String(rows[i]['เวลา'] || '');
+        return !(/^\d{2}\.\d{2}$/.test(_pt) && /^\d{2}\.\d{2}$/.test(_kt) && _kt > _pt);
+      };
       var _iRow = -1;
       for (var _x = 0; _x < _cand.length; _x++){
         var _i2 = _cand[_x];
@@ -2733,13 +3000,13 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
          เพราะไม่มีทางไหนเขียนทับได้อีกเลย (ร้านส่ง 5 บิล 40 แถว ค้างมาตั้งแต่ ส.ค.)
          → patch เฉพาะช่องตัวตน ไม่แตะ จำนวน/ราคา/สถานะจัด = ใบจัดของไม่กระทบ */
       if (_s['id'] != null){
-        var _pd = {}, _pn = 0;
+        var _pdt = {}, _pn = 0;   /* v2.37: เดิมชื่อ _pd ซ้ำกับวันสั่งจัดของ _okRow (var ตัวเดียวกันทั้งฟังก์ชัน) */
         SUPA_ID_COLS.forEach(function(f){
           var wv = _idNorm_(o[f]); if(wv === '') return;          // ชีทว่าง = ไม่แตะ (เติม/แก้เท่านั้น)
           if (_idNorm_(_s[f]) === wv) return;
-          _pd[f] = o[f]; _pn++;
+          _pdt[f] = o[f]; _pn++;
         });
-        if (_pn) _idFix.push({ id:String(_s['id']), d:_pd });
+        if (_pn) _idFix.push({ id:String(_s['id']), d:_pdt });
       }
       _PICK.forEach(function(pk){
         if (o[pk] != null && o[pk] !== '') return;      // ชีทมีค่าอยู่แล้ว → ไม่แตะ
@@ -2790,16 +3057,21 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   for (var _c0 = 0; _c0 < _delIds.length; _c0 += 120) {
     var _part = _delIds.slice(_c0, _c0 + 120);
     var dc = 0, delBody = '';
-    try {
-      var del = UrlFetchApp.fetch(base + '?id=in.(' + _part.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
-      dc = del.getResponseCode(); delBody = del.getContentText();
-    } catch (eDel) {
-      _supaAlert_('DELETE พัง (network) · ' + table + ' · บิล ' + _oid + ' (ก้อนที่ ' + (Math.floor(_c0/120)+1) + ')', String(eDel));
-      return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · sync รอบหน้าจะซ่อมให้เอง
+    /* 🔁 v2.37: DELETE ด้วย id ยิงซ้ำได้ปลอดภัย (id ที่ลบไปแล้ว = ไม่มีผล) → Supabase สะดุด (504/timeout) ลองใหม่ 3 ครั้ง
+       ยอมแพ้ = ไม่ insert (กันเบิ้ล) + ไม่เด้ง Discord จากตรงนี้แล้ว — ด่านตรวจรายบรรทัด (หลังยืนยัน/ตัวเฝ้ายาม 15 นาที)
+       เด้งเฉพาะบิลที่ใบจัดขาดจริงพร้อมชื่อสินค้า · เคสจริง 14/09 11:45 ต้นหอมเตี๋ยว: DELETE 504 ตอนลูกค้ายังกดตะกร้า
+       เด้ง "Supabase mirror ล้ม" ทั้งที่รอบกดยืนยันซิงก์ทับทั้งบิลอยู่แล้ว (ไม่ใช่ตัวทำให้ข้าวหาย) */
+    for (var _dt = 0; _dt < 3; _dt++) {
+      if (_dt > 0) Utilities.sleep(800 * _dt);
+      try {
+        var del = UrlFetchApp.fetch(base + '?id=in.(' + _part.join(',') + ')', { method:'delete', headers:HW, muteHttpExceptions:true });
+        dc = del.getResponseCode(); delBody = del.getContentText();
+      } catch (eDel) { dc = 0; delBody = String(eDel); }
+      if (dc >= 200 && dc < 300) break;
     }
     if (dc < 200 || dc >= 300) {
-      _supaAlert_('DELETE ล้ม HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid, delBody);
-      return;
+      Logger.log('[supaSync] ❌ DELETE ไม่ผ่าน 3 ครั้ง HTTP ' + dc + ' · ' + table + ' · บิล ' + _oid + ' (ก้อนที่ ' + (Math.floor(_c0/120)+1) + ') · ' + String(delBody).slice(0, 200));
+      return;   // ไม่รู้ว่าลบไปหรือยัง → ห้าม insert ต่อ (กันแถวเบิ้ล) · ด่านตรวจรายบรรทัด/ตัวเฝ้ายามซ่อมต่อ
     }
   }
   // insert เฉพาะแถวที่ยังไม่ถูกล็อก (แถวที่จัดแล้วยังอยู่ใน Supabase ครบ ไม่ต้องใส่ซ้ำ)
@@ -2828,10 +3100,11 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
          รอบก่อนอาจเข้า Supabase ไปแล้วจริง แต่คำตอบหายกลางทาง (timeout) → เรานับว่าล้ม
          ถ้ายิงซ้ำเฉย ๆ = แถวเบิ้ล (เจอจริง บิลเดียว ชีท 221 แถว → Supabase 373 แถว)
          ลบไม่สำเร็จ = ข้ามรอบนี้ไปเลย ดีกว่าเสี่ยงเบิ้ลเพิ่ม */
+      /* 🔐 v2.37: ลบเฉพาะแถวที่ "ยังไม่จัด" — เดิม DELETE ?orderId=eq ทั้งบิล = ลบแถวที่ Picker มาร์คจัดแล้วทิ้งด้วย
+         แล้ว insert กลับแค่แถวที่ไม่ล็อก → สแตมป์จัดแล้วหาย · แถวรอบที่ archive ไปแล้วหายจาก Supabase ถาวร */
       try {
-        var _rd = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid), { method:'delete', headers:HW, muteHttpExceptions:true });
-        var _rc = _rd.getResponseCode();
-        if (_rc < 200 || _rc >= 300) { code = 0; body = 'retry-delete HTTP ' + _rc; continue; }
+        var _rc = _supaDelUnlocked_(base, H, HW, _oid, _lockedIds);
+        if (_rc !== true) { code = 0; body = 'retry-delete ' + _rc; continue; }
       } catch (eRd) { code = 0; body = 'retry-delete throw: ' + String(eRd); continue; }
     }
     try {
@@ -2847,14 +3120,17 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   if (!okIns) {
     // กู้คืนของเดิมกลับ ดีกว่าปล่อยให้บิลหายไปเฉยๆ (ชีทยังเป็นแหล่งจริง — sync รอบหน้าจะทับให้ถูกเอง)
     var restored = 0;
-    if (prev.length) {
+    /* v2.37: แถวจัดแล้วไม่เคยถูกลบ → ห้ามใส่กลับ (เดิมใส่ prev ทั้งก้อน = แถวจัดแล้วเบิ้ล) */
+    var back = prev.filter(function(o){ return !_lockedIds[String(o['id'])]; })
+                   .map(function(o){ var c={}; for (var k in o) if (k !== 'id') c[k]=o[k]; return c; });
+    if (back.length) {
       try {
-        var back = prev.map(function(o){ var c={}; for (var k in o) if (k !== 'id') c[k]=o[k]; return c; });
         var rb = UrlFetchApp.fetch(base, { method:'post', contentType:'application/json', headers:HW, payload: JSON.stringify(back), muteHttpExceptions:true });
         if (rb.getResponseCode()>=200 && rb.getResponseCode()<300) restored = back.length;
       } catch(_eR){}
     }
-    _supaAlert_('INSERT ล้ม HTTP ' + code + ' · ' + table + ' · บิล ' + _oid + ' (' + rows.length + ' แถว) · กู้คืนของเดิม ' + restored + ' แถว', body);
+    /* v2.37: ไม่เด้ง Discord จากตรงนี้ — ถ้าใบจัดขาดจริง ด่านตรวจรายบรรทัดจะเด้งพร้อมชื่อสินค้า */
+    Logger.log('[supaSync] ❌ INSERT ล้ม HTTP ' + code + ' · ' + table + ' · บิล ' + _oid + ' (' + rows.length + ' แถว) · กู้คืนของเดิม ' + restored + ' แถว · ' + String(body).slice(0, 300));
   }
 }
 
