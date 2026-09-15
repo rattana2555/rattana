@@ -2,6 +2,7 @@
  * Rattana Online Order — Apps Script Backend  v2.13
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.36: 🔢 รอบบิล/lineId ซ้ำรอบเก่าหลัง archive — ชีทไม่มีประวัติบิลแล้วให้ต่อเลขจาก Supabase (_supaOrderMax_) · ตัวล็อก "จัดแล้ว" ใน supaSync ห้ามจับแถวที่คีย์หลังวันจัด (แถวใหม่ 14/09 เคยติดสแตมป์ 18/08 + ไม่เข้า Supabase = Picker ไม่เห็น ฿4,406) · action rebillRound ซ่อมบิลที่โดน (dry เว้นแต่ apply)
  *   v2.35: 🪪 ชื่อร้าน/ชื่อเซลล์/คลัง ใน Supabase ไม่ตรงชีท — ตัวเฝ้าระวังเดิมเทียบแค่จำนวนแถว
  *           + แถวที่ Picker มาร์ค "จัดแล้ว" เคยค้างค่าเก่าถาวร (mirror ห้ามแตะ) → patch เฉพาะช่องตัวตน
  *   v2.34: 🧹 archive/purge เลิกพึ่ง ScriptProperties (ของโปรเจกต์เต็ม) + action pruneProps ล้างแคชงวดเก่า
@@ -426,6 +427,7 @@ function doPost(e) {
     if (data.action === 'fixWhAll') return json(fixWhAll_(!!data.apply, Number(data.days)||0));  /* 🚚 v2.32: ไล่ซ่อมคลังส่งทั้งชีทให้ตรงชีท Customer */
     if (data.action === 'archiveOld') return json(archiveOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));  /* 📦 v2.33 */
     if (data.action === 'purgeOld')   return json(purgeOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));    /* 🧹 v2.33 */
+    if (data.action === 'rebillRound') return json(rebillRound_(data));   /* 🔢 v2.36: ซ่อมบิลที่รอบบิล/สแตมป์จัดชนกับรอบเก่า (dry เว้นแต่ apply:true) */
     if (data.action === 'pruneProps') { var _pp=''; try{ _pp = pruneOldHistoryCache(); }catch(e){ _pp = String(e); }
       return json({ ok:true, msg:_pp }); }   /* 🧹 v2.34: คืนพื้นที่ ScriptProperties (เต็มแล้วตัวกันเบิ้ลจะเงียบ ๆ ไม่ทำงาน) */
     if (data.action === 'lockDiag') return json(_lockDiag_());   /* 🔍 v1.94: ดูว่าล็อกแต่ละตัวใช้ได้จริงไหม */
@@ -505,7 +507,7 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.35-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.36-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1673,6 +1675,36 @@ function _nextLineId_(d){
   d._lineSeq = n;
   return String(d.orderId).trim() + '-' + (n < 1000 ? ('00'+n).slice(-3) : String(n));
 }
+/* 🔢 v2.36 — เลขบรรทัด/รอบบิลสูงสุดของ orderId นี้ "ใน Supabase" (ใช้เฉพาะตอนชีทไม่มีประวัติของบิลนี้แล้ว)
+   ต้นเหตุ: archiveOld/purgeOld (v2.33) ย้ายแถวเก่าออกจากชีท แต่ Supabase ยังเก็บไว้ · ลูกค้าที่ตะกร้าใช้ orderId เดิม
+   สั่งรอบใหม่ → ชีทว่าง → ออก lineId -001 และ billId -1 ซ้ำรอบที่นำเข้าไปแล้ว → ตัวล็อก "จัดแล้ว" ใน supaSync จับแถวใหม่ผิดตัว
+   เรียกทุกครั้งที่เขียนบิล แต่ยิง Supabase จริงแค่ครั้งแรก/6 ชม. ต่อ orderId (CacheService) — ค่าที่จำไว้ "เก่า" ได้ไม่เป็นไร
+   เพราะเลขที่ออกหลังจากนั้นอยู่ในชีทอยู่แล้ว (เอา max ของสองฝั่ง) · พัง/ไม่มี = คืน 0 (พฤติกรรมเดิม) */
+var _SUPA_MAX_CACHE_ = {};
+function _supaOrderMax_(sheetName, oid){
+  var o = String(oid||'').trim(), out = { seq:0, round:0 };
+  if (!o || !SUPA_ALL) return out;
+  if (_SUPA_MAX_CACHE_[o]) return _SUPA_MAX_CACHE_[o];
+  var table = (sheetName === SPECIAL_ORDER_SHEET_NAME) ? 'roo_special_sales' : 'roo_sales';
+  var _ck = 'smax_' + table + '_' + o, _cache = null;
+  try { _cache = CacheService.getScriptCache(); var _cv = _cache.get(_ck); if (_cv) { out = JSON.parse(_cv); _SUPA_MAX_CACHE_[o] = out; return out; } } catch(_eC){}
+  try {
+    var r = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/' + table + '?orderId=eq.' + encodeURIComponent(o) + '&select=lineId,billId&limit=5000',
+              { method:'get', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, muteHttpExceptions:true });
+    if (r.getResponseCode() === 200) {
+      var arr = JSON.parse(r.getContentText() || '[]');
+      for (var i = 0; i < arr.length; i++){
+        var sn = _lineSeqOf_(arr[i]['lineId'], o); if (sn > out.seq) out.seq = sn;
+        var bv = String(arr[i]['billId']||'').trim();
+        if (bv.indexOf(o + '-') === 0) { var bm = bv.slice(o.length + 1).match(/^(\d+)/); if (bm && Number(bm[1]) > out.round) out.round = Number(bm[1]); }
+      }
+      if (out.seq || out.round) Logger.log('[supaOrderMax] ' + o + ' Supabase มีประวัติ seq=' + out.seq + ' round=' + out.round);
+      try { if (_cache) _cache.put(_ck, JSON.stringify(out), 21600); } catch(_eP){}
+    }
+  } catch(e) { try{ Logger.log('[supaOrderMax] ' + e); }catch(_){} }
+  _SUPA_MAX_CACHE_[o] = out;
+  return out;
+}
 // รหัสบรรทัดของบิลนี้หรือเปล่า (ใช้ทั้งตอนออกเลขต่อ และตอนซ่อมแถวเก่า)
 function _lineSeqOf_(v, oid){
   var pfx = String(oid||'').trim() + '-';
@@ -1884,6 +1916,9 @@ function writeOrderToSheet(d, opts) {
         var _bm = _bv.slice(_bo.length + 1).match(/^(\d+)/);   // ⭐ v1.59: รองรับ billId 3 ท่อน (orderId-รอบ-กลุ่ม) — เดิม $ ทำให้นับรอบไม่เจอ แล้วออกเลขรอบซ้ำ
         if (_bm) { var _bn = Number(_bm[1]); if (_bn > _bmax) _bmax = _bn; }
       }
+      /* 🔢 v2.36: รอบที่ Supabase รู้จักด้วย — แถวรอบก่อนอาจถูกเก็บถาวร/ลบออกจากชีทแล้ว (archiveOld/purgeOld) แต่ยังอยู่ใน Supabase
+         ไม่งั้นออก "-1" ซ้ำรอบที่ Picker นำเข้าไปแล้ว (เคสจริง 14/09: ORD1786931596990 · ORD1787649534233 · ORD1787290712292 · ORD1786090672429) */
+      { var _sbm = _supaOrderMax_(sheetName, _bo); if (_sbm.round > _bmax) _bmax = _sbm.round; }
       d._billId = _bo + '-' + (_bmax + 1);
     }
 
@@ -1898,6 +1933,8 @@ function writeOrderToSheet(d, opts) {
         var _sn = _lineSeqOf_(block[_si][lidCol], d.orderId);
         if (_sn > _maxSeq) _maxSeq = _sn;
       }
+      /* 🔢 v2.36: เอา max กับเลขที่ Supabase รู้จักด้วย — แถวเก่าถูกเก็บถาวรออกจากชีทแล้วต้องไม่เริ่ม -001 ใหม่ (lineId ซ้ำรอบก่อน) */
+      { var _sqm = _supaOrderMax_(sheetName, d.orderId); if (_sqm.seq > _maxSeq) _maxSeq = _sqm.seq; }
     }
     d._lineSeq = _maxSeq;
 
@@ -2385,6 +2422,72 @@ function auditSupaIdentity_(days, apply){
   }catch(e){ return { ok:false, error:String(e) }; }
   return res;
 }
+/* 🔢 v2.36 — ซ่อมบิลที่ "รอบบิลซ้ำรอบเก่า" (หลัง archive) · dry-run เว้นแต่ apply:true
+   {action:'rebillRound', orderId, fromBill:'ORD…-1', toBill:'ORD…-2', sinceDate:'2026-09-14', apply:true}
+   ① ชีท: แถวของ orderId ที่ billId = fromBill และวันคีย์ ≥ sinceDate → billId = toBill
+   ② ชีท: แถวที่ "วันสั่งจัด" < วันคีย์ (สแตมป์เก่ากว่าวันสั่ง = สแตมป์หลงมาจากรอบก่อน) → ล้าง 4 ช่องสถานะจัด
+   ③ Supabase: แถวเดียวกัน (billId=fromBill & วัน ≥ sinceDate) → billId = toBill · แถวสแตมป์หลง → ล้าง
+   ④ mirror ชีท→Supabase ของบิลนี้ใหม่ (แถวที่เคยโดนล็อกกันไว้จะได้เข้า Supabase ให้ Picker เห็น) */
+function rebillRound_(d){
+  var oid = String((d && d.orderId) || '').trim(), fromB = String((d && d.fromBill) || '').trim(), toB = String((d && d.toBill) || '').trim();
+  var since = String((d && d.sinceDate) || '').slice(0, 10), apply = !!(d && d.apply);
+  if (!oid) return { ok:false, error:'no orderId' };
+  if ((fromB || toB) && !(fromB && toB && since)) return { ok:false, error:'ต้องส่ง fromBill + toBill + sinceDate ครบ (หรือไม่ส่งเลย = ล้างสแตมป์หลงอย่างเดียว)' };
+  function iso(v){ if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd'); var s = String(v == null ? '' : v).trim();
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? (m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2)) : s.slice(0, 10); }
+  var STAMP = ['สถานะจัด', 'แอดมินจัด', 'วันสั่งจัด', 'เวลาสั่งจัด'];
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var out = { ok:true, orderId:oid, apply:apply, sheet:{ rebill:0, unstamp:0, rows:[] }, supa:{ rebill:0, unstamp:0 }, resync:null };
+  var targets = [
+    [ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), 'roo_sales'],
+    [specialOrderSheet_(ss), 'roo_special_sales']
+  ];
+  var hit = null;
+  for (var t = 0; t < targets.length && !hit; t++){
+    var sh = targets[t][0]; if (!sh) continue;
+    var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var idx = {}; headers.forEach(function(h, i){ idx[normHead(h)] = i; });
+    var ci = function(n){ var i = idx[normHead(n)]; return (i == null) ? -1 : i; };
+    var cO = ci('orderId'), cB = ci('billId'), cD = ci('วัน'), cSt = STAMP.map(ci);
+    if (cO < 0 || cB < 0 || cD < 0 || cSt[0] < 0) continue;
+    var finds = sh.createTextFinder(oid).matchEntireCell(true).findAll(), rws = [];
+    for (var fi = 0; fi < finds.length; fi++){ var fc = finds[fi]; if (fc.getColumn() - 1 === cO && fc.getRow() >= 2) rws.push(fc.getRow()); }
+    if (!rws.length) continue;
+    hit = { sh:sh, table:targets[t][1] };
+    for (var r = 0; r < rws.length; r++){
+      var row = sh.getRange(rws[r], 1, 1, headers.length).getValues()[0];
+      var kd = iso(row[cD]), bv = String(row[cB] || '').trim(), pd = iso(row[cSt[2]]);
+      var info = { row:rws[r], date:kd, bill:bv, stamp:pd, act:[] };
+      if (fromB && bv === fromB && kd && since && kd >= since){ info.act.push('bill→' + toB); out.sheet.rebill++; if (apply) sh.getRange(rws[r], cB + 1).setValue(toB); }
+      if (/จัดแล้ว/.test(String(row[cSt[0]] || '')) && pd && kd && pd < kd){ info.act.push('unstamp'); out.sheet.unstamp++;
+        if (apply) cSt.forEach(function(c){ if (c >= 0) sh.getRange(rws[r], c + 1).setValue(''); }); }
+      if (info.act.length) out.sheet.rows.push(info);
+    }
+  }
+  if (!hit) return { ok:false, error:'ไม่พบแถวของ ' + oid + ' ในชีทออเดอร์' };
+  out.table = hit.table;
+  try {
+    var H = { apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY };
+    var pg = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/' + hit.table + '?orderId=eq.' + encodeURIComponent(oid) + '&limit=5000', { method:'get', headers:H, muteHttpExceptions:true });
+    var prev = (pg.getResponseCode() === 200) ? JSON.parse(pg.getContentText() || '[]') : [];
+    var reb = [], uns = [];
+    prev.forEach(function(p){
+      if (p['id'] == null) return;
+      var kd = String(p['วัน'] || '').slice(0, 10), pd = String(p['วันสั่งจัด'] || '').slice(0, 10);
+      if (fromB && String(p['billId'] || '').trim() === fromB && kd && since && kd >= since) reb.push(String(p['id']));
+      if (/จัดแล้ว/.test(String(p['สถานะจัด'] || '')) && pd && kd && pd < kd) uns.push(String(p['id']));
+    });
+    out.supa.rebill = reb.length; out.supa.unstamp = uns.length;
+    if (apply && reb.length) _supaPatchIds_(hit.table, reb, { billId:toB });
+    if (apply && uns.length) _supaPatchIds_(hit.table, uns, { 'สถานะจัด':null, 'แอดมินจัด':null, 'วันสั่งจัด':null, 'เวลาสั่งจัด':null });
+  } catch (e) { out.supaError = String(e); }
+  if (apply) {
+    try { if (SUPA_ALL) syncOrderIdToSupabase(hit.sh, null, oid, hit.table); out.resync = { supa:_supaCountOrder_(hit.table, oid), sheet:_countOrderRows_(hit.sh, oid) }; }
+    catch (e2) { out.resync = { error:String(e2) }; }
+  }
+  Logger.log('[rebillRound] ' + JSON.stringify(out));
+  return out;
+}
 function handleResyncOrder(d){
   var oid = String((d && d.orderId) || '').trim();
   if (!oid) return { ok:false, error:'no orderId' };
@@ -2611,12 +2714,17 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   Object.keys(_lockedLine).forEach(function(_k){
     var _locks = _lockedLine[_k], _cand = _byKey[_k] || [];
     _locks.forEach(function(_s){
+      /* 📅 v2.36: แถวชีทที่ "คีย์หลังวันที่จัด" เป็นคนละรอบแน่นอน — ห้ามให้ล็อกเก่าจับ
+         เคสจริง ORD1786931596990: รอบ 17/08 นำเข้าแล้ว 18/08 แล้วถูกเก็บถาวรออกจากชีท · ลูกค้าสั่งรอบใหม่ 14/09 ได้ billId -1 ซ้ำ
+         → ล็อกเก่าจับแถวใหม่ 4 แถว = ชีทติดสแตมป์ 18/08 + แถวไม่เข้า Supabase → Picker ไม่เห็น ของหาย ฿4,406 */
+      var _pd = String(_s['วันสั่งจัด'] || '').slice(0, 10);
+      var _okRow = function(i){ if (!_pd) return true; var _kd = String(rows[i]['วัน'] || '').slice(0, 10); return !(_kd && _kd > _pd); };
       var _iRow = -1;
       for (var _x = 0; _x < _cand.length; _x++){
         var _i2 = _cand[_x];
-        if (!_lockSkip[_i2] && _numS(rows[_i2]['จำนวน']) === _numS(_s['จำนวน'])) { _iRow = _i2; break; }
+        if (!_lockSkip[_i2] && _okRow(_i2) && _numS(rows[_i2]['จำนวน']) === _numS(_s['จำนวน'])) { _iRow = _i2; break; }
       }
-      if (_iRow < 0) for (var _y = 0; _y < _cand.length; _y++){ if (!_lockSkip[_cand[_y]]) { _iRow = _cand[_y]; break; } }
+      if (_iRow < 0) for (var _y = 0; _y < _cand.length; _y++){ if (!_lockSkip[_cand[_y]] && _okRow(_cand[_y])) { _iRow = _cand[_y]; break; } }
       if (_iRow < 0) return;      // ชีทไม่เหลือแถวให้จับคู่ (แถวถูกลบไปแล้ว) — แถวล็อกยังอยู่ใน Supabase ตามเดิม
       _lockSkip[_iRow] = 1;
       var o = rows[_iRow];
