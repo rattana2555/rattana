@@ -1,0 +1,1763 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rattana ใบจองสินค้า SMR v2.4</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --navy:#0d1b3e; --navy-mid:#1a2f5e; --navy-light:#243b73; --gold:#c9a84c; --gold-light:#e8c86a;
+  --success:#2ecc71; --danger:#e74c3c; --warning:#f39c12; --info:#3498db;
+  --bg:#f4f6fb; --text:#0d1b3e; --card-bg:#fff; --border:#dde3f0; --muted:#6b7896; --row-alt:#fafbfd;
+  --radius-sm:6px; --radius-md:12px; --radius-lg:16px;
+  --shadow-sm:0 1px 4px rgba(0,0,0,.06); --shadow-md:0 2px 8px rgba(0,0,0,.08);
+  --shadow-lg:0 8px 24px rgba(13,27,62,.12); --shadow-gold:0 4px 12px rgba(201,168,76,.35);
+  --hint-bg:linear-gradient(135deg,rgba(201,168,76,.10),rgba(201,168,76,.02));
+  --hint-border:rgba(201,168,76,.45);
+  --warn-bg:rgba(243,156,18,.10);
+  --dgr-bg:rgba(231,76,60,.08);
+  --thead-bg:var(--navy);
+}
+body.dark{
+  --bg:#05080f; --text:#fff; --card-bg:#0d1b3e; --border:#1f3563; --muted:#b8c2dc; --row-alt:#0a1226;
+  --hint-bg:transparent; --hint-border:rgba(201,168,76,.55);
+  --warn-bg:rgba(243,156,18,.18); --dgr-bg:rgba(231,76,60,.18);
+  /* โหมดมืด --card-bg = navy พอดี → หัวตารางจะกลืนกับแถว ต้องแยกสีเอง */
+  --thead-bg:#1a2f5e;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Sarabun',sans-serif;font-size:14px;line-height:1.5;min-height:100dvh;overflow-x:hidden;
+     background:var(--bg);color:var(--text);transition:background .25s,color .25s}
+button{font-family:inherit;cursor:pointer;border:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+input,select{font-family:inherit;font-size:16px}
+
+/* ── header ── */
+header{background:var(--navy);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:100;display:flex;
+       align-items:center;gap:10px;border-bottom:3px solid var(--gold);padding-top:max(12px,env(safe-area-inset-top))}
+.logo-text{font-weight:700;letter-spacing:1px;font-size:16px;color:#fff;white-space:nowrap}
+.logo-text span{color:var(--gold)}
+.ver{font-size:11px;color:var(--gold-light);background:rgba(255,255,255,.08);padding:3px 8px;border-radius:10px}
+.hd-spacer{flex:1}
+.icon-btn{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.2);width:38px;height:38px;
+          border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:17px;transition:background .15s}
+.icon-btn:hover{background:rgba(255,255,255,.12)}
+.hub-btn{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+  color:#fff;border-radius:var(--radius-sm);padding:5px 10px;font-size:13px;font-weight:600;text-decoration:none;
+  cursor:pointer;transition:background .15s;white-space:nowrap;min-height:38px}
+.hub-btn:hover{background:rgba(255,255,255,.18)}
+.hub-btn-icon{width:22px;height:22px;border-radius:5px;flex-shrink:0;background-size:cover;background-position:center;display:inline-block;
+  background-image:url("data:image/png;base64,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")}
+
+/* ── layout ── */
+.content{padding:12px;max-width:1600px;margin:0 auto;width:100%}
+@media(min-width:640px){.content{padding:16px}}
+.card{background:var(--card-bg);border-radius:var(--radius-md);border:1px solid var(--border);box-shadow:var(--shadow-sm);
+      border-top:3px solid var(--gold);margin-bottom:12px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.card-head h3{font-size:14.5px;font-weight:700}
+.card-body{padding:14px}
+
+/* ── setup grid ── */
+.setup{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(min-width:900px){.setup{grid-template-columns:repeat(4,1fr)}}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.field label{font-size:10.5px;font-weight:600;color:var(--muted);letter-spacing:.3px}
+/* font-size ต้อง ≥16px ไม่งั้น iOS ซูมหน้าจอเองตอนแตะช่องกรอก */
+.input{height:42px;padding:0 11px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:var(--card-bg);
+       color:var(--text);font-size:16px;outline:none;width:100%;transition:border-color .15s}
+.input:focus{border-color:var(--gold)}
+select.input{cursor:pointer}
+
+/* ── buttons ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 15px;border-radius:var(--radius-sm);
+     font-size:13px;font-weight:600;font-family:inherit;border:1px solid transparent;min-height:40px;transition:opacity .15s,transform .1s}
+.btn:hover{opacity:.88} .btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn-gold{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+.btn-gold:hover{background:var(--gold-light)}
+.btn-primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+body.dark .btn-primary{background:var(--navy-light);border-color:var(--navy-light)}
+.btn-outline{background:transparent;color:var(--text);border-color:var(--border)}
+.btn-danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn-ok{background:var(--success);color:#fff;border-color:var(--success)}
+.btn-sm{padding:5px 11px;font-size:12px;min-height:34px}
+@media(max-width:640px){.btn-sm{min-height:40px}}
+
+/* ── stats ── */
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+@media(min-width:900px){.stat-grid{grid-template-columns:repeat(5,1fr);gap:12px}}
+@media(min-width:900px){#statsB{grid-template-columns:repeat(7,1fr)}}
+.stat-card{background:var(--card-bg);border-radius:var(--radius-md);padding:11px 13px;border:1px solid var(--border);
+           border-top:3px solid var(--gold);cursor:pointer;transition:transform .12s,box-shadow .12s}
+.stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.stat-card.on{box-shadow:0 0 0 2px var(--gold) inset,var(--shadow-md)}
+.stat-card .s-label{font-size:10.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
+.stat-card .s-value{font-size:21px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.stat-card .s-sub{font-size:10.5px;color:var(--muted);margin-top:2px}
+.stat-card.ok{border-top-color:var(--success)}   .stat-card.ok .s-value{color:var(--success)}
+.stat-card.warn{border-top-color:var(--warning)} .stat-card.warn .s-value{color:var(--warning)}
+.stat-card.dgr{border-top-color:var(--danger)}   .stat-card.dgr .s-value{color:var(--danger)}
+.stat-card.mut{border-top-color:var(--muted)}    .stat-card.mut .s-value{color:var(--muted)}
+
+/* ── filter bar ── */
+.fbar{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-md);padding:9px;
+      margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{padding:6px 12px;border-radius:16px;font-size:12.5px;font-weight:600;border:1.5px solid var(--border);
+      background:transparent;color:var(--text);white-space:nowrap}
+.chip.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.f-search{flex:1;min-width:160px}
+
+/* ── table ── */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--radius-md);border:1px solid var(--border);background:var(--card-bg)}
+.tbl{width:100%;border-collapse:collapse;min-width:1180px}
+.tbl thead{background:var(--thead-bg);color:#fff;position:sticky;top:0;z-index:5}
+.tbl thead th{padding:9px 8px;text-align:left;font-size:11.5px;font-weight:600;white-space:nowrap;border-bottom:2px solid var(--gold)}
+.tbl tbody tr{border-bottom:1px solid var(--border)}
+.tbl tbody tr:nth-child(even){background:var(--row-alt)}
+.tbl tbody tr:hover{background:rgba(201,168,76,.07)}
+.tbl tbody tr.st-nomatch{background:var(--dgr-bg)}
+.tbl tbody tr.st-nostock{background:var(--warn-bg)}
+.tbl td{padding:7px 8px;font-size:12.5px;vertical-align:middle}
+.tbl td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl td.code{font-family:'Courier New',monospace;font-size:11.5px;font-weight:600;white-space:nowrap}
+.tbl .empty-row td{text-align:center;padding:44px 20px;color:var(--muted)}
+.qty-in{width:70px;height:34px;padding:0 6px;text-align:right;border-radius:5px;border:1.5px solid var(--border);
+        background:var(--card-bg);color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
+.qty-in:focus{border-color:var(--gold);outline:none}
+.qty-in::-webkit-outer-spin-button,.qty-in::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.qty-in{-moz-appearance:textfield}
+.chk{width:17px;height:17px;accent-color:var(--gold);cursor:pointer}
+.pname{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ourname{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+
+.badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.badge-ok{background:#e8f7ee;color:#1e8449} .badge-warn{background:#fef3d7;color:#a87800}
+.badge-danger{background:#ffd5d0;color:#c0392b} .badge-mut{background:#eceff5;color:#5b6880}
+.badge-info{background:#e3f0fd;color:#1a6fb8}
+body.dark .badge-ok{background:#1a3a25;color:#7be0a3} body.dark .badge-warn{background:#3a2e15;color:#e8c86a}
+body.dark .badge-danger{background:#3a1a17;color:#ff8a7e} body.dark .badge-mut{background:#1b2440;color:#b8c2dc}
+body.dark .badge-info{background:#12283f;color:#7cc0f5}
+
+.hint{background:var(--hint-bg);border:1.5px solid var(--hint-border);border-radius:var(--radius-md);padding:12px 14px;margin-bottom:12px;font-size:12.5px}
+.hint b{color:var(--gold)}
+body.dark .hint b{color:var(--gold-light)}
+
+/* ── modal ── */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(13,27,62,.65);z-index:9000;align-items:center;
+               justify-content:center;padding:16px;backdrop-filter:blur(4px)}
+.modal-overlay.open{display:flex}
+.modal{background:var(--card-bg);border-radius:var(--radius-lg);max-width:620px;width:100%;max-height:88dvh;
+       display:flex;flex-direction:column;border-top:4px solid var(--gold)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border)}
+.modal-head h3{font-size:15px;font-weight:700}
+.modal-close{background:transparent;font-size:24px;color:var(--muted);padding:2px 8px;line-height:1}
+.modal-body{padding:14px 18px;overflow-y:auto;flex:1}
+.modal-foot{padding:11px 18px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pick-list{list-style:none;margin-top:10px}
+.pick-list li{padding:9px 10px;border-radius:6px;cursor:pointer;border-bottom:1px solid var(--border);font-size:13px}
+.pick-list li:hover{background:rgba(201,168,76,.12)}
+.pick-list li .pl-meta{font-size:11px;color:var(--muted);font-family:'Courier New',monospace}
+
+/* ── spinner / toast ── */
+.spin-ov{display:none;position:fixed;inset:0;background:rgba(13,27,62,.55);align-items:center;justify-content:center;z-index:99999;backdrop-filter:blur(3px)}
+.spin-ov.show{display:flex}
+.spin-box{background:#fff;border-radius:var(--radius-lg);padding:30px 38px;text-align:center;border-top:4px solid var(--gold);min-width:250px}
+body.dark .spin-box{background:var(--card-bg);color:var(--text)}
+.spin-ring{width:46px;height:46px;border:5px solid #dde3f0;border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:max(20px,env(safe-area-inset-bottom));right:16px;padding:12px 20px;border-radius:var(--radius-md);
+       color:#fff;z-index:9999;animation:slideIn .3s ease;font-weight:500;box-shadow:var(--shadow-lg);max-width:90vw;font-size:13px}
+@keyframes slideIn{from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
+.toast-success{background:var(--success)} .toast-error{background:var(--danger)}
+.toast-warning{background:var(--warning);color:var(--navy)} .toast-info{background:var(--navy-mid);border-left:3px solid var(--gold)}
+#backToTop{position:fixed;bottom:max(20px,calc(14px + env(safe-area-inset-bottom)));right:max(14px,calc(10px + env(safe-area-inset-right)));
+  background:var(--gold);color:var(--navy);border-radius:50%;width:44px;height:44px;display:none;align-items:center;
+  justify-content:center;box-shadow:var(--shadow-gold);z-index:90;font-size:18px;font-weight:700}
+#backToTop.show{display:flex}
+/* ── tab nav ── */
+.tab-nav{display:flex;background:var(--navy);border-bottom:3px solid var(--gold);padding:0 8px;gap:4px;
+         overflow-x:auto;position:sticky;top:63px;z-index:99;scrollbar-width:none}
+.tab-nav::-webkit-scrollbar{display:none}
+.tab-btn{background:transparent;color:rgba(255,255,255,.62);padding:11px 18px;font-size:13.5px;font-weight:600;
+         border-bottom:3px solid transparent;white-space:nowrap;flex-shrink:0;transition:all .18s;margin-bottom:-3px;
+         border-radius:var(--radius-sm) var(--radius-sm) 0 0}
+.tab-btn:hover{color:#fff;background:rgba(255,255,255,.06)}
+.tab-btn.active{color:var(--navy);background:var(--gold);border-bottom-color:var(--gold);font-weight:700}
+.docchk{display:flex;flex-wrap:wrap;gap:6px}
+.docchk label{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1.5px solid var(--border);
+              border-radius:14px;font-size:12px;cursor:pointer;background:var(--card-bg)}
+.docchk label.on{border-color:var(--gold);background:rgba(201,168,76,.14);font-weight:600}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo-text">RATTANA <span>ใบจอง SMR</span></span>
+  <span class="ver">v2.4</span>
+  <span class="hd-spacer"></span>
+  <button class="icon-btn" id="btnRefresh" onclick="refreshData()" title="โหลดข้อมูลใหม่">⟳</button>
+  <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="สลับธีม">🌙</button>
+  <a href="https://rattanaphaiboon.github.io/app/rattana-hub.html" class="hub-btn" title="กลับ Hub">
+    <span class="hub-btn-icon"></span><span>Hub</span>
+  </a>
+</header>
+
+<div class="tab-nav">
+  <button class="tab-btn active" id="tabA" onclick="setMode('A')">📋 ใบขอเบิก → ใบจอง W1</button>
+  <button class="tab-btn" id="tabB" onclick="setMode('B')">🚚 สินค้าส่งตาม → ใบจอง W4</button>
+  <button class="tab-btn" id="tabC" onclick="setMode('C')">📋 ฟอร์มสินค้าขาด (ส่งร้านค้า)</button>
+</div>
+
+<div class="content" id="modeA">
+
+  <div class="hint" id="introHint">
+    <b>ทำอะไร:</b> อ่านใบขอเบิก <b>พันท้าย</b> + <b>คลังกลาง</b> จากชีท SMR → เทียบกับ <b>บิล</b> (จับด้วยคอลัมน์หมายเหตุ "สาขา …")
+    → เหลือเท่าไหร่คือ <b>ของที่ยังไม่ได้ส่ง</b> → เช็ค <b>Stock W1</b> → ออกเป็นไฟล์ import ใบจอง BK<br>
+    จับสินค้าด้วย <b>บาร์โค้ด</b> ก่อน (พันท้ายมีแต่ item code → ผ่านชีท WMS_barcode) ถ้าไม่เจอค่อยจับด้วย <b>ชื่อ</b>
+  </div>
+
+  <!-- ── ตั้งค่าเอกสาร ── -->
+  <div class="card">
+    <div class="card-head">
+      <h3>⚙️ ตั้งค่าใบจอง</h3>
+      <button class="btn btn-gold" onclick="loadAll()" id="btnLoad">📥 โหลดข้อมูล</button>
+    </div>
+    <div class="card-body">
+      <div class="setup">
+        <div class="field"><label>วันที่เอกสาร</label><input type="date" class="input" id="fDocDate"></div>
+        <div class="field"><label>วันที่ส่งของ</label><input type="date" class="input" id="fShipDate"></div>
+        <div class="field"><label>เล่มเอกสาร (BK)</label><input type="text" class="input" id="fBook" value="08" maxlength="2"></div>
+        <div class="field"><label>เลขรันเริ่มต้น</label><input type="number" class="input" id="fRun" value="1" min="1"></div>
+        <div class="field"><label>ตำแหน่งเก็บ (คลัง)</label>
+          <select class="input" id="fWh"><option>W1</option><option>W2</option><option>W3</option><option>W4</option><option>C4</option></select></div>
+        <div class="field"><label>ขั้นราคา (ไม่มีราคา → ใช้ CC03)</label>
+          <select class="input" id="fStep"><option value="S01" selected>S01 (ที่ SMR ใช้)</option><option value="S00">S00</option><option value="S02">S02</option><option value="S03">S03</option></select></div>
+        <div class="field"><label>รหัสแผนก</label><input type="text" class="input" id="fDept" value="SP01"></div>
+        <div class="field"><label>ผู้ทำรายการ</label><input type="text" class="input" id="fUser" placeholder="ชื่อผู้ทำ"></div>
+      </div>
+      <div id="branchCfg" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- ── กรองใบขอเบิก ── -->
+  <div class="card" id="docCard" style="display:none">
+    <div class="card-head"><h3>📄 เลือกใบขอเบิกที่จะคิด</h3>
+      <span style="font-size:12px;color:var(--muted)" id="docHint"></span></div>
+    <div class="card-body"><div class="docchk" id="docList"></div>
+      <div id="brWarn" class="hint" style="display:none;margin:10px 0 0"></div></div>
+  </div>
+
+  <!-- ── สรุป ── -->
+  <div class="stat-grid" id="stats" style="display:none"></div>
+
+  <!-- ── filter ── -->
+  <div class="fbar" id="fbar" style="display:none">
+    <button class="chip on" data-br="" onclick="setBranch(this,'')">ทั้งหมด</button>
+    <span id="brChips"></span>
+    <input class="input f-search" id="fSearch" placeholder="🔍 ค้นหาชื่อสินค้า / บาร์โค้ด / รหัส" oninput="render()">
+    <button class="btn btn-outline btn-sm" onclick="setAllSel(true)">เลือกทั้งหมด</button>
+    <button class="btn btn-outline btn-sm" onclick="setAllSel(false)">ล้างเลือก</button>
+    <button class="btn btn-ok btn-sm" id="btnConfirmAll" onclick="confirmAllShown()"
+            title="ยืนยันแถวที่ขึ้น ⚠️ ต้องตรวจ ทั้งหมดที่เห็นในตาราง — จำไว้ครั้งหน้าไม่ต้องกดอีก">✓ ยืนยันที่เห็นทั้งหมด</button>
+    <span class="hd-spacer" style="flex:1"></span>
+    <button class="btn btn-gold" onclick="exportBK()" id="btnExport">📊 Export ใบจอง (Excel)</button>
+  </div>
+
+  <div class="tbl-wrap" id="tblWrap" style="display:none">
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:30px"><input type="checkbox" class="chk" id="chkAll" onchange="setAllSel(this.checked)"></th>
+        <th>สาขา</th><th>รหัส SMR</th><th>ชื่อสินค้า (SMR)</th><th>หน่วย</th>
+        <th class="num">ขอ</th><th class="num">ได้แล้ว</th><th class="num">ขาด</th>
+        <th>สินค้าของเรา</th><th>บาร์โค้ด</th><th class="num">Stock W1</th>
+        <th class="num">จอง</th><th class="num">ราคา</th><th class="num">รวม</th>
+        <th>สถานะ</th><th>จับด้วย</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ โหมด B : สินค้าส่งตาม → ใบจอง W4 ══════════ -->
+<div class="content" id="modeB" style="display:none">
+
+  <div class="hint">
+    <b>ทำอะไร:</b> อ่านแท็บ <b>สินค้าส่งตาม</b> จากชีท SMR → หาว่าสินค้าคืออะไร (ผ่านชีท <b>WMS_barcode</b> ถ้าไม่เจอค่อยจับด้วยชื่อ)
+    → ออกเป็นใบจอง BK คลัง <b>W4</b><br>
+    ต่างจากโหมดแรก: <b>ไม่เทียบบิล</b> (จองตามจำนวนที่ขอมาเลย) · <b>ไม่มี Stock ก็ยังขึ้นใบจอง</b> · ดู Stock จาก <b>W4</b>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>⚙️ ตั้งค่าใบจอง (ส่งตาม)</h3>
+      <button class="btn btn-gold" onclick="loadSongtam()" id="btnLoadB">📥 โหลดข้อมูลส่งตาม</button>
+    </div>
+    <div class="card-body">
+      <div class="setup">
+        <div class="field"><label>วันที่เอกสาร</label><input type="date" class="input" id="bDocDate"></div>
+        <div class="field"><label>วันที่ส่งของ</label><input type="date" class="input" id="bShipDate"></div>
+        <div class="field"><label>เล่มเอกสาร (BK)</label><input type="text" class="input" id="bBook" value="08" maxlength="2"></div>
+        <div class="field"><label>เลขรัน</label><input type="number" class="input" id="bRun" value="1" min="1"></div>
+        <div class="field"><label>ตำแหน่งเก็บ (คลัง)</label>
+          <select class="input" id="bWh"><option selected>W4</option><option>W1</option><option>W2</option><option>W3</option><option>C4</option></select></div>
+        <div class="field"><label>ขั้นราคา (ไม่มีราคา → ใช้ CC03)</label>
+          <select class="input" id="bStep"><option value="S01" selected>S01 (ที่ SMR ใช้)</option><option value="S00">S00</option><option value="S02">S02</option><option value="S03">S03</option></select></div>
+        <div class="field"><label>รหัสลูกหนี้</label><input type="text" class="input" id="bCust" value="7000090266"></div>
+        <div class="field"><label>ชื่อร้าน</label><input type="text" class="input" id="bShop" value="บริษัท สยามมิตร ดิสทริบิวชั่น จํากัด"></div>
+        <div class="field"><label>รหัสพนักงานขาย</label><input type="text" class="input" id="bSale" value="PMW401"></div>
+        <div class="field"><label>รหัสแผนก</label><input type="text" class="input" id="bDept" value="SP01"></div>
+        <div class="field"><label>หมายเหตุ</label><input type="text" class="input" id="bNote" value="สินค้าส่งตาม"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="cmpCard" style="display:none">
+    <div class="card-head"><h3>⚖️ เทียบคลัง — เปิดบิลจากคลังไหนได้ของมากกว่า</h3>
+      <span style="font-size:12px;color:var(--muted)">คิดจากจำนวนที่ SMR สั่ง เทียบกับสต็อกจริงของแต่ละคลัง</span></div>
+    <div class="card-body" id="cmpBody"></div>
+  </div>
+
+  <div class="stat-grid" id="statsB" style="display:none"></div>
+
+  <div class="fbar" id="fbarB" style="display:none">
+    <input class="input f-search" id="bSearch" placeholder="🔍 ค้นหาชื่อสินค้า / รหัส" oninput="renderB()">
+    <button class="btn btn-ok btn-sm" id="btnConfirmAllB" onclick="confirmAllShownB()">✓ ยืนยันที่เห็นทั้งหมด</button>
+    <span style="flex:1"></span>
+    <button class="btn btn-gold" onclick="exportSongtam()">📊 Export ใบจอง W4 (Excel)</button>
+  </div>
+
+  <div class="tbl-wrap" id="tblWrapB" style="display:none">
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:30px"><input type="checkbox" class="chk" id="chkAllB" onchange="setAllSelB(this.checked)"></th>
+        <th>รหัส SMR</th><th>ชื่อสินค้า (SMR)</th><th class="num">สั่ง</th>
+        <th>สินค้าของเรา</th><th>Vendor / Brand</th><th>คนจัด</th><th>บาร์โค้ด</th>
+        <th class="num">Stock W4</th><th class="num">Stock W1</th><th class="num">Stock C4</th><th class="num">จอง</th><th class="num">ราคา</th><th class="num">รวม</th>
+        <th>สถานะ</th><th>จับด้วย</th>
+      </tr></thead>
+      <tbody id="tbodyB"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ โหมด C : ฟอร์มสินค้าขาด แยกตามสาขา (ส่งให้ร้านค้า) ══════════ -->
+<div class="content" id="modeC" style="display:none">
+  <div class="hint">
+    <b>ทำอะไร:</b> เอาใบขอเบิกทุกสาขา (วางรวมกันในแท็บเดียวได้) มาเทียบกับ <b>บิล</b> → ออกเป็น
+    <b>ฟอร์มเช็คสินค้าขาด แยกเป็นใบต่อสาขา</b> สำหรับส่งให้ร้านค้าตรวจ<br>
+    สาขาอ่านจาก <b>คอลัมน์ C</b> — เอาชื่อในวงเล็บ เช่น <code>บริษัท สยามมิตร รีเทล จำกัด(นครปฐม)</code> → <b>นครปฐม</b>
+    · ถ้าไม่มีวงเล็บจะใช้ชื่อแท็บแทน · <b>ดูอย่างเดียว ไม่ออกใบจอง</b>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>📋 ฟอร์มเช็คสินค้าขาด</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-outline" onclick="loadAll().then(renderC)">🔄 โหลด/รีเฟรชข้อมูล</button>
+        <button class="btn btn-gold" onclick="exportShortForm()">📊 Export ฟอร์ม (Excel)</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="setup">
+        <div class="field"><label>วันที่บนฟอร์ม</label><input type="date" class="input" id="cDate"></div>
+        <div class="field"><label>ผู้ตรวจ / ผู้ส่ง</label><input type="text" class="input" id="cBy" placeholder="ชื่อผู้ทำ"></div>
+      </div>
+      <div id="cWarn" class="hint" style="display:none;margin:10px 0 0"></div>
+    </div>
+  </div>
+
+  <div class="stat-grid" id="statsC" style="display:none"></div>
+
+  <div class="fbar" id="fbarC" style="display:none">
+    <span id="cBrChips"></span>
+    <input class="input f-search" id="cSearch" placeholder="🔍 ค้นหาชื่อสินค้า / รหัส" oninput="renderC()">
+  </div>
+
+  <div class="tbl-wrap" id="tblWrapC" style="display:none">
+    <table class="tbl">
+      <thead><tr>
+        <th>สาขา</th><th>รหัส SMR</th><th>ชื่อสินค้า (SMR)</th><th>หน่วย</th>
+        <th class="num">ขอเบิก</th><th class="num">ได้แล้ว</th><th class="num">ขาด</th><th>ชื่อสินค้าของเรา</th>
+      </tr></thead>
+      <tbody id="tbodyC"></tbody>
+    </table>
+  </div>
+</div>
+
+<button id="backToTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<!-- ── modal เลือกสินค้าเอง ── -->
+<div class="modal-overlay" id="pickModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="pickTitle">เลือกสินค้าของเรา</h3>
+      <button class="modal-close" onclick="closePick()">&times;</button></div>
+    <div class="modal-body">
+      <input class="input" id="pickSearch" placeholder="🔍 พิมพ์ชื่อสินค้า / บาร์โค้ด" oninput="renderPick()" autocomplete="off">
+      <ul class="pick-list" id="pickList"></ul>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" id="btnClearOvr" onclick="clearPick()" style="display:none">↩️ ล้างที่เคยเลือกไว้</button>
+      <span style="flex:1"></span>
+      <button class="btn btn-danger" onclick="markNoProduct()">❌ เราไม่มีสินค้านี้</button>
+    </div>
+  </div>
+</div>
+
+<div class="spin-ov" id="spin"><div class="spin-box">
+  <div class="spin-ring"></div><p id="spinMsg">กำลังโหลด...</p></div></div>
+
+<script>
+/* ═══════════════════════ CONFIG ═══════════════════════ */
+const CFG = {
+  // ชีท "นำเข้าส่งของ SMR" — 3 แท็บ (พันท้าย / คลังกลาง / บิล) ตรวจชนิดจากหัวคอลัมน์เอง gid เปลี่ยนก็ยังทำงาน
+  smrSheetId : '1KnnDIS6_8jkxlKzcvR8d0wm69zl_JBy5cZHeHsfIe5c',
+  /* ดึงทั้งไฟล์ครั้งเดียวแล้วอ่าน "ตามชื่อแท็บ" — เพิ่มสาขาใหม่แค่เพิ่มแท็บ ไม่ต้องแก้แอป
+     ชื่อแท็บ = ชื่อสาขา (ต้องตรงกับคำในคอลัมน์หมายเหตุของชีทบิล เช่น "สาขา บางกระดี่") */
+  songtamTab : 'สินค้าส่งตาม',      // แท็บโหมด 2 (ไม่เทียบบิล · คลัง W4)
+  billTab    : 'บิล',
+  skipTabs   : ['ชีต4','ชีท4','Sheet4'],
+  // WMS_barcode_SMR — itemCode ของ SMR → บาร์โค้ด (สะพานให้แท็บพันท้ายที่ไม่มีบาร์โค้ด)
+  wmsSheetId : '1HJNXh0Z7jDoMUz9OAU8L3XZv4K3nwbO28tpeaBSOSEk', wmsGid:'0',
+  // Stocksync (PDDT) — ดึงเฉพาะคอลัมน์ที่ใช้ ~3MB (ทั้งชีท 10MB)
+  stockSheetId:'16mYDqAqqJma-_0vCIAajy6bcjdOZ7F6VagxkdkqAB2I', stockGid:'635140262',
+  //   AG-AJ = PRICE CC03 (ราคาสำรอง) · BC = CAT GROUP (ใช้หาคนจัด) · BD = CAT BRAND · BF = CAT VENDOR · BN = STOCK W1 · BQ = STOCK W4 · BR = STOCK C4
+  stockCols  :'A,B,D,F,H,J,K,L,M,N,O,P,Q,AG,AH,AI,AJ,AK,AL,AM,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BC,BD,BE,BF,BN,BQ,BR',
+  // ตารางคนจัดสินค้าคลัง W4 (CAT GROUP → คน) — แหล่งเดียวกับแอป Pre-order Picker
+  pickerSheetId:'1YL8WN6C7wuozb3fUOvylriaTL66o-xK_9HRZxiH1rr0', pickerTab:'W4',
+  pickerFbSheetId:'1_EXR_c5qYkjILICpYyOfB48vz_CQGuQ5hjlfze84Y0g', pickerFbTab:'คนจัดสินค้า W4',
+};
+/* ค่าเริ่มต้นใบจองต่อสาขา (ดึงมาจากบิลจริง) — สาขาไหนไม่อยู่ในนี้ใช้ DEF_OTHER
+   เพิ่มสาขาใหม่: แค่เพิ่มแท็บในชีท SMR ชื่อตรงกับที่เขียนในหมายเหตุบิล แอปจับเองไม่ต้องแก้โค้ด */
+const DEF_OTHER = { cust:'7000300340', shop:'บริษัท สยามมิตร รีเทล จำกัด', sale:'HSW402' };
+const BRANCH_DEF = {
+  'คลังกลาง': { cust:'7000090266', shop:'บริษัท สยามมิตร ดิสทริบิวชั่น จํากัด', sale:'PMW401' },
+  'พันท้าย'  : DEF_OTHER, 'บางกระดี่': DEF_OTHER, 'เจดีหัก': DEF_OTHER, 'ดอนตะโก': DEF_OTHER,
+};
+const defOf = b => BRANCH_DEF[b] || DEF_OTHER;
+let BRANCHES = [];   // ชื่อสาขาที่เจอจริงจากแท็บในชีท (เรียงตามลำดับแท็บ)
+let BILL_ONLY = [];  // สาขาที่มีในบิล แต่ยังไม่มีแท็บใบขอเบิก → เทียบไม่ได้
+const LV = ['CS','BP','PA','EA'];                       // เรียงจากใหญ่ → เล็ก
+const UNIT_LV = { 'ลัง':'CS','ลัง.':'CS','กระสอบ':'CS','มัด':'CS','ถาด':'CS','กส.':'CS',
+                  'แพ็ค':'PA','แพค':'PA','แพ๊ค':'PA','ห่อ':'PA',
+                  'ชิ้น':'EA','ใบ':'EA','ถุง':'EA','ซอง':'EA','ขวด':'EA','หน่วย':'EA' };
+const OVR_KEY = 'smrbk_overrides';
+const NO_PROD = '__NO_PRODUCT__';   // ผู้ใช้ยืนยันว่าเราไม่มีสินค้าตัวนี้ขาย
+
+/* ═══════════════════════ STATE ═══════════════════════ */
+let PRODS=[], BY_CODE=new Map(), BY_NAME=new Map();
+let WMS=new Map();                 // itemCode → [barcode]
+let REQ=[], BILL=[], ROWS=[], SMR_WB=null;   // SMR_WB = ทุกแท็บในไฟล์ SMR (ใช้ร่วม 2 โหมด)
+let DOCS=[], docOn=new Set(), brFilter='', statFilter='';
+let OVR = {};                      // key(สาขา|รหัส) → PRODUCT NAME ที่ผู้ใช้เลือกเอง
+let pickTarget=null;
+
+/* ═══════════════════════ UTIL ═══════════════════════ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const showSpin = m => { $('spinMsg').textContent=m||'กำลังโหลด...'; $('spin').classList.add('show'); };
+const hideSpin = () => $('spin').classList.remove('show');
+function toast(msg,type){ const t=document.createElement('div'); t.className='toast toast-'+(type||'info');
+  t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3600); }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } }
+
+/* ⚠️ origin rattanaphaiboon.github.io แชร์ localStorage กับแอปอื่น 60+ ตัว → เต็มจริง (เจอกับเครื่องผู้ใช้)
+   พอเต็ม setItem โยน QuotaExceededError = กดยืนยันแล้วไม่ถูกบันทึก กดกี่รอบก็เด้งกลับ
+   → ย้ายมาเก็บที่ IndexedDB (โควตาใหญ่กว่ามาก + แยกจาก localStorage) ไม่ต้องไปลบข้อมูลแอปอื่น
+     localStorage เขียนคู่ไว้เฉยๆ (เผื่ออ่านเร็ว) เขียนไม่ติดก็ไม่เป็นไร */
+const IDB_DB='smrbk', IDB_STORE='kv';
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const rq=indexedDB.open(IDB_DB,1);
+    rq.onupgradeneeded=()=>{ if(!rq.result.objectStoreNames.contains(IDB_STORE)) rq.result.createObjectStore(IDB_STORE); };
+    rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);
+  });
+}
+async function idbGet(k){
+  try{ const db=await idbOpen();
+    return await new Promise((res,rej)=>{ const q=db.transaction(IDB_STORE,'readonly').objectStore(IDB_STORE).get(k);
+      q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); });
+  }catch(e){ return undefined; }
+}
+async function idbSet(k,v){
+  try{ const db=await idbOpen();
+    return await new Promise((res,rej)=>{ const q=db.transaction(IDB_STORE,'readwrite').objectStore(IDB_STORE).put(v,k);
+      q.onsuccess=()=>res(true); q.onerror=()=>rej(q.error); });
+  }catch(e){ return false; }
+}
+/* เขียน override — IndexedDB เป็นหลัก · เตือนต่อเมื่อพังทั้งสองที่ */
+function persistOvr(){
+  const json=JSON.stringify(OVR);
+  const lsOk=lsSet(OVR_KEY,json);
+  idbSet(OVR_KEY,json).then(ok=>{
+    if(!ok && !lsOk) toast('⚠️ บันทึกไม่ได้ — เบราว์เซอร์ไม่ให้เก็บข้อมูล (เปิดโหมดไม่ระบุตัวตนอยู่หรือเปล่า?)','error');
+  });
+  return true;
+}
+/* อ่าน override — เชื่อ IndexedDB ก่อน · ถ้ายังไม่มี ย้ายของเก่าจาก localStorage มาให้ */
+async function loadOvr(){
+  let raw=await idbGet(OVR_KEY);
+  if(raw===undefined || raw===null){
+    let ls=null; try{ ls=localStorage.getItem(OVR_KEY); }catch(e){}
+    if(ls){ raw=ls; idbSet(OVR_KEY,ls); }
+  }
+  try{ OVR=raw?JSON.parse(raw):{}; }catch(e){ OVR={}; }
+}
+
+const THEME_KEY='rattana_theme';
+function applyTheme(t){ document.body.classList.toggle('dark',t==='dark');
+  const b=$('themeBtn'); if(b) b.textContent = t==='dark'?'☀️':'🌙'; }
+function toggleTheme(){ const n=document.body.classList.contains('dark')?'light':'dark'; lsSet(THEME_KEY,n); applyTheme(n); }
+applyTheme(localStorage.getItem(THEME_KEY)||'light');
+
+// วันที่ พ.ศ. DD/MM/YYYY
+function thDate(d){ if(!d) return ''; const dd=String(d.getDate()).padStart(2,'0'),
+  mm=String(d.getMonth()+1).padStart(2,'0'); return dd+'/'+mm+'/'+(d.getFullYear()+543); }
+function ceDate(d){ if(!d) return ''; return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0'); }
+const dOf = v => { const d=new Date(v+'T00:00:00'); return isNaN(d)?null:d; };
+const fmt = n => (Math.round(n*100)/100).toLocaleString('th-TH');
+
+/* ── CSV แบบ RFC-4180 (เซลล์มี newline/คอมมา ในเครื่องหมายคำพูดได้) ── */
+function parseCsv(text){
+  if(!text) return [];
+  if(text.charCodeAt(0)===0xFEFF) text=text.slice(1);
+  const rows=[]; let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){ const ch=text[i];
+    if(q){ if(ch==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=ch; }
+    else { if(ch==='"') q=true;
+      else if(ch===','){ row.push(cell); cell=''; }
+      else if(ch==='\r'){}
+      else if(ch==='\n'){ row.push(cell); rows.push(row); row=[]; cell=''; }
+      else cell+=ch; } }
+  if(cell.length||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+const clean = s => String(s??'').replace(/[​‌‍﻿]/g,'').replace(/ /g,' ').trim();
+
+/* gviz = ใช้ได้เฉพาะชีทที่หัวคอลัมน์อยู่แถวเดียวบรรทัดแรก (Stocksync) เพราะรองรับ select เลือกคอลัมน์
+   ⚠️ ชีท SMR หัวไม่ได้อยู่แถวแรก → gviz จะเดาหัวเองแล้ว "รวมหลายแถวบนเป็นแถวเดียว" ข้อมูลเพี้ยน
+   → ใช้ export?format=csv ที่คืนแถวดิบ 1:1 กับชีท */
+/* ดึงทั้งไฟล์ (.xlsx) ครั้งเดียว → { ชื่อแท็บ : แถว[][] } เป็น string ทั้งหมด
+   ทำให้เพิ่ม/ลบแท็บสาขาได้เองโดยไม่ต้องมาแก้ gid ในโค้ด
+   ⚠️ ต้องใช้ raw:true — ถ้าใช้ raw:false จะได้ค่าตาม "รูปแบบที่แสดง" ซึ่งบาร์โค้ด 13-14 หลัก
+      ในเซลล์ General จะกลายเป็นเลขวิทยาศาสตร์ (1.8855E+13) แล้วอ่านบาร์โค้ดไม่ออกทั้งชีท */
+const cellStr = v => {
+  if(v===null||v===undefined) return '';
+  if(v instanceof Date){ const p=n=>String(n).padStart(2,'0');
+    return v.getFullYear()+'-'+p(v.getMonth()+1)+'-'+p(v.getDate()); }
+  return String(v);
+};
+async function fetchWorkbook(sheetId){
+  const r=await fetch('https://docs.google.com/spreadsheets/d/'+sheetId+'/export?format=xlsx',{cache:'no-store'});
+  if(!r.ok) throw new Error('โหลดชีทไม่ได้ — ตรวจว่าแชร์แบบ "ทุกคนที่มีลิงก์" แล้วหรือยัง');
+  const wb=XLSX.read(await r.arrayBuffer(),{type:'array',cellDates:true});
+  const out={};
+  for(const n of wb.SheetNames)
+    out[String(n).trim()]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})
+      .map(row=>row.map(cellStr));
+  return out;
+}
+
+/* อ่านชีทด้วย "ชื่อแท็บ" (ตารางคนจัดใช้ชื่อ ไม่ใช่ gid) */
+async function fetchCsvByName(sheetId,sheetName,tq){
+  let url='https://docs.google.com/spreadsheets/d/'+sheetId+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent(sheetName);
+  if(tq) url+='&tq='+encodeURIComponent(tq);
+  const r=await fetch(url,{cache:'no-store'});
+  if(!r.ok) throw new Error('อ่านแท็บ '+sheetName+' ไม่ได้');
+  return parseCsv(await r.text());
+}
+async function fetchCsv(sheetId,gid,tq){
+  const url = tq
+    ? 'https://docs.google.com/spreadsheets/d/'+sheetId+'/gviz/tq?tqx=out:csv&gid='+gid+'&tq='+encodeURIComponent(tq)
+    : 'https://docs.google.com/spreadsheets/d/'+sheetId+'/export?format=csv&gid='+gid;
+  const r=await fetch(url,{cache:'no-store'});
+  if(!r.ok) throw new Error('โหลดชีทไม่ได้ (gid '+gid+') — ตรวจว่าชีทแชร์แบบ "ทุกคนที่มีลิงก์" แล้วหรือยัง');
+  return parseCsv(await r.text());
+}
+
+/* ── รหัส/บาร์โค้ด: เก็บเป็น string เสมอ + สร้าง key หลายแบบ (0 นำหน้าหาย/เกิน) ── */
+function normCode(v){
+  let s=clean(v); if(!s||s==='-') return '';
+  if(/^\d+\.0+$/.test(s)) s=s.replace(/\.0+$/,'');
+  // เลขวิทย์ (เช่น 1.8851E+15) จากชีท → กู้ไม่ได้ ทิ้ง
+  if(/[eE]\+/.test(s)) return '';
+  return s.replace(/[^0-9A-Za-z]/g,'');
+}
+function codeKeys(v){
+  const s=normCode(v); if(!s) return [];
+  const ks=new Set([s]); const t=s.replace(/^0+/,'');
+  if(t) ks.add(t);
+  if(/^\d+$/.test(s)) for(const L of [12,13,14]) if(t.length<=L) ks.add(t.padStart(L,'0'));
+  return [...ks];
+}
+const num = v => { const n=parseFloat(String(v??'').replace(/,/g,'')); return isNaN(n)?0:n; };
+
+/* ── STOCK W1 เป็นรูปแบบ "ลัง.ชิ้น" (CS.EA) เช่น 49.10 = 49 ลัง 10 ชิ้น
+      ⚠️ ต้องอ่านจาก string เท่านั้น — parseFloat("49.10") = 49.1 ทำให้ 10 กลายเป็น 1 ── */
+function stockPieces(raw,perCS){
+  const s=clean(raw); if(!s) return 0;
+  const m=s.match(/^(-?\d+)(?:\.(\d+))?$/); if(!m) return 0;
+  const cs=parseInt(m[1],10)||0, ea=m[2]?parseInt(m[2],10):0;
+  return cs*(perCS>0?perCS:1)+ea;
+}
+function stockText(raw){ const s=clean(raw); return s||'0'; }
+
+/* ── ชื่อสินค้า: normalize + ตัดสเปคแพ็คท้ายชื่อของ SMR ("1ลัง*12ขวด") ── */
+function stripPack(s){
+  return String(s||'')
+    .replace(/\.?\s*1\s*(ลัง|แพ็ค|แพค|แพ๊ค|ถาด|มัด|กระสอบ)\s*[\*xX×]\s*\d+\s*[^\s\d]*/g,' ')
+    .replace(/\(\s*\d+\s*\)/g,' ');
+}
+function normName(s){
+  return stripPack(s).toLowerCase()
+    .replace(/กิโลกรัม|กก\.?|kg/g,'กก').replace(/กรัม|ก\.(?=\s|$)|gm?\b/g,'ก')
+    .replace(/มิลลิลิตร|มล\.?|ml/g,'มล').replace(/ลิตร|ltr?\b/g,'ล')
+    .replace(/[\s\.\-\*\(\)\[\]\/,%+'"’]/g,'');
+}
+function bigrams(s){ const o=new Set(); for(let i=0;i<s.length-1;i++) o.add(s.slice(i,i+2)); return o; }
+function dice(a,b){
+  if(!a||!b) return 0;
+  const A=bigrams(a),B=bigrams(b); if(!A.size||!B.size) return 0;
+  let hit=0; for(const g of A) if(B.has(g)) hit++;
+  return 2*hit/(A.size+B.size);
+}
+/* ขนาดบรรจุในชื่อ → หน่วยฐาน (กรัม/มล.) ใช้กันจับผิดขนาด
+   เช่น "เกลือปรุงทิพย์ 150 กรัม" ไม่ใช่ "ปรุงทิพย์ เกลือ 500ก." · "สุรา 330มล." ไม่ใช่ "700 มล." */
+/* ⚠️ ภาษาไทยไม่มี word boundary (\b ใช้ไม่ได้) → ใช้ lookahead ว่าตัวถัดไปไม่ใช่อักษรไทย/ตัวอักษร
+   และหน่วยยาวต้องมาก่อนหน่วยสั้น (กก ก่อน ก · มล ก่อน ล) ไม่งั้น "5กก" อ่านเป็น 5 กรัม */
+const SZ_RE = /(\d+(?:\.\d+)?)\s*(กิโลกรัม|กรัม|กก|มิลลิลิตร|ลิตร|มล|kg|ml|cc|ltr|g|l|ก|ล)\.?(?![ก-๛\w])/gi;
+const SZ_MUL = { 'กิโลกรัม':1000,'กก':1000,'kg':1000,'ลิตร':1000,'ล':1000,'l':1000,'ltr':1000,
+                 'กรัม':1,'ก':1,'g':1,'มิลลิลิตร':1,'มล':1,'ml':1,'cc':1 };
+function sizeOf(s){
+  SZ_RE.lastIndex=0;
+  const m=SZ_RE.exec(stripPack(s).toLowerCase());
+  if(!m) return null;
+  return parseFloat(m[1]) * (SZ_MUL[m[2].toLowerCase()]||1);
+}
+function nameScore(qName,qn,p){
+  let s=dice(qn,p.nn); if(!s) return 0;
+  const a=sizeOf(qName), b=sizeOf(p.name);
+  if(a!=null && b!=null && Math.abs(a-b) > Math.max(a,b)*0.02) s*=0.5;   // ขนาดไม่ตรง = โทษหนัก
+  return s;
+}
+
+/* ═══════════════════════ LOAD ═══════════════════════ */
+async function loadAll(){
+  showSpin('กำลังโหลดชีท…');
+  try{
+    const [WB,wmsRows,stkRows] = await Promise.all([
+      fetchWorkbook(CFG.smrSheetId),
+      fetchCsv(CFG.wmsSheetId,CFG.wmsGid),
+      fetchCsv(CFG.stockSheetId,CFG.stockGid,'select '+CFG.stockCols),
+    ]);
+    SMR_WB=WB;
+    showSpin('กำลังจับคู่สินค้า…');
+    buildWms(wmsRows); buildStock(stkRows);
+
+    /* ไล่ทุกแท็บในไฟล์ — ชื่อแท็บ = ชื่อสาขา · ตรวจชนิดจากหัวตารางเอง
+       แท็บไหนไม่ใช่ใบขอเบิก/บิล (เช่น สินค้าส่งตาม, ชีต4) ข้ามไป */
+    REQ=[]; BILL=[]; BRANCHES=[];
+    const skipped=[];
+    for(const [name,rows] of Object.entries(WB)){
+      if(name===CFG.songtamTab || CFG.skipTabs.includes(name)) continue;
+      const kind=ingestSheet(rows,name);
+      if(!kind) skipped.push(name);
+    }
+    BRANCHES=[...new Set(REQ.map(q=>q.br))];   // สาขาที่เจอจริง (ชื่อแท็บ หรือชื่อในวงเล็บคอลัมน์ C)
+    resolveBillBranches();
+
+    if(!REQ.length) throw new Error('ไม่พบแท็บใบขอเบิกในชีท (แท็บสาขาต้องมีหัวตาราง "เลขที่เอกสารขอเบิก" หรือ "รหัสสินค้าเดี่ยว")');
+    if(skipped.length) console.log('[smr] ข้ามแท็บที่อ่านไม่ออก:',skipped.join(', '));
+    // สาขาที่มีในบิล แต่ยังไม่มีแท็บใบขอเบิก → เทียบไม่ได้ บอกให้รู้
+    BILL_ONLY=[...new Set(BILL.map(b=>b.br).filter(b=>b && !BRANCHES.includes(b)))];
+    if(!BILL.length) toast('⚠️ ไม่พบข้อมูลในแท็บบิล — จะถือว่ายังไม่ได้ของทุกตัว','warning');
+
+    await loadOvr();
+    matchAll(); buildDocs(); compute();
+    $('introHint').style.display='none';
+    $('docCard').style.display=''; $('stats').style.display=''; $('fbar').style.display='';
+    $('tblWrap').style.display='';
+    toast('โหลดสำเร็จ · ใบขอเบิก '+REQ.length+' แถว · บิล '+BILL.length+' แถว','success');
+  }catch(e){ console.error(e); toast('❌ '+e.message,'error'); }
+  finally{ hideSpin(); }
+}
+function refreshData(){ const b=$('btnRefresh'); b.disabled=true;
+  b.style.transition='transform .6s'; b.style.transform='rotate(360deg)';
+  loadAll().finally(()=>{ b.disabled=false; setTimeout(()=>{b.style.transform='';b.style.transition='';},600); }); }
+
+function buildWms(rows){
+  WMS=new Map(); if(!rows.length) return;
+  const h=rows[0].map(clean);
+  const iC=h.indexOf('itemCode'), iB=h.indexOf('barcode');
+  if(iC<0||iB<0) return;
+  for(let i=1;i<rows.length;i++){
+    const ic=normCode(rows[i][iC]), bc=normCode(rows[i][iB]);
+    if(!ic||!bc) continue;
+    if(!WMS.has(ic)) WMS.set(ic,[]);
+    if(!WMS.get(ic).includes(bc)) WMS.get(ic).push(bc);
+  }
+}
+function buildStock(rows){
+  PRODS=[]; BY_CODE=new Map(); BY_NAME=new Map(); NAME_CACHE=new Map();   // สินค้าเปลี่ยน = ล้างแคชชื่อ
+  if(!rows.length) return;
+  const h=rows[0].map(clean), idx={}; h.forEach((k,i)=>{ if(k&&!(k in idx)) idx[k]=i; });
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; const name=clean(r[idx['PRODUCT NAME']]); if(!name) continue;
+    const p={ name,
+      code:{ EA:normCode(r[idx['CODE EA']]), PA:normCode(r[idx['CODE PA']]),
+             BP:normCode(r[idx['CODE BP']]), CS:normCode(r[idx['CODE CS']]) },
+      unit:{ EA:clean(r[idx['UNIT EA']]), PA:clean(r[idx['UNIT PA']]),
+             BP:clean(r[idx['UNIT BP']]), CS:clean(r[idx['UNIT CS']]) },
+      qty :{ EA:num(r[idx['QTY EA']])||1, PA:num(r[idx['QTY PA']]),
+             BP:num(r[idx['QTY BP']]),    CS:num(r[idx['QTY CS']]) },
+      price:{}, size:clean(r[idx['CAT SIZE']]),
+      brand:clean(r[idx['CAT BRAND']]), vendor:clean(r[idx['CAT VENDOR']]), group:clean(r[idx['CAT GROUP']]),
+      w1raw:clean(r[idx['STOCK W1']]), w4raw:clean(r[idx['STOCK W4']]), c4raw:clean(r[idx['STOCK C4']]), i:PRODS.length };
+    for(const st of ['S00','S01','S02','S03','CC03']){ p.price[st]={};
+      for(const l of LV) p.price[st][l]=num(r[idx['PRICE '+st+' '+l]]); }
+    p.w1 = stockPieces(p.w1raw, p.qty.CS);
+    p.w4 = stockPieces(p.w4raw, p.qty.CS);
+    p.c4 = stockPieces(p.c4raw, p.qty.CS);
+    p.nn = normName(name);
+    PRODS.push(p);
+    for(const l of LV) for(const k of codeKeys(p.code[l])) if(!BY_CODE.has(k)) BY_CODE.set(k,{p,lv:l});
+    if(!BY_NAME.has(p.nn)) BY_NAME.set(p.nn,p);
+  }
+}
+
+/* ── ตรวจว่าแท็บไหนเป็นอะไร แล้วอ่านตามชนิด · คืน 'req' | 'bill' | null
+   br = ชื่อแท็บ (= ชื่อสาขา) ไม่ hardcode แล้ว → เพิ่มสาขาใหม่ได้เองแค่เพิ่มแท็บ ── */
+function ingestSheet(rows,br){
+  if(!rows.length) return null;
+  const flat = rows.slice(0,40).map(r=>r.map(clean).join('|')).join('\n');
+  if(/เลขที่เอกสารขอเบิก/.test(flat)){ readWithdraw(rows,br); return 'req'; }   // แบบพันท้าย
+  if(/รหัสสินค้าเดี่ยว/.test(flat))   { readCentral(rows,br);  return 'req'; }   // แบบคลังกลาง
+  if(/หมายเหตุ/.test(flat) && /รหัสซื้อขาย/.test(flat)){ readBill(rows); return 'bill'; }
+  return null;
+}
+/* จับสาขาให้แถวบิล — เทียบกับชื่อแท็บที่เจอจริงก่อน แล้วค่อยชื่อสาขาที่รู้จัก
+   ทำหลังอ่านครบทุกแท็บ เพราะแท็บบิลอาจมาก่อนแท็บสาขา */
+/* ชื่อสาขาสะกดต่างกันนิดหน่อยระหว่างใบขอเบิกกับบิลได้ (เจอจริง: "เจดีย์หัก" vs "เจดีหัก")
+   → เทียบแบบตัดวรรณยุกต์/ช่องว่างก่อน ถ้ายังไม่ตรงใช้ความคล้าย */
+const normBr = s => String(s||'').normalize('NFC').replace(/[\s็-๎]/g,'');
+function alignBranch(name, pool){
+  const n=normBr(name);
+  for(const p of pool) if(normBr(p)===n) return p;
+  let best=null,bs=0;
+  for(const p of pool){ const sc=dice(n,normBr(p)); if(sc>bs){ bs=sc; best=p; } }
+  return bs>=0.7 ? best : null;
+}
+function resolveBillBranches(){
+  const known=[...new Set([...BRANCHES, ...Object.keys(BRANCH_DEF)])]
+    .sort((a,b)=>b.length-a.length);   // ชื่อยาวก่อน กันชื่อสั้นซ้อนอยู่ในชื่อยาว
+  for(const b of BILL){
+    b.br='';
+    // อ่านชื่อสาขาจากหมายเหตุตรงๆ ("… สาขา นครปฐม") → สาขาใหม่ไม่ต้องมาเพิ่มในโค้ด
+    const m=b.note.match(/สาขา\s*([ก-๙A-Za-z0-9]+)/);
+    if(m) b.br = alignBranch(m[1], BRANCHES) || m[1];   // สะกดต่างนิดหน่อยให้ตรงกับสาขาในใบขอเบิก
+    else for(const k of known) if(b.note.indexOf(k)>=0){ b.br=k; break; }
+  }
+}
+
+/* แบบพันท้าย — รายงานการขอเบิก (มีหลายบล็อก หัวซ้ำได้ · มีแต่ item code ไม่มีบาร์โค้ด) */
+function readWithdraw(rows,br){
+  for(const r of rows){
+    const doc=clean(r[3]); if(!/^IR\d+/i.test(doc)) continue;
+    const item=normCode(r[7]); const name=clean(r[8]);
+    if(!item&&!name) continue;
+    /* คอลัมน์ C = ชื่อร้าน/สาขา — ถ้ามีชื่อสาขาในวงเล็บ ("บริษัท สยามมิตร รีเทล จำกัด(นครปฐม)")
+       ให้ใช้ชื่อนั้นเป็นสาขา → วางรวมหลายสาขาในแท็บเดียวได้ · ไม่มีวงเล็บก็ใช้ชื่อแท็บเหมือนเดิม */
+    const m=clean(r[2]).match(/\(([^)]+)\)/);
+    const shop=clean(r[2]);
+    REQ.push({ br: m ? clean(m[1]) : br, shop, doc, date:clean(r[0]).slice(0,10),
+               item, name, qty:num(r[9]), unit:clean(r[10]) });
+  }
+}
+/* แบบคลังกลาง — มีบาร์โค้ด 3 ระดับ (เดี่ยว/แพ็ค/ลัง) */
+function readCentral(rows,br){
+  let start=-1;
+  for(let i=0;i<rows.length;i++) if(clean(rows[i][0])==='รหัสสินค้าเดี่ยว'){ start=i+1; break; }
+  if(start<0) return;
+  let doc=br;
+  for(let i=0;i<start;i++){ const c=clean(rows[i][0]); const m=c.match(/^(\d{4,})\s*:/); if(m){ doc='SMR-'+m[1]; break; } }
+  for(let i=start;i<rows.length;i++){
+    const r=rows[i]; const name=clean(r[6]); if(!name) continue;
+    if(/^รวม/.test(clean(r[0]))) continue;
+    REQ.push({ br, doc, date:'', name, qty:num(r[7]), unit:clean(r[8]),
+               item:normCode(r[0]),
+               codes:{ EA:normCode(r[1]), PA:normCode(r[3]), CS:normCode(r[5]) },
+               items:{ EA:normCode(r[0]), PA:normCode(r[2]), CS:normCode(r[4]) } });
+  }
+}
+/* บิล — เก็บหมายเหตุดิบไว้ก่อน ค่อยจับสาขาใน resolveBillBranches() */
+function readBill(rows){
+  const h=rows[0].map(clean), idx={}; h.forEach((k,i)=>{ if(k&&!(k in idx)) idx[k]=i; });
+  const need=['หมายเหตุ','รหัสซื้อขาย','จำนวน']; if(need.some(k=>!(k in idx))) return;
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; const code=normCode(r[idx['รหัสซื้อขาย']]); if(!code) continue;
+    const note=clean(r[idx['หมายเหตุ']]).replace(/\s+/g,' ');
+    BILL.push({ br:'', note, code, qty:num(r[idx['จำนวน']]), name:clean(r[idx['ชื่อสินค้า']]||'') });
+  }
+}
+
+/* ═══════════════ จับสินค้า: บาร์โค้ด → WMS → ชื่อ ═══════════════ */
+function findByCodes(list){
+  for(const c of list){ if(!c) continue;
+    for(const k of codeKeys(c)) if(BY_CODE.has(k)) return BY_CODE.get(k); }
+  return null;
+}
+/* จับด้วยชื่อ = สแกนสินค้าทั้ง 12,727 ตัว ต่อ 1 รายการ → แพงมาก
+   matchAll() ถูกเรียกใหม่ทุกครั้งที่กดยืนยัน 1 ครั้ง ถ้าไม่แคชไว้แอปจะค้าง → แคชผลไว้ทั้งเซสชัน
+   (PRODS ไม่เปลี่ยนระหว่างโหลด ผลจึงใช้ซ้ำได้) */
+let NAME_CACHE=new Map();
+function findByName(name){
+  const nn=normName(name); if(!nn) return null;
+  if(NAME_CACHE.has(nn)) return NAME_CACHE.get(nn);
+  let res=null;
+  if(BY_NAME.has(nn)) res={ p:BY_NAME.get(nn), sc:1 };
+  else{
+    let best=null,bs=0;
+    for(const p of PRODS){ const s=nameScore(name,nn,p); if(s>bs){ bs=s; best=p; } }
+    res = bs>=0.45 ? { p:best, sc:bs } : null;
+  }
+  NAME_CACHE.set(nn,res);
+  return res;
+}
+function matchAll(){
+  for(const q of REQ){
+    q.noProd=false;
+    const ovKey=q.br+'|'+(q.item||q.name);
+    if(OVR[ovKey]===NO_PROD){          // ผู้ใช้ยืนยันว่า "เราไม่มีสินค้านี้" — ห้ามเดาชื่อทับ
+      q.p=null; q.lv=null; q.how='ไม่มีสินค้านี้'; q.score=0; q.noProd=true; q.conflict=''; continue;
+    }
+    if(OVR[ovKey]){
+      const p=PRODS.find(x=>x.name===OVR[ovKey]);
+      if(p){ q.p=p; q.lv=lvOfUnit(q.unit,p); q.how='ผู้ใช้เลือก'; q.score=1; q.conflict=''; continue; }
+    }
+    let hit=null;
+    if(q.codes){
+      /* คลังกลาง — มีบาร์โค้ด 3 ระดับ (เดี่ยว/แพ็ค/ลัง) แต่ "บางระดับของเค้าผิด"
+         เช่น มาม่าต้มยำกุ้ง: บาร์ลังของเค้าไปตรงกับ "มาม่าเส้นหมี่น้ำใส" ของเรา
+         แต่บาร์แพ็ค+บาร์เดี่ยวชี้ "มาม่าต้มยำกุ้ง55ก." ถูกทั้งคู่
+         → โหวตเสียงข้างมาก แทนที่จะเชื่อตัวแรกที่เจอ · ถ้าขัดกันติดธงไว้ให้ตรวจ */
+      const votes=new Map();
+      for(const l of ['CS','PA','EA']) for(const c of [q.codes[l], q.items[l]]){
+        const h=c?findByCodes([c]):null; if(!h) continue;
+        if(!votes.has(h.p.i)) votes.set(h.p.i,{p:h.p,n:0,lv:h.lv});
+        votes.get(h.p.i).n++;
+      }
+      if(votes.size){
+        const v=[...votes.values()].sort((a,b)=>b.n-a.n);
+        hit={p:v[0].p, lv:v[0].lv};
+        q.how='บาร์โค้ด';
+        if(v.length>1){ q.conflict = v.slice(1).map(x=>x.p.name).join(' / '); q.how='บาร์โค้ด ⚠️'; }
+      }
+      // ชีทคลังกลางบอกชัดว่าบาร์โค้ดไหนคือระดับไหน → ใช้หน่วยที่เค้าขอเป็นตัวกำหนดระดับของเรา
+      if(hit) hit.lv = lvOfUnit(q.unit, hit.p);
+    }
+    if(!hit && q.item){                             // พันท้าย — item code → WMS → บาร์โค้ด
+      hit=findByCodes([q.item]);
+      if(hit) q.how='รหัส SMR';
+      else { const bcs=WMS.get(q.item)||[]; hit=findByCodes(bcs); if(hit) q.how='WMS บาร์โค้ด'; q.wms=bcs; }
+    }
+    if(hit){ q.p=hit.p; q.lv=lvCS(hit.p); q.score=1; }   // ไม่ใช้ hit.lv — บังคับลัง
+    else{
+      const nm=findByName(q.name);
+      if(nm){ q.p=nm.p; q.lv=lvOfUnit(q.unit,nm.p); q.score=nm.sc;
+              q.how = nm.sc>=0.999?'ชื่อ (ตรงเป๊ะ)':'ชื่อ ('+Math.round(nm.sc*100)+'%)'; }
+      else { q.p=null; q.lv=null; q.how='ไม่เจอ'; q.score=0; }
+    }
+  }
+  for(const b of BILL){ const hit=findByCodes([b.code]); if(hit){ b.p=hit.p; b.lv=hit.lv; } }
+}
+// ระดับหน่วยที่ควรใช้ ถ้าจับด้วยชื่อ (ไม่รู้ระดับจากบาร์โค้ด)
+function lvOfUnit(unit,p){
+  const want=UNIT_LV[clean(unit)]||'CS';
+  if(p.code[want]) return want;
+  for(const l of LV) if(p.code[l]) return l;
+  return 'CS';
+}
+const per = (p,lv) => { const q=p.qty[lv]; return q>0?q:1; };
+/* ราคา = ขั้นที่เลือก (ปกติ S01 ที่ SMR ใช้) · ถ้าขั้นนั้นไม่มีราคา → ใช้ CC03 แทน (ผู้ใช้สั่ง 06/08) */
+function priceOf(p,lv,step){
+  const v=p.price[step]?.[lv]||0;
+  if(v>0) return {v, src:step};
+  const c=p.price['CC03']?.[lv]||0;
+  return c>0 ? {v:c, src:'CC03'} : {v:0, src:''};
+}
+
+/* ═══════════════ ใบขอเบิก ที่จะคิด ═══════════════ */
+function buildDocs(){
+  const m=new Map();
+  for(const q of REQ){ const k=q.br+'|'+q.doc;
+    if(!m.has(k)) m.set(k,{br:q.br,doc:q.doc,date:q.date,n:0}); m.get(k).n++; }
+  DOCS=[...m.values()].sort((a,b)=> (a.br+a.date+a.doc).localeCompare(b.br+b.date+b.doc));
+  docOn=new Set(DOCS.map(d=>d.br+'|'+d.doc));
+  $('docList').innerHTML = DOCS.map(d=>{
+    const k=d.br+'|'+d.doc;
+    return '<label class="on" data-k="'+esc(k)+'" onclick="toggleDoc(this)">'
+      +'<input type="checkbox" class="chk" checked onclick="event.stopPropagation();toggleDoc(this.parentNode)">'
+      +'<span>'+esc(d.br)+' · '+esc(d.doc)+(d.date?' · '+esc(d.date):'')+' <b>('+d.n+')</b></span></label>';
+  }).join('');
+  $('docHint').textContent = 'ติ๊กออกได้ถ้าไม่อยากรวมใบเก่า ('+DOCS.length+' ใบ)';
+  // เตือนว่าบิลมีสาขาอื่นที่ยังไม่ได้เอามาเทียบ (ยังไม่มีแท็บใบขอเบิก)
+  const w=$('brWarn');
+  if(BILL_ONLY.length){ w.style.display='';
+    w.innerHTML='⚠️ ในชีท <b>บิล</b> มีสาขา <b>'+BILL_ONLY.map(esc).join(' · ')+'</b> ที่<b>ยังไม่มีแท็บใบขอเบิก</b> → เทียบให้ไม่ได้'
+      +'<div style="font-size:11.5px;color:var(--muted);margin-top:3px">อยากให้เทียบด้วย: เพิ่มแท็บในชีท SMR ตั้งชื่อแท็บให้ตรงกับชื่อสาขา (เช่น <b>'+esc(BILL_ONLY[0])+'</b>) วางรายงานขอเบิกแบบเดียวกับแท็บพันท้าย/คลังกลาง แล้วกดโหลดใหม่ — ไม่ต้องแก้แอป</div>';
+  } else w.style.display='none';
+}
+function toggleDoc(el){
+  const k=el.dataset.k, on=!el.classList.contains('on');
+  el.classList.toggle('on',on); el.querySelector('input').checked=on;
+  if(on) docOn.add(k); else docOn.delete(k);
+  compute();
+}
+
+/* ═══════════════ คำนวณ: ขอ − ได้ = ขาด (เทียบเป็น "ชิ้น") ═══════════════ */
+function compute(){
+  // ยอดในบิล รวมเป็นชิ้น ต่อ (สาขา + สินค้าของเรา)
+  const got=new Map();
+  for(const b of BILL){ if(!b.p) continue;
+    const k=b.br+'#'+b.p.i;
+    got.set(k,(got.get(k)||0)+b.qty*per(b.p,b.lv)); }
+
+  // รวมใบขอเบิก ต่อ (สาขา + สินค้า) — สินค้าตัวเดียวขอหลายใบ = รวมกัน
+  const agg=new Map();
+  for(const q of REQ){
+    if(!docOn.has(q.br+'|'+q.doc)) continue;
+    const key = q.br+'#'+(q.p ? 'p'+q.p.i : 'x'+(q.item||q.name));
+    if(!agg.has(key)) agg.set(key,{ br:q.br, p:q.p, lv:q.lv, how:q.how, score:q.score, conflict:q.conflict||'',
+                                    noProd:!!q.noProd, name:q.name, item:q.item, unit:q.unit,
+                                    keys:new Set(), docs:new Set(), reqPc:0, reqQty:0 });
+    const a=agg.get(key);
+    /* ⚠️ 1 แถวในตาราง อาจรวมมาจากรหัส SMR หลายตัว (เจอจริง: DNปรับผ้านุ่ม 26332002+26332036)
+       ต้องเก็บทุกรหัสไว้ ไม่งั้นกดยืนยันแล้วบันทึกแค่รหัสแรก อีกรหัสยังจับด้วยชื่อ
+       → แถวเด้งกลับมาขึ้น "ต้องตรวจ" ทุกรอบ กดเท่าไหร่ก็ไม่หาย */
+    a.keys.add(q.item||q.name);
+    a.docs.add(q.doc);
+    a.reqQty += q.qty;
+    a.reqPc  += q.p ? q.qty*per(q.p,q.lv) : q.qty;
+    if(!a.p && q.p){ a.p=q.p; a.lv=q.lv; a.how=q.how; a.score=q.score; a.conflict=q.conflict||''; }
+    // ในกลุ่มเดียวกัน ถ้ามีบรรทัดไหนผู้ใช้ยืนยันแล้ว ให้ถือว่าทั้งแถวยืนยันแล้ว (ชี้สินค้าตัวเดียวกันอยู่แล้ว)
+    if(q.how==='ผู้ใช้เลือก'){ a.how='ผู้ใช้เลือก'; a.score=1; a.conflict=''; }
+    else if(q.how && !/ชื่อ/.test(q.how) && /ชื่อ/.test(a.how)){ a.how=q.how; a.score=1; }
+  }
+
+  ROWS=[];
+  for(const a of agg.values()){
+    const gotPc = a.p ? (got.get(a.br+'#'+a.p.i)||0) : 0;
+    const shortPc = a.reqPc - gotPc;
+    const pr = a.p ? per(a.p,a.lv) : 1;
+    const r = { ...a, docs:[...a.docs], keys:[...a.keys], gotPc, shortPc,
+      gotQty : a.p ? gotPc/pr : 0,
+      shortQty : Math.max(0, Math.ceil(shortPc/pr - 1e-9)),
+      w1pc : a.p ? a.p.w1 : 0, w1raw : a.p ? a.p.w1raw : '',
+      w1qty : a.p ? Math.floor(a.p.w1/pr) : 0 };
+    // สถานะ
+    if(a.noProd)                  r.st='noprod';         // ยืนยันแล้วว่าเราไม่มีขาย
+    else if(!a.p)                 r.st='nomatch';        // จับสินค้าไม่ได้
+    else if(shortPc<=1e-9)        r.st='full';           // ได้ครบแล้ว
+    else if(r.w1pc<=0)            r.st='nostock';        // ขาด แต่ W1 ไม่มีของ
+    else if(r.w1qty< r.shortQty)  r.st='partial';        // ขาด แต่ W1 มีไม่พอ
+    else                          r.st='ok';
+    /* ⚠️ จับด้วย "ชื่อ" ไม่แน่นอน (เจอจริง: วิกซอล→วิม, เกลือ150ก→500ก) และบาร์โค้ดขัดกัน
+       → ไม่ติ๊กให้อัตโนมัติ ต้องให้คนตรวจก่อน ถึงจะขึ้นใบจอง */
+    r.needReview = !!r.conflict || (/ชื่อ/.test(a.how) && (a.score||0) < 0.999);
+    r.bookQty = (r.st==='ok'||r.st==='partial') ? r.shortQty : 0;
+    r.sel     = (r.st==='ok'||r.st==='partial') && !r.needReview;
+    if(a.p){ const pv=priceOf(a.p,a.lv,$('fStep').value); r.price=pv.v; r.priceSrc=pv.src; }
+    else   { r.price=0; r.priceSrc=''; }
+    ROWS.push(r);
+  }
+  ROWS.sort((x,y)=> (x.br||'').localeCompare(y.br||'') || rank(x.st)-rank(y.st) || (y.shortPc-x.shortPc));
+  renderStats(); renderBranchChips(); renderBranchCfg(); render();
+  if(typeof renderC==='function') renderC();
+}
+const rank = s => ({ok:0,partial:1,nostock:2,nomatch:3,noprod:4,full:5})[s] ?? 9;
+
+/* ═══════════════ RENDER ═══════════════ */
+const ST_LABEL = { ok:['จองได้','badge-ok'], partial:['W1 ไม่พอ','badge-warn'],
+  nostock:['W1 ไม่มีของ','badge-danger'], nomatch:['จับสินค้าไม่ได้','badge-danger'],
+  noprod:['เราไม่มีสินค้านี้','badge-mut'], full:['ได้ครบแล้ว','badge-mut'] };
+
+function renderStats(){
+  const c={ok:0,partial:0,nostock:0,nomatch:0,noprod:0,full:0};
+  for(const r of ROWS) c[r.st]++;
+  const rev = ROWS.filter(r=>r.needReview && r.st!=='full').length;
+  const sel = ROWS.filter(r=>r.sel && r.bookQty>0).length;
+  const cards=[
+    ['','ทั้งหมด',ROWS.length,'ได้ครบแล้ว '+c.full,'mut'],
+    ['ok','จองได้',c.ok,'ติ๊กอยู่ '+sel+' รายการ','ok'],
+    ['review','ต้องตรวจก่อน',rev,'จับด้วยชื่อ/บาร์โค้ดขัด','warn'],
+    ['nostock','W1 ไม่มีของ',c.nostock,'ไม่ขึ้นใบจอง','dgr'],
+    ['nomatch','จับสินค้าไม่ได้',c.nomatch, c.noprod?('+ ไม่มีขาย '+c.noprod+' ตัว'):'กดปุ่มเลือกเอง','dgr'],
+  ];
+  $('stats').innerHTML = cards.map(([k,l,v,s,cl])=>
+    '<div class="stat-card '+cl+(statFilter===k?' on':'')+'" onclick="setStat(\''+k+'\')">'
+    +'<div class="s-label">'+l+'</div><div class="s-value">'+v+'</div>'
+    +(s?'<div class="s-sub">'+s+'</div>':'')+'</div>').join('');
+}
+function setStat(k){ statFilter = (statFilter===k?'':k); renderStats(); render(); }
+function renderBranchChips(){
+  const brs=[...new Set(ROWS.map(r=>r.br))];
+  $('brChips').innerHTML = brs.map(b=>'<button class="chip'+(brFilter===b?' on':'')+'" onclick="setBranch(this,\''+esc(b)+'\')">'+esc(b)+'</button>').join(' ');
+  document.querySelectorAll('.fbar .chip[data-br=""]').forEach(el=>el.classList.toggle('on',!brFilter));
+}
+function setBranch(el,b){ brFilter=b; renderBranchChips(); render(); }
+
+function renderBranchCfg(){
+  const brs=[...new Set(ROWS.map(r=>r.br))];
+  $('branchCfg').innerHTML = brs.map(b=>{
+    const d=defOf(b);
+    return '<div style="margin-top:8px"><div style="font-size:11.5px;font-weight:700;color:var(--gold);margin-bottom:4px">📍 สาขา '+esc(b)+'</div>'
+      +'<div class="setup">'
+      +'<div class="field"><label>รหัสลูกหนี้</label><input class="input" id="c_'+esc(b)+'_cust" value="'+esc(d.cust)+'"></div>'
+      +'<div class="field"><label>ชื่อร้าน</label><input class="input" id="c_'+esc(b)+'_shop" value="'+esc(d.shop)+'"></div>'
+      +'<div class="field"><label>รหัสพนักงานขาย</label><input class="input" id="c_'+esc(b)+'_sale" value="'+esc(d.sale)+'"></div>'
+      +'<div class="field"><label>หมายเหตุ</label><input class="input" id="c_'+esc(b)+'_note" value="สาขา '+esc(b)+'"></div>'
+      +'</div></div>';
+  }).join('');
+}
+const brCfg = b => ({
+  cust : ($('c_'+b+'_cust')||{}).value || defOf(b).cust || '',
+  shop : ($('c_'+b+'_shop')||{}).value || defOf(b).shop || '',
+  sale : ($('c_'+b+'_sale')||{}).value || defOf(b).sale || '',
+  note : ($('c_'+b+'_note')||{}).value || ('สาขา '+b),
+});
+
+function visibleRows(){
+  const q=clean($('fSearch').value).toLowerCase();
+  return ROWS.filter(r=>{
+    if(brFilter && r.br!==brFilter) return false;
+    if(statFilter==='review'){ if(!r.needReview || r.st==='full') return false; }
+    else if(statFilter && r.st!==statFilter) return false;
+    if(!q) return true;
+    return (r.name+' '+(r.p?r.p.name:'')+' '+(r.item||'')+' '+(r.p?Object.values(r.p.code).join(' '):'')).toLowerCase().indexOf(q)>=0;
+  });
+}
+function render(){
+  const rows=visibleRows();
+  const nRev=rows.filter(r=>r.needReview&&r.p&&r.st!=='full').length;   // ได้ครบแล้วไม่ต้องยืนยัน (ไม่ขึ้นใบจองอยู่แล้ว)
+  const b=$('btnConfirmAll');
+  if(b){ b.style.display = nRev?'' : 'none'; b.textContent='✓ ยืนยันที่เห็นทั้งหมด ('+nRev+')'; }
+  if(!rows.length){ $('tbody').innerHTML='<tr class="empty-row"><td colspan="16">ไม่มีรายการ</td></tr>'; return; }
+  $('tbody').innerHTML = rows.map(r=>{
+    const i=ROWS.indexOf(r);
+    const [lab,cls]=ST_LABEL[r.st];
+    const canBook = r.st==='ok'||r.st==='partial';
+    const bc = r.p ? (r.p.code[r.lv]||'') : '';
+    const un = r.p ? (r.p.unit[r.lv]||r.lv) : r.unit;
+    return '<tr class="st-'+r.st+'">'
+      +'<td>'+(canBook?'<input type="checkbox" class="chk" '+(r.sel?'checked':'')+' onchange="ROWS['+i+'].sel=this.checked;renderStats()">':'')+'</td>'
+      +'<td style="white-space:nowrap">'+esc(r.br)+'</td>'
+      +'<td class="code">'+esc(r.item||'-')+'</td>'
+      +'<td><div class="pname" title="'+esc(r.name)+'">'+esc(r.name)+'</div>'
+        +'<div style="font-size:10.5px;color:var(--muted)">'+esc(r.docs.join(', '))+'</div></td>'
+      +'<td>'+esc(r.unit)+'</td>'
+      +'<td class="num">'+fmt(r.reqQty)+'</td>'
+      +'<td class="num">'+(r.p?fmt(r.gotQty):'-')+'</td>'
+      +'<td class="num"><b>'+(r.p?fmt(r.shortQty):'-')+'</b></td>'
+      +'<td><div class="ourname" title="'+esc(r.p?r.p.name:'')+'">'+(r.p?esc(r.p.name)
+          :(r.st==='noprod'?'<span style="color:var(--muted)">— เราไม่มีขาย —</span>'
+                           :'<span style="color:var(--danger)">— ไม่เจอ —</span>'))+'</div>'
+        +(r.conflict?'<div style="font-size:10px;color:var(--warning)" title="บาร์โค้ดคนละระดับของ SMR ชี้คนละตัว — ตรวจก่อนจอง">⚠️ ขัดกับ: '+esc(r.conflict)+'</div>':'')
+        +'<div style="display:flex;gap:4px;margin-top:2px;flex-wrap:wrap">'
+        +(r.needReview&&r.p?'<button class="btn btn-ok btn-sm" onclick="confirmMatch('+i+')" title="ยืนยันว่าจับถูกแล้ว — จำไว้ครั้งหน้าไม่ต้องกดอีก">✓ ถูกแล้ว</button>':'')
+        +'<button class="btn btn-outline btn-sm" onclick="openPick('+i+')">🔎 เลือกเอง</button></div></td>'
+      +'<td class="code">'+esc(bc)+'<div style="font-size:10px;color:var(--muted)">'+esc(un)+'</div></td>'
+      +'<td class="num">'+(r.p?esc(stockText(r.w1raw))+'<div style="font-size:10px;color:var(--muted)">≈'+fmt(r.w1qty)+' '+esc(r.lv||'')+'</div>':'-')+'</td>'
+      +'<td class="num">'+(canBook?'<input type="number" class="qty-in" value="'+r.bookQty+'" min="0" step="1" onchange="setQty('+i+',this.value)">':'-')+'</td>'
+      +'<td class="num">'+(r.p?(r.price>0?fmt(r.price):'<span style="color:var(--danger)">ไม่มีราคา</span>'):'-')
+        +(r.priceSrc==='CC03'?'<div style="font-size:10px;color:var(--warning)">ใช้ CC03</div>':'')+'</td>'
+      +'<td class="num">'+(canBook?fmt(r.bookQty*r.price):'-')+'</td>'
+      +'<td><span class="badge '+cls+'">'+lab+'</span>'
+        +(r.needReview&&r.st!=='full'?'<div style="margin-top:2px"><span class="badge badge-warn">⚠️ ต้องตรวจ</span></div>':'')+'</td>'
+      +'<td><span class="badge '+(/ชื่อ/.test(r.how)?'badge-warn':/ไม่เจอ/.test(r.how)?'badge-danger':'badge-info')+'">'+esc(r.how)+'</span></td>'
+      +'</tr>';
+  }).join('');
+}
+function setQty(i,v){ ROWS[i].bookQty=Math.max(0,Math.round(num(v))); render(); }
+function setAllSel(on){ for(const r of visibleRows()) if(r.st==='ok'||r.st==='partial') r.sel=on;
+  $('chkAll').checked=on; render(); renderStats(); }
+
+/* ═══════════════ เลือกสินค้าเอง ═══════════════ */
+// คืน "ทุกคีย์" ของแถว (1 แถว = รวมหลายรหัส SMR ได้) — เขียน override ต้องครบทุกตัว
+const ovrKeysOf = r => (r.keys&&r.keys.length ? r.keys : [r.item||r.name]).map(k=>r.br+'|'+k);
+const hasOvr = r => ovrKeysOf(r).some(k=>OVR[k]!==undefined);
+function openPick(i){ pickTarget={m:'A',i}; _openPick(ROWS[i]); }
+function openPickB(i){ pickTarget={m:'B',i}; _openPick(ROWS2[i]); }
+function _openPick(r){
+  $('pickTitle').textContent='เลือกสินค้าของเรา — '+r.name;
+  $('pickSearch').value=r.name;
+  $('btnClearOvr').style.display = hasOvr(r) ? '' : 'none';
+  $('pickModal').classList.add('open'); renderPick(); $('pickSearch').focus();
+}
+const curPickRow = () => pickTarget ? (pickTarget.m==='A'?ROWS[pickTarget.i]:ROWS2[pickTarget.i]) : null;
+function closePick(){ $('pickModal').classList.remove('open'); pickTarget=null; }
+function saveOvr(val){
+  const r=curPickRow(); if(!r) return;
+  const m=pickTarget.m;
+  for(const k of ovrKeysOf(r)){ if(val===null) delete OVR[k]; else OVR[k]=val; }
+  persistOvr();
+  closePick();
+  if(m==='A'){ matchAll(); compute(); } else { matchB(); computeB(); }
+}
+/* ✓ ถูกแล้ว — ยืนยันตัวที่ระบบจับให้ ไม่ต้องเปิด modal ไปหาตัวเดิมกดซ้ำ */
+function confirmMatch(i){
+  const r=ROWS[i]; if(!r||!r.p) return;
+  for(const k of ovrKeysOf(r)) OVR[k] = r.p.name;
+  persistOvr();
+  matchAll(); compute();
+  toast('ยืนยันแล้ว — '+r.p.name,'success');
+}
+/* ✓ ยืนยันที่เห็นทั้งหมด — ไล่ดูในตารางแล้วโอเคหมด กดทีเดียวจบ */
+function confirmAllShown(){
+  const list=visibleRows().filter(r=>r.needReview && r.p && r.st!=='full');
+  if(!list.length){ toast('ไม่มีรายการที่ต้องยืนยันในหน้านี้','info'); return; }
+  // กันกดพลาด — ยืนยันยกชุดแปลว่ารับว่าจับถูกหมด ถ้ามีตัวจับผิดปนจะเข้าใบจองทันที
+  if(!confirm('ยืนยันว่าจับสินค้าถูกแล้ว '+list.length+' รายการ?\n\n'
+      +list.slice(0,8).map(r=>'• '+r.name+'\n   → '+r.p.name).join('\n')
+      +(list.length>8?'\n… และอีก '+(list.length-8)+' รายการ':'')
+      +'\n\n(ถ้ามีตัวที่จับผิด กด ยกเลิก แล้วแก้ด้วยปุ่ม 🔎 เลือกเอง ก่อน)')) return;
+  for(const r of list) for(const k of ovrKeysOf(r)) OVR[k] = r.p.name;
+  persistOvr();
+  matchAll(); compute();
+  toast('ยืนยัน '+list.length+' รายการแล้ว — จำไว้ ครั้งหน้าไม่ต้องกดอีก','success');
+}
+/* เราไม่มีสินค้าตัวนี้ขายจริงๆ (เช่น บิสชิน รสสตอเบอรี่ — เรามีแต่บลูเบอร์รี่/มะพร้าว/กาแฟ)
+   → กันไม่ให้ไปเดาจับกับรสอื่นผิดๆ และจำไว้ครั้งหน้า */
+function markNoProduct(){
+  const r=curPickRow(); if(!r) return;
+  const n=r.name;
+  saveOvr(NO_PROD);
+  toast('ทำเครื่องหมาย "ไม่มีสินค้านี้" แล้ว — '+n,'info');
+}
+function clearPick(){ if(!curPickRow()) return; saveOvr(null); toast('ล้างแล้ว — กลับไปจับอัตโนมัติ','info'); }
+function renderPick(){
+  const q=clean($('pickSearch').value); const nn=normName(q); const ql=q.toLowerCase();
+  let list;
+  if(!q) list=PRODS.slice(0,60);
+  else{
+    list = PRODS.filter(p=> p.name.toLowerCase().indexOf(ql)>=0 || Object.values(p.code).some(c=>c&&c.indexOf(q)>=0));
+    if(list.length<40){
+      const sc=PRODS.map(p=>({p,s:dice(nn,p.nn)})).filter(x=>x.s>=0.3).sort((a,b)=>b.s-a.s).slice(0,40).map(x=>x.p);
+      for(const p of sc) if(!list.includes(p)) list.push(p);
+    }
+    list=list.slice(0,60);
+  }
+  $('pickList').innerHTML = list.map(p=>
+    '<li onclick="applyPick('+p.i+')"><div>'+esc(p.name)+'</div>'
+    +'<div class="pl-meta">CS '+esc(p.code.CS||'-')+' · PA '+esc(p.code.PA||'-')+' · EA '+esc(p.code.EA||'-')
+    +' · W1 '+esc(stockText(p.w1raw))+'</div></li>').join('')
+    || '<li class="pl-meta">ไม่พบสินค้า</li>';
+}
+function applyPick(pi){
+  if(!curPickRow()) return;
+  saveOvr(PRODS[pi].name);
+  toast('บันทึกการจับคู่แล้ว (จำไว้ครั้งหน้า)','success');
+}
+
+/* ═══════════════ EXPORT ═══════════════ */
+const BK_COLS = ['วันที่เอกสาร','เลขที่เอกสาร','รหัสลูกหนี้','ส่วนลดท้ายบิล','รหัสสาขา','รหัสแผนก','รหัสโครงการ',
+  'รหัสพนักงานขาย','หมายเหตุ','วันที่ส่งของ','รหัสซื้อขาย','จำนวน','แถม','ราคาต่อหน่วย','ส่วนลดต่อหน่วย',
+  'น้ำหนักต่อหน่วย','เลขล็อต','เลขกำกับ','ตำแหน่งเก็บ','วันที่คีย์','ชื่อร้าน','ชื่อสินค้า','ยอดรวม','เลขบิล (billId)'];
+
+function bkNo(book,d,run){
+  const yy=String((d.getFullYear()+543)%100).padStart(2,'0');
+  const mm=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0');
+  return 'BK'+String(book).padStart(2,'0')+yy+mm+dd+'/'+String(run).padStart(3,'0');
+}
+function exportBK(){
+  if(!ROWS.length){ toast('ยังไม่มีข้อมูล','warning'); return; }
+  const docD=dOf($('fDocDate').value), shipD=dOf($('fShipDate').value);
+  if(!docD){ toast('ใส่วันที่เอกสารก่อน','warning'); return; }
+  const book=$('fBook').value||'08', wh=$('fWh').value, dept=$('fDept').value||'SP01';
+  let run=Math.max(1,parseInt($('fRun').value)||1);
+
+  const book_rows=[], miss_rows=[];
+  const brs=[...new Set(ROWS.map(r=>r.br))];
+
+  for(const b of brs){
+    const cfg=brCfg(b);
+    const list=ROWS.filter(r=>r.br===b && r.sel && r.bookQty>0 && r.p);
+    if(list.length){
+      const no=bkNo(book,docD,run++);
+      for(const r of list){
+        book_rows.push({
+          'วันที่เอกสาร':thDate(docD), 'เลขที่เอกสาร':no, 'รหัสลูกหนี้':String(cfg.cust),
+          'ส่วนลดท้ายบิล':'', 'รหัสสาขา':'0', 'รหัสแผนก':dept, 'รหัสโครงการ':'0',
+          'รหัสพนักงานขาย':String(cfg.sale), 'หมายเหตุ':cfg.note,
+          'วันที่ส่งของ':shipD?thDate(shipD):thDate(docD),
+          'รหัสซื้อขาย':String(r.p.code[r.lv]||''), 'จำนวน':r.bookQty, 'แถม':0,
+          'ราคาต่อหน่วย':r.price, 'ส่วนลดต่อหน่วย':'', 'น้ำหนักต่อหน่วย':'',
+          'เลขล็อต':'', 'เลขกำกับ':'', 'ตำแหน่งเก็บ':wh, 'วันที่คีย์':ceDate(docD),
+          'ชื่อร้าน':cfg.shop, 'ชื่อสินค้า':r.p.name,
+          'ยอดรวม':Math.round(r.bookQty*r.price*100)/100, 'เลขบิล (billId)':r.docs.join(',')
+        });
+      }
+    }
+  }
+  /* ชีท "ไม่ได้ของ" — เอาเฉพาะตัวที่ต้องตามต่อ (จองครบไม่ต้องมาอยู่ตรงนี้ เพราะอยู่ในใบจองแล้ว) */
+  const MISS_ST = ['partial','nostock','nomatch','noprod'];
+  for(const r of ROWS){
+    if(MISS_ST.indexOf(r.st)<0) continue;
+    miss_rows.push({
+      'สาขา':r.br, 'ใบขอเบิก':r.docs.join(', '), 'รหัส SMR':String(r.item||''),
+      'ชื่อสินค้า (SMR)':r.name, 'หน่วย':r.unit,
+      'ขอ':r.reqQty,
+      // ยืนยันว่าเราไม่มีขาย = ส่งไปไม่ได้แน่นอน → ขาดเท่าที่ขอ · ส่วน "จับสินค้าไม่ได้" ยังไม่รู้ เว้นว่าง
+      'ได้แล้ว': r.p?Math.round(r.gotQty*100)/100 : (r.st==='noprod'?0:''),
+      'ขาด'   : r.p?r.shortQty : (r.st==='noprod'?r.reqQty:''),
+      'สินค้าของเรา':r.p?r.p.name:'', 'บาร์โค้ด':r.p?String(r.p.code[r.lv]||''):'',
+      'หน่วยเรา':r.p?(r.p.unit[r.lv]||r.lv):'',
+      'Stock W1 (ลัง.ชิ้น)':r.p?stockText(r.w1raw):'', 'W1 จองได้':r.p?r.w1qty:'',
+      'จองในใบนี้': (r.sel && r.bookQty>0) ? r.bookQty : 0,
+      'สถานะ':ST_LABEL[r.st][0], 'จับด้วย':r.how,
+      'ต้องตรวจ': r.st==='noprod' ? 'ยืนยันแล้วว่าเราไม่มีสินค้านี้ขาย'
+                : r.conflict ? ('บาร์โค้ดขัดกับ '+r.conflict)
+                : (r.needReview?'จับด้วยชื่อ — ยืนยันสินค้าก่อน':'')
+    });
+  }
+  if(!book_rows.length && !miss_rows.length){ toast('ไม่มีรายการให้ export','warning'); return; }
+
+  const wb=XLSX.utils.book_new();
+  const ws1=XLSX.utils.json_to_sheet(book_rows.length?book_rows:[Object.fromEntries(BK_COLS.map(c=>[c,'']))],{header:BK_COLS});
+  ws1['!cols']=BK_COLS.map(c=>({wch:Math.max(11,Math.min(34,c.length+6))}));
+  XLSX.utils.book_append_sheet(wb,ws1,'ใบจองสินค้า');
+  const ws2=XLSX.utils.json_to_sheet(miss_rows);
+  ws2['!cols']=[{wch:10},{wch:22},{wch:12},{wch:38},{wch:8},{wch:7},{wch:9},{wch:7},{wch:32},{wch:16},{wch:10},{wch:15},{wch:10},{wch:11},{wch:15},{wch:14},{wch:34}];
+  XLSX.utils.book_append_sheet(wb,ws2,'ไม่ได้ของ');
+
+  const fn='ใบจอง-SMR-'+ceDate(docD).replace(/\//g,'-')+'.xlsx';
+  XLSX.writeFile(wb,fn);
+  toast('Export แล้ว · ใบจอง '+book_rows.length+' แถว · ไม่ได้ของ '+miss_rows.length+' แถว','success');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   โหมด B : แท็บ "สินค้าส่งตาม" → ใบจอง W4
+   ต่างจากโหมด A: ไม่เทียบบิล · จองตามจำนวนที่ขอ · ไม่มี Stock ก็ยังขึ้นใบจอง
+   ══════════════════════════════════════════════════════════════════ */
+let SONG=[], ROWS2=[], MODE='A';
+let PICKER_MAP={}, PICKER_ORD={};       // CAT GROUP (normalize) → คนจัด · คน → ลำดับกลุ่ม
+const NOPICKER='⚠️ ไม่ระบุคนจัด';
+const WH_ALL=['W4','W1','C4'];      // คลังที่เอามาเทียบกันในโหมดส่งตาม
+
+/* ตารางคนจัดคลัง W4 — A=CAT GROUP · B=ลำดับ · C=ชื่อคน (แหล่งเดียวกับแอป Pre-order Picker)
+   ชีทหลักยังไม่แชร์เมื่อไหร่ ให้ตกไปใช้ชีทเดิม (เนื้อหาเดียวกัน) อัตโนมัติ */
+const normCat = s => String(s||'').normalize('NFC').replace(/\s+/g,'').toLowerCase();
+async function _fetchPicker(sheetId,tab){
+  try{
+    const rows=await fetchCsvByName(sheetId,tab,'select A,B,C');
+    const map={}, ord={};
+    for(let i=1;i<rows.length;i++){
+      const cat=clean(rows[i][0]), grp=parseInt(rows[i][1])||99, who=clean(rows[i][2]);
+      const k=normCat(cat); if(!k||!who) continue;
+      if(!(k in map)) map[k]={who,grp};
+      if(!(who in ord) || grp<ord[who]) ord[who]=grp;
+    }
+    return Object.keys(map).length ? {map,ord} : null;   // 0 หมวด = ชีทยังไม่แชร์ (gviz คืนหน้า login)
+  }catch(e){ return null; }
+}
+async function loadPickerMap(){
+  let r=await _fetchPicker(CFG.pickerSheetId,CFG.pickerTab);
+  if(!r) r=await _fetchPicker(CFG.pickerFbSheetId,CFG.pickerFbTab);
+  if(r){ PICKER_MAP=r.map; PICKER_ORD=r.ord; }
+  return Object.keys(PICKER_MAP).length;
+}
+/* v2.4 (19/09/2026): ตารางคนจัด W4 เปลี่ยนจาก CAT GROUP → CAT VENDOR — หา vendor ก่อน ไม่เจอค่อยถอยไปหมวด (ชีทเดียวกับ Pre-order Picker v4.74) */
+const pickerOf = (g,v) => (PICKER_MAP[normCat(v)]||PICKER_MAP[normCat(g)]||{}).who || '';
+const pickerGrp = w => (w in PICKER_ORD) ? PICKER_ORD[w] : 999;
+
+function setMode(m){
+  MODE=m;
+  for(const k of ['A','B','C']){
+    $('tab'+k).classList.toggle('active',m===k);
+    $('mode'+k).style.display = m===k?'':'none';
+  }
+  if(m==='C') renderC();
+  window.scrollTo({top:0});
+}
+/* โหมดส่งตาม: จองเป็น "ลัง" ทั้งหมด (ผู้ใช้สั่ง 2026-08-08)
+   ถึงจะจับได้ด้วยบาร์โค้ดชิ้น/แพ็ค ก็ให้ใช้บาร์โค้ดลังของสินค้าตัวนั้นแทน
+   ⚠️ จำนวนใช้เลขเดิมจากชีท ไม่แปลงหน่วย (ยืนยันกับผู้ใช้แล้ว — เลขที่ SMR สั่งเป็นลังอยู่แล้ว) */
+function lvCS(p){ for(const l of LV) if(p.code[l]) return l; return 'CS'; }
+
+async function loadSongtam(){
+  showSpin('กำลังโหลดชีทสินค้าส่งตาม…');
+  try{
+    const jobs=[fetchWorkbook(CFG.smrSheetId)];
+    if(!PRODS.length){                       // ยังไม่เคยโหลดสินค้า/WMS ในเซสชันนี้
+      jobs.push(fetchCsv(CFG.wmsSheetId,CFG.wmsGid));
+      jobs.push(fetchCsv(CFG.stockSheetId,CFG.stockGid,'select '+CFG.stockCols));
+    }
+    const res=await Promise.all(jobs);
+    SMR_WB=res[0];
+    if(res[1]){ showSpin('กำลังสร้างดัชนีสินค้า…'); buildWms(res[1]); buildStock(res[2]); }
+    const songRows = SMR_WB[CFG.songtamTab];
+    if(!songRows) throw new Error('ไม่พบแท็บ "'+CFG.songtamTab+'" ในชีท (มีแท็บ: '+Object.keys(SMR_WB).join(', ')+')');
+    res[0]=songRows;
+    const nCat=await loadPickerMap();
+    if(!nCat) toast('⚠️ อ่านตารางคนจัดไม่ได้ — ใบจัดจะรวมเป็นใบเดียว','warning');
+    parseSongtam(res[0]);
+    if(!SONG.length) throw new Error('ไม่พบรายการในแท็บ "สินค้าส่งตาม"');
+    await loadOvr();
+    matchB(); computeB();
+    $('statsB').style.display=''; $('fbarB').style.display=''; $('tblWrapB').style.display='';
+    toast('โหลดสำเร็จ · สินค้าส่งตาม '+SONG.length+' รายการ','success');
+  }catch(e){ console.error(e); toast('❌ '+e.message,'error'); }
+  finally{ hideSpin(); }
+}
+
+/* แถวเป็นรูปแบบ "รหัส : ชื่อสินค้า" แต่ ⚠️ บางแถวไม่มี " : " คั่น (เจอจริง 7 แถว)
+   → ตัดเลขนำหน้าเป็นรหัส ที่เหลือเป็นชื่อ · รหัสซ้ำแต่ชื่อคนละตัวให้แยกแถว (เจอจริง 25722041 รสหมู 40ก/80ก) */
+function parseSongtam(rows){
+  SONG=[];
+  const seen=new Map();
+  for(let i=1;i<rows.length;i++){
+    const raw=clean(rows[i][0]); if(!raw) continue;
+    const m=raw.match(/^\s*(\d+)\s*:?\s*(.*)$/); if(!m) continue;
+    const item=m[1], name=clean(m[2]); if(!name) continue;
+    const qty=num(rows[i][1]);
+    const k=item+'|'+name;
+    if(seen.has(k)) { seen.get(k).qty+=qty; continue; }
+    const o={ br:'ส่งตาม', item, name, qty };
+    seen.set(k,o); SONG.push(o);
+  }
+}
+
+function matchB(){
+  for(const q of SONG){
+    q.noProd=false; q.conflict='';
+    const ovKey='ส่งตาม|'+q.item;
+    if(OVR[ovKey]===NO_PROD){ q.p=null; q.how='ไม่มีสินค้านี้'; q.score=0; q.noProd=true; continue; }
+    if(OVR[ovKey]){
+      const p=PRODS.find(x=>x.name===OVR[ovKey]);
+      if(p){ q.p=p; q.lv=lvCS(p); q.how='ผู้ใช้เลือก'; q.score=1; continue; }
+    }
+    let hit=findByCodes([q.item]);                       // รหัส SMR ตรงกับบาร์โค้ดเราเลย
+    if(hit) q.how='รหัส SMR';
+    else{ const bcs=WMS.get(q.item)||[]; hit=findByCodes(bcs); if(hit) q.how='WMS บาร์โค้ด'; }
+    if(hit){ q.p=hit.p; q.lv=lvCS(hit.p); q.score=1; }   // ไม่ใช้ hit.lv — บังคับลัง
+    else{
+      const nm=findByName(q.name);
+      if(nm){ q.p=nm.p; q.lv=lvCS(nm.p); q.score=nm.sc;
+              q.how = nm.sc>=0.999?'ชื่อ (ตรงเป๊ะ)':'ชื่อ ('+Math.round(nm.sc*100)+'%)'; }
+      else{ q.p=null; q.lv=null; q.how='ไม่เจอ'; q.score=0; }
+    }
+  }
+}
+
+function computeB(){
+  ROWS2=SONG.map(q=>{
+    const r={ ...q, keys:[q.item] };
+    const pr = q.p?per(q.p,q.lv):1;
+    r.w4raw = q.p?q.p.w4raw:''; r.w4pc = q.p?q.p.w4:0; r.w4qty = q.p?Math.floor(q.p.w4/pr):0;
+    r.w1raw = q.p?q.p.w1raw:''; r.w1pc = q.p?q.p.w1:0; r.w1qty = q.p?Math.floor(q.p.w1/pr):0;
+    r.c4raw = q.p?q.p.c4raw:''; r.c4pc = q.p?q.p.c4:0; r.c4qty = q.p?Math.floor(q.p.c4/pr):0;
+    r.needReview = /ชื่อ/.test(q.how) && (q.score||0)<0.999;
+    /* ใบจองใบเดียว เบิกจากคลังที่เลือก (ปกติ W4) — อีกคลังเอาไว้ "ดู" เฉยๆ ว่ายังมีของไหม */
+    const WH=$('bWh').value||'W4';
+    const pcOf=w=>({W4:r.w4pc,W1:r.w1pc,C4:r.c4pc}[w]||0), qtyOf=w=>({W4:r.w4qty,W1:r.w1qty,C4:r.c4qty}[w]||0);
+    r.wh=WH; r.primQty=qtyOf(WH);
+    // คลังที่เหลือที่ยังมีของ — เอาไว้บอกว่า "คลังที่เบิกหมด แต่ Cx ยังมี"
+    const rawOf=w=>({W4:r.w4raw,W1:r.w1raw,C4:r.c4raw}[w]||'');
+    r.altHave = WH_ALL.filter(w=>w!==WH && pcOf(w)>0)
+      .map(w=>({wh:w, qty:qtyOf(w), raw:stockText(rawOf(w)),
+                txt: qtyOf(w)>0 ? qtyOf(w)+' ลัง' : 'เศษ '+stockText(rawOf(w))}));
+    r.alt = r.altHave.map(x=>x.wh).join('/');
+    /* C4 เป็นคลังพี่น้องของ W4 — ถ้าคลังที่เบิกมีไม่พอ แต่ C4 มี = ต้องโอนย้าย C4 → คลังที่เบิกก่อน
+       โอนเท่าที่ขาด แต่ไม่เกินที่ C4 มี */
+    r.xfer = null;
+    if(q.p && WH!=='C4' && r.c4qty>0 && r.qty>r.primQty){
+      r.xfer = { from:'C4', qty: Math.min(r.qty-r.primQty, r.c4qty) };
+    }
+    if(q.noProd)            r.st='noprod';
+    else if(!q.p)           r.st='nomatch';
+    else if(pcOf(WH)>0)     r.st = r.primQty<q.qty ? 'partial' : 'ok';
+    else if(r.altHave.length) r.st='altonly';   // แค่บอกให้รู้ ไม่เปลี่ยนคลังที่เบิก
+    else                    r.st='nostock';
+    r.picker  = q.p ? (pickerOf(q.p.group, q.p.vendor)||NOPICKER) : '';   // คนจัดของคลัง W4 (จาก CAT GROUP)
+    r.bookQty = q.p ? q.qty : 0;             // จองตามที่เค้าสั่ง ไม่หักตาม stock
+    r.sel     = !!q.p && !r.needReview;
+    if(q.p){ const pv=priceOf(q.p,q.lv,$('bStep').value); r.price=pv.v; r.priceSrc=pv.src; }
+    else   { r.price=0; r.priceSrc=''; }
+    return r;
+  });
+  renderCompare(); renderStatsB(); renderB();
+}
+
+/* ⚖️ เทียบ W4 vs W1 — ถ้าเปิดบิลจากคลังเดียว คลังไหนจ่ายของได้มากกว่า
+   คิดต่อรายการ: จ่ายได้ = min(จำนวนที่สั่ง, สต็อกคลังนั้น) แล้วรวมทั้งใบ */
+function calcWh(rows,key){
+  let full=0, part=0, none=0, fill=0, ordered=0, val=0;
+  for(const r of rows){
+    const have = {W4:r.w4qty, W1:r.w1qty, C4:r.c4qty}[key]||0;
+    const f = Math.min(r.qty, have);
+    ordered+=r.qty; fill+=f; val+=f*r.price;
+    if(have>=r.qty) full++; else if(have>0) part++; else none++;
+  }
+  return {full,part,none,fill,ordered,val, pct: ordered?fill/ordered*100:0};
+}
+function renderCompare(){
+  const rows=ROWS2.filter(r=>r.p);
+  if(!rows.length){ $('cmpCard').style.display='none'; return; }
+  $('cmpCard').style.display='';
+  const W={}; WH_ALL.forEach(k=>W[k]=calcWh(rows,k));
+  const best=Math.max(...WH_ALL.map(k=>W[k].fill));
+  const win = WH_ALL.filter(k=>W[k].fill===best).length===WH_ALL.length ? '' : WH_ALL.find(k=>W[k].fill===best);
+  const cur = $('bWh').value||'W4';
+  const box=(k)=>{
+    const d=W[k], best=win===k;
+    return '<div style="flex:1;min-width:220px;border:2px solid '+(best?'var(--success)':'var(--border)')
+      +';border-radius:var(--radius-md);padding:12px 14px;background:'+(best?'rgba(46,204,113,.07)':'transparent')+'">'
+      +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+        +'<b style="font-size:16px">คลัง '+k+'</b>'
+        +(best?'<span class="badge badge-ok">ได้มากกว่า</span>':'')
+        +(cur===k?'<span class="badge badge-gold" style="background:rgba(201,168,76,.2)">ใช้อยู่</span>':'')+'</div>'
+      +'<div style="font-size:26px;font-weight:700;line-height:1.1;color:'+(best?'var(--success)':'var(--text)')+'">'
+        +fmt(d.fill)+' <span style="font-size:13px;font-weight:400;color:var(--muted)">/ '+fmt(d.ordered)+' ลัง</span></div>'
+      +'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">จ่ายได้ '+d.pct.toFixed(1)+'% ของที่สั่ง · มูลค่า '+fmt(Math.round(d.val))+' บาท</div>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px">'
+        +'<span class="badge badge-ok">ครบ '+d.full+'</span>'
+        +'<span class="badge badge-warn">ไม่พอ '+d.part+'</span>'
+        +'<span class="badge badge-danger">ไม่มี '+d.none+'</span></div>'
+      +'<button class="btn btn-outline btn-sm" style="margin-top:9px" onclick="useWh(\''+k+'\')">ใช้คลัง '+k+' เปิดบิล</button>'
+      +'</div>';
+  };
+  const rest=WH_ALL.filter(k=>k!==win).sort((a,b)=>W[b].fill-W[a].fill);
+  const second=rest.length?W[rest[0]].fill:0;
+  const verdict = !win
+    ? '<b>เท่ากันทุกคลัง</b> — จ่ายได้ '+fmt(W.W4.fill)+' ลัง'
+    : '👉 เปิดบิลจาก <b style="color:var(--success)">คลัง '+win+'</b> ได้ของมากที่สุด — '
+      +fmt(W[win].fill)+' ลัง (ครบ '+W[win].full+' รายการ) มากกว่าอันดับ 2 (คลัง '+rest[0]+') <b>'+fmt(W[win].fill-second)+' ลัง</b>';
+  $('cmpBody').innerHTML =
+     '<div style="display:flex;gap:12px;flex-wrap:wrap">'+WH_ALL.map(box).join('')+'</div>'
+    +'<div style="margin-top:10px;padding:9px 12px;border-radius:var(--radius-sm);background:var(--warn-bg);font-size:13px">'+verdict
+    +'<div style="font-size:11.5px;color:var(--muted);margin-top:3px">นับเฉพาะ '+rows.length+' รายการที่จับสินค้าได้ · "ครบ" = คลังนั้นมีพอตามจำนวนที่สั่ง</div></div>';
+}
+function useWh(k){
+  $('bWh').value=k; computeB();
+  toast('เปลี่ยนเป็นเปิดบิลจากคลัง '+k+' แล้ว','success');
+}
+
+function stLab(r){
+  const W=r.wh||'W4', O=r.alt||'W1';
+  return { ok:['มีของ '+W,'badge-ok'], partial:[W+' ไม่พอ','badge-warn'],
+           altonly:[W+' หมด · มีที่ '+(O||'?'),'badge-info'], nostock:['ไม่มีทุกคลัง','badge-danger'],
+           nomatch:['หาบาร์โค้ดไม่เจอ','badge-danger'], noprod:['เราไม่มีสินค้านี้','badge-mut'] }[r.st] || ['-','badge-mut'];
+}
+let statFilterB='';
+const WHNOW=()=>$('bWh').value||'W4';
+const ALTNOW=()=>WHNOW()==='W1'?'W4':'W1';
+function renderStatsB(){
+  const c={ok:0,partial:0,altonly:0,nostock:0,nomatch:0,noprod:0};
+  for(const r of ROWS2) c[r.st]++;
+  const rev=ROWS2.filter(r=>r.needReview).length;
+  // นับฐานเดียวกับชีท "โอนย้าย C4" = เฉพาะที่ติ๊กลงใบจองแล้ว (ยังไม่ยืนยันสินค้า = ยังไม่ต้องโอน)
+  const xf=ROWS2.filter(r=>r.xfer&&r.sel&&r.bookQty>0); const nXfer=xf.length, qXfer=xf.reduce((a,r)=>a+r.xfer.qty,0);
+  const sel=ROWS2.filter(r=>r.sel&&r.bookQty>0).length;
+  const cards=[
+    ['','ทั้งหมด',ROWS2.length,'ติ๊กลงใบจอง '+sel,'mut'],
+    ['ok','มีของ '+WHNOW(),c.ok,(c.partial?'+ ไม่พอ '+c.partial:''),'ok'],
+    ['altonly',WHNOW()+' หมด · คลังอื่นมี',c.altonly,'ยังอยู่ในใบจอง '+WHNOW(),'warn'],
+    ['nostock','ไม่มีทุกคลัง',c.nostock,'ยังขึ้นใบจอง '+WHNOW(),'dgr'],
+    ['nomatch','หาบาร์โค้ดไม่เจอ',c.nomatch,(c.noprod?'+ ไม่มีขาย '+c.noprod:'ลงหน้า 2'),'dgr'],
+    ['xfer','🔁 ต้องโอนจาก C4',nXfer,(nXfer?'รวม '+fmt(qXfer)+' ลัง':''),'warn'],
+    ['review','ต้องตรวจก่อน',rev,'จับด้วยชื่อ','warn'],
+  ];
+  $('statsB').innerHTML = cards.map(([k,l,v,s,cl])=>
+    '<div class="stat-card '+cl+(statFilterB===k?' on':'')+'" onclick="setStatB(\''+k+'\')">'
+    +'<div class="s-label">'+l+'</div><div class="s-value">'+v+'</div>'
+    +(s?'<div class="s-sub">'+s+'</div>':'')+'</div>').join('');
+}
+function setStatB(k){ statFilterB=(statFilterB===k?'':k); renderStatsB(); renderB(); }
+function visibleB(){
+  const q=clean($('bSearch').value).toLowerCase();
+  return ROWS2.filter(r=>{
+    if(statFilterB==='review'){ if(!r.needReview) return false; }
+    else if(statFilterB==='xfer'){ if(!(r.xfer&&r.sel&&r.bookQty>0)) return false; }
+    else if(statFilterB && r.st!==statFilterB) return false;
+    if(!q) return true;
+    return (r.name+' '+r.item+' '+(r.p?r.p.name:'')).toLowerCase().indexOf(q)>=0;
+  });
+}
+function renderB(){
+  const rows=visibleB();
+  const nRev=rows.filter(r=>r.needReview&&r.p).length;
+  const b=$('btnConfirmAllB');
+  if(b){ b.style.display=nRev?'':'none'; b.textContent='✓ ยืนยันที่เห็นทั้งหมด ('+nRev+')'; }
+  if(!rows.length){ $('tbodyB').innerHTML='<tr class="empty-row"><td colspan="16">ไม่มีรายการ</td></tr>'; return; }
+  $('tbodyB').innerHTML = rows.map(r=>{
+    const i=ROWS2.indexOf(r); const [lab,cls]=stLab(r);
+    return '<tr class="st-'+r.st+'">'
+      +'<td>'+(r.p?'<input type="checkbox" class="chk" '+(r.sel?'checked':'')+' onchange="ROWS2['+i+'].sel=this.checked;renderStatsB()">':'')+'</td>'
+      +'<td class="code">'+esc(r.item)+'</td>'
+      +'<td><div class="pname" title="'+esc(r.name)+'">'+esc(r.name)+'</div></td>'
+      +'<td class="num"><b>'+fmt(r.qty)+'</b></td>'
+      +'<td><div class="ourname" title="'+esc(r.p?r.p.name:'')+'">'+(r.p?esc(r.p.name)
+          :(r.st==='noprod'?'<span style="color:var(--muted)">— เราไม่มีขาย —</span>':'<span style="color:var(--danger)">— ไม่เจอ —</span>'))+'</div>'
+        +'<div style="display:flex;gap:4px;margin-top:2px;flex-wrap:wrap">'
+        +(r.needReview&&r.p?'<button class="btn btn-ok btn-sm" onclick="confirmMatchB('+i+')">✓ ถูกแล้ว</button>':'')
+        +'<button class="btn btn-outline btn-sm" onclick="openPickB('+i+')">🔎 เลือกเอง</button></div></td>'
+      +'<td style="font-size:11.5px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.p?r.p.vendor:'')+'">'
+        +(r.p?esc(r.p.vendor||'-')+'<div style="color:var(--muted)">'+esc(r.p.brand||'-')+'</div>':'-')+'</td>'
+      +'<td style="font-size:11.5px;white-space:nowrap">'+(r.p?(r.picker===NOPICKER
+          ?'<span class="badge badge-warn">ไม่ระบุ</span>'
+          :'<span class="badge badge-info">'+esc(r.picker)+'</span>')
+          +'<div style="color:var(--muted);max-width:130px;overflow:hidden;text-overflow:ellipsis">'+esc(r.p.group||'-')+'</div>':'-')+'</td>'
+      +'<td class="code">'+(r.p?esc(r.p.code[r.lv]||''):'')+(r.p?'<div style="font-size:10px;color:var(--muted)">'+esc(r.p.unit[r.lv]||r.lv)+'</div>':'')+'</td>'
+      +'<td class="num">'+(r.p?esc(stockText(r.w4raw))+'<div style="font-size:10px;color:var(--muted)">≈'+fmt(r.w4qty)+' ลัง</div>':'-')+'</td>'
+      +'<td class="num">'+(r.p?esc(stockText(r.w1raw))+'<div style="font-size:10px;color:var(--muted)">≈'+fmt(r.w1qty)+' ลัง</div>':'-')+'</td>'
+      +'<td class="num">'+(r.p?esc(stockText(r.c4raw))+'<div style="font-size:10px;color:var(--muted)">≈'+fmt(r.c4qty)+' ลัง</div>':'-')+'</td>'
+      +'<td class="num">'+(r.p?'<input type="number" class="qty-in" value="'+r.bookQty+'" min="0" step="1" onchange="setQtyB('+i+',this.value)">':'-')+'</td>'
+      +'<td class="num">'+(r.p?(r.price>0?fmt(r.price):'<span style="color:var(--danger)">ไม่มีราคา</span>'):'-')
+        +(r.priceSrc==='CC03'?'<div style="font-size:10px;color:var(--warning)">ใช้ CC03</div>':'')+'</td>'
+      +'<td class="num">'+(r.p?fmt(r.bookQty*r.price):'-')+'</td>'
+      +'<td><span class="badge '+cls+'">'+lab+'</span>'
+        +(r.st==='altonly'?'<div style="font-size:10px;color:var(--info);margin-top:2px">'
+            +r.altHave.map(x=>'มีที่ '+esc(x.wh)+' '+esc(x.txt)).join('<br>')+'</div>':'')
+        +(r.xfer?'<div style="margin-top:3px"><span class="badge badge-info">🔁 โอนจาก '+esc(r.xfer.from)+' '+fmt(r.xfer.qty)+' ลัง</span></div>':'')
+        +(r.needReview?'<div style="margin-top:2px"><span class="badge badge-warn">⚠️ ต้องตรวจ</span></div>':'')+'</td>'
+      +'<td><span class="badge '+(/ชื่อ/.test(r.how)?'badge-warn':/ไม่เจอ/.test(r.how)?'badge-danger':'badge-info')+'">'+esc(r.how)+'</span></td>'
+      +'</tr>';
+  }).join('');
+}
+function setQtyB(i,v){ ROWS2[i].bookQty=Math.max(0,Math.round(num(v))); renderB(); }
+function setAllSelB(on){ for(const r of visibleB()) if(r.p) r.sel=on; $('chkAllB').checked=on; renderB(); renderStatsB(); }
+function confirmMatchB(i){
+  const r=ROWS2[i]; if(!r||!r.p) return;
+  OVR['ส่งตาม|'+r.item]=r.p.name; persistOvr(); matchB(); computeB();
+  toast('ยืนยันแล้ว — '+r.p.name,'success');
+}
+function confirmAllShownB(){
+  const list=visibleB().filter(r=>r.needReview&&r.p);
+  if(!list.length){ toast('ไม่มีรายการที่ต้องยืนยัน','info'); return; }
+  if(!confirm('ยืนยันว่าจับสินค้าถูกแล้ว '+list.length+' รายการ?\n\n'
+      +list.slice(0,8).map(r=>'• '+r.name+'\n   → '+r.p.name).join('\n')
+      +(list.length>8?'\n… และอีก '+(list.length-8)+' รายการ':''))) return;
+  for(const r of list) OVR['ส่งตาม|'+r.item]=r.p.name;
+  persistOvr(); matchB(); computeB();
+  toast('ยืนยัน '+list.length+' รายการแล้ว','success');
+}
+
+/* ใบจัด — แตกรายการที่จะจองออกตามคนจัด (CAT GROUP → คน)
+   เรียงในใบ: CAT VENDOR → BRAND → SIZE → จำนวนมากไปน้อย → ชื่อ (เหมือน Pre-order Picker) */
+function buildPickSheets(sel){
+  const g={};
+  for(const r of sel){
+    const w=r.picker||NOPICKER;
+    (g[w]||(g[w]={picker:w, grp:(w===NOPICKER?1000:pickerGrp(w)), rows:[]})).rows.push(r);
+  }
+  const cmp=(a,b)=> String(a.p.vendor||'~').localeCompare(String(b.p.vendor||'~'),'th')
+                 || String(a.p.brand ||'~').localeCompare(String(b.p.brand ||'~'),'th')
+                 || String(a.p.size  ||'~').localeCompare(String(b.p.size  ||'~'),'th')
+                 || (b.bookQty-a.bookQty)
+                 || String(a.p.name||'').localeCompare(String(b.p.name||''),'th');
+  return Object.values(g).map(x=>({...x, rows:x.rows.sort(cmp)}))
+    .sort((a,b)=> a.grp-b.grp || String(a.picker).localeCompare(String(b.picker),'th'));
+}
+// ชื่อชีท Excel ห้ามเกิน 31 ตัว / ห้ามซ้ำ / ห้ามมี : \ / ? * [ ]
+function sheetName(name,used){
+  let s=String(name).replace(/[:\\\/?*\[\]]/g,' ').trim().slice(0,31)||'Sheet';
+  let n=s, i=2; while(used.has(n)){ n=s.slice(0,28)+'('+(i++)+')'; }
+  used.add(n); return n;
+}
+
+/* Export: ใบจองสินค้า · ไม่มีของ · สินค้าทั้งหมด · + ใบจัด 1 ชีท/คนจัด */
+function exportSongtam(){
+  if(!ROWS2.length){ toast('ยังไม่มีข้อมูล','warning'); return; }
+  const docD=dOf($('bDocDate').value), shipD=dOf($('bShipDate').value);
+  if(!docD){ toast('ใส่วันที่เอกสารก่อน','warning'); return; }
+  const book=$('bBook').value||'08';
+  let run=Math.max(1,parseInt($('bRun').value)||1);
+  const dept=$('bDept').value||'SP01';
+  const cust=$('bCust').value, shop=$('bShop').value, sale=$('bSale').value, note=$('bNote').value;
+
+  /* ใบจองใบเดียว เบิกจาก W4 ทั้งหมด (ผู้ใช้ยืนยัน 08/08) — ของที่ W1 มีแค่โชว์ในหน้า/ชีทสรุป ไม่แยกใบ */
+  const sel=ROWS2.filter(r=>r.p&&r.sel&&r.bookQty>0);
+  const no=bkNo(book,docD,run);
+
+  const bk=[], miss=[], all=[];
+  for(const r of sel){
+    bk.push({ 'วันที่เอกสาร':thDate(docD),'เลขที่เอกสาร':no,'รหัสลูกหนี้':String(cust),
+      'ส่วนลดท้ายบิล':'','รหัสสาขา':'0','รหัสแผนก':dept,'รหัสโครงการ':'0','รหัสพนักงานขาย':String(sale),
+      'หมายเหตุ':note,'วันที่ส่งของ':shipD?thDate(shipD):thDate(docD),
+      'รหัสซื้อขาย':String(r.p.code[r.lv]||''),'จำนวน':r.bookQty,'แถม':0,
+      'ราคาต่อหน่วย':r.price,'ส่วนลดต่อหน่วย':'','น้ำหนักต่อหน่วย':'','เลขล็อต':'','เลขกำกับ':'',
+      'ตำแหน่งเก็บ':r.wh,'วันที่คีย์':ceDate(docD),'ชื่อร้าน':shop,'ชื่อสินค้า':r.p.name,
+      'ยอดรวม':Math.round(r.bookQty*r.price*100)/100,'เลขบิล (billId)':'สินค้าส่งตาม' });
+  }
+  for(const r of ROWS2){
+    if(!r.p){
+      miss.push({ 'รหัส SMR':String(r.item),'ชื่อสินค้า (SMR)':r.name,'จำนวนสั่ง':r.qty,
+        'สถานะ':stLab(r)[0],'หมายเหตุ': r.st==='noprod'?'ยืนยันแล้วว่าเราไม่มีสินค้านี้ขาย':'หาบาร์โค้ด/ชื่อสินค้าที่ตรงไม่ได้' });
+    }
+    all.push({ 'Vendor':r.p?r.p.vendor:'', 'Brand':r.p?r.p.brand:'',
+      'ชื่อสินค้า':r.p?r.p.name:'', 'จำนวนสั่ง':r.qty,
+      'Stock W4 (ลัง.ชิ้น)':r.p?stockText(r.w4raw):'', 'Stock W1 (ลัง.ชิ้น)':r.p?stockText(r.w1raw):'',
+      'Stock C4 (ลัง.ชิ้น)':r.p?stockText(r.c4raw):'',
+      'ชื่อสินค้า (SMR)':r.name, 'รหัส SMR':String(r.item),
+      'คลังอื่นที่มีของ':r.p?(r.altHave.map(x=>x.wh+' '+x.txt).join(' · ')||'-'):'',
+      'สถานะ':stLab(r)[0] });
+  }
+  // หน้า "สินค้าทั้งหมด" เรียงตามชื่อ Vendor แล้วค่อย Brand / ชื่อสินค้า (ผู้ใช้สั่ง)
+  all.sort((a,b)=> (a.Vendor||'zzz').localeCompare(b.Vendor||'zzz','th')
+                || (a.Brand||'').localeCompare(b.Brand||'','th')
+                || (a['ชื่อสินค้า']||'').localeCompare(b['ชื่อสินค้า']||'','th'));
+  const wb=XLSX.utils.book_new(); const usedNames=new Set(['ใบจองสินค้า','ไม่มีของ','สินค้าทั้งหมด']);
+  const ws1=XLSX.utils.json_to_sheet(bk.length?bk:[Object.fromEntries(BK_COLS.map(c=>[c,'']))],{header:BK_COLS});
+  ws1['!cols']=BK_COLS.map(c=>({wch:Math.max(11,Math.min(34,c.length+6))}));
+  XLSX.utils.book_append_sheet(wb,ws1,'ใบจองสินค้า');
+  const ws2=XLSX.utils.json_to_sheet(miss.length?miss:[{'รหัส SMR':'','ชื่อสินค้า (SMR)':'','จำนวนสั่ง':'','สถานะ':'','หมายเหตุ':''}]);
+  ws2['!cols']=[{wch:12},{wch:46},{wch:10},{wch:18},{wch:36}];
+  XLSX.utils.book_append_sheet(wb,ws2,'ไม่มีของ');
+  const ws3=XLSX.utils.json_to_sheet(all);
+  ws3['!cols']=[{wch:32},{wch:20},{wch:36},{wch:10},{wch:17},{wch:17},{wch:17},{wch:44},{wch:12},{wch:20},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws3,'สินค้าทั้งหมด');
+
+  /* ── ชีทโอนย้าย: ตัวที่คลังที่เบิกมีไม่พอ แต่ C4 มี → ต้องโอน C4 เข้ามาก่อนถึงจะจ่ายของได้ ── */
+  const xf=ROWS2.filter(r=>r.p && r.xfer && r.sel && r.bookQty>0)
+    .sort((a,b)=> String(a.p.vendor||'~').localeCompare(String(b.p.vendor||'~'),'th')
+               || String(a.p.name||'').localeCompare(String(b.p.name||''),'th'));
+  if(xf.length){
+    const wh0=$('bWh').value||'W4';
+    const xrows=xf.map(r=>({
+      'โอนจาก':'C4', 'โอนเข้า':wh0,
+      'บาร์โค้ด':String(r.p.code[r.lv]||''), 'หน่วย':'CS', 'สินค้า':r.p.name,
+      'จำนวนที่ต้องโอน (ลัง)':r.xfer.qty,
+      'SMR สั่ง (ลัง)':r.qty, ['มีที่ '+wh0]:r.primQty, 'Stock C4 (ลัง.ชิ้น)':stockText(r.c4raw),
+      'Vendor':r.p.vendor||'', 'Brand':r.p.brand||'', 'คนจัด':r.picker||'' }));
+    const wsX=XLSX.utils.json_to_sheet(xrows);
+    wsX['!cols']=[{wch:9},{wch:9},{wch:16},{wch:7},{wch:38},{wch:19},{wch:13},{wch:11},{wch:17},{wch:30},{wch:18},{wch:12}];
+    XLSX.utils.book_append_sheet(wb,wsX,sheetName('โอนย้าย C4',usedNames));
+  }
+
+  /* ── ใบจัด: 1 ชีท/คนจัด (รูปแบบเดียวกับแอป Pre-order Picker) ── */
+  for(const g of buildPickSheets(sel)){
+    const title='ใบจัดสินค้าส่งตาม (ลัง) · คนจัด '+g.picker+' · คลัง '+($('bWh').value||'W4')
+               +' · '+g.rows.length+' รายการ · '+thDate(docD);
+    const aoa=[[title],['บาร์โค้ด','หน่วย','สินค้า','จำนวน','สต็อก'],
+      ...g.rows.map(r=>[String(r.p.code[r.lv]||'').slice(-6), 'CS', r.p.name, r.bookQty, r.primQty])];
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:10},{wch:7},{wch:38},{wch:8},{wch:9}];
+    for(let i=0;i<g.rows.length;i++){ const c=ws['A'+(i+3)]; if(c){ c.t='s'; c.z='@'; } }   // บาร์โค้ดเป็นข้อความ 0 นำหน้าไม่หาย
+    XLSX.utils.book_append_sheet(wb,ws,sheetName('จัด '+g.picker,usedNames));
+  }
+  XLSX.writeFile(wb,'ใบจอง-สินค้าส่งตาม-'+ceDate(docD).replace(/\//g,'-')+'.xlsx');
+  const nPick=buildPickSheets(sel).length;
+  toast('Export แล้ว · '+no+' '+bk.length+' แถว · ใบจัด '+nPick+' คน'+(xf.length?' · ต้องโอนจาก C4 '+xf.length+' รายการ':'')+' · ไม่มีของ '+miss.length,'success');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   โหมด C : ฟอร์มเช็คสินค้าขาด แยกตามสาขา (ส่งให้ร้านค้า)
+   ใช้ข้อมูลชุดเดียวกับโหมด A (ขอ − ได้ = ขาด) แค่มองคนละมุม + ออกคนละฟอร์ม
+   ══════════════════════════════════════════════════════════════════ */
+let cBrFilter='';
+const shortRows = () => ROWS.filter(r=>r.st!=='full' && r.reqQty>0);
+
+function renderC(){
+  const rows=shortRows();
+  if(!rows.length){ $('statsC').style.display='none'; $('fbarC').style.display='none';
+    $('tblWrapC').style.display='none'; return; }
+  $('statsC').style.display=''; $('fbarC').style.display=''; $('tblWrapC').style.display='';
+
+  const byBr={};
+  for(const r of rows){ const b=byBr[r.br]||(byBr[r.br]={n:0,q:0}); b.n++; b.q+=(r.p?r.shortQty:r.reqQty); }
+  const brs=Object.keys(byBr).sort((a,b)=>byBr[b].n-byBr[a].n);
+
+  $('statsC').innerHTML =
+    '<div class="stat-card mut'+(cBrFilter?'':' on')+'" onclick="setCBr(\'\')">'
+    +'<div class="s-label">ทุกสาขา</div><div class="s-value">'+rows.length+'</div>'
+    +'<div class="s-sub">'+brs.length+' สาขา · ขาดรวม '+fmt(rows.reduce((a,r)=>a+(r.p?r.shortQty:r.reqQty),0))+'</div></div>'
+    +'<div class="stat-card dgr'+(cBrFilter==='__NO__'?' on':'')+'" onclick="setCBr(\'__NO__\')">'
+    +'<div class="s-label">⚠️ จับสินค้าไม่ได้</div><div class="s-value">'+rows.filter(r=>!r.p).length+'</div>'
+    +'<div class="s-sub">'+(rows.some(r=>!r.p)?'ต้องเช็คมือว่าส่งไปหรือยัง':'จับได้ครบทุกรายการ')+'</div></div>'
+    + brs.map(b=>'<div class="stat-card warn'+(cBrFilter===b?' on':'')+'" onclick="setCBr(\''+esc(b)+'\')">'
+        +'<div class="s-label">'+esc(b)+'</div><div class="s-value">'+byBr[b].n+'</div>'
+        +'<div class="s-sub">ขาด '+fmt(byBr[b].q)+' หน่วย</div></div>').join('');
+  $('cBrChips').innerHTML='';
+
+  const q=clean($('cSearch').value).toLowerCase();
+  const show=rows.filter(r=>(cBrFilter==='__NO__' ? !r.p : (!cBrFilter||r.br===cBrFilter))
+    && (!q || (r.name+' '+(r.item||'')+' '+(r.p?r.p.name:'')).toLowerCase().indexOf(q)>=0))
+    .sort((a,b)=> String(a.br).localeCompare(String(b.br),'th') || String(a.name).localeCompare(String(b.name),'th'));
+
+  $('tbodyC').innerHTML = show.length ? show.map(r=>
+     '<tr'+(r.p?'':' class="st-nomatch"')+'>'
+    +'<td style="white-space:nowrap"><span class="badge badge-info">'+esc(r.br)+'</span></td>'
+    +'<td class="code">'+esc(r.item||'-')+'</td>'
+    +'<td><div class="pname" title="'+esc(r.name)+'">'+esc(r.name)+'</div></td>'
+    +'<td>'+esc(r.unit||'')+'</td>'
+    +'<td class="num">'+fmt(r.reqQty)+'</td>'
+    +'<td class="num">'+(r.p?fmt(Math.round(r.gotQty*100)/100):'-')+'</td>'
+    +'<td class="num"><b style="color:var(--danger)">'+fmt(r.p?r.shortQty:r.reqQty)+'</b></td>'
+    +'<td>'+(r.p?'<div class="ourname" title="'+esc(r.p.name)+'">'+esc(r.p.name)+'</div>'
+              :'<span class="badge badge-danger">⚠️ จับสินค้าไม่ได้</span>')+'</td>'
+    +'</tr>').join('') : '<tr class="empty-row"><td colspan="8">ไม่มีรายการ</td></tr>';
+
+  const w=$('cWarn');
+  if(BILL_ONLY.length){ w.style.display='';
+    w.innerHTML='⚠️ บิลมีสาขา <b>'+BILL_ONLY.map(esc).join(' · ')+'</b> ที่ยังไม่มีใบขอเบิก → เทียบให้ไม่ได้ (วางใบขอเบิกของสาขานั้นเพิ่มในแท็บได้เลย)';
+  } else w.style.display='none';
+}
+function setCBr(b){ cBrFilter=b; renderC(); }
+
+/* Export: 1 ชีท/สาขา = ฟอร์มเช็คสินค้าขาด ส่งให้ร้านค้า + ชีทรวมทุกสาขา */
+function exportShortForm(){
+  const rows=shortRows();
+  if(!rows.length){ toast('ยังไม่มีข้อมูล — กดโหลดข้อมูลก่อน','warning'); return; }
+  const d=dOf($('cDate').value)||new Date(), by=clean($('cBy').value);
+  const wb=XLSX.utils.book_new(), used=new Set();
+
+  const all=rows.map(r=>({ 'สาขา':r.br, 'รหัส SMR':String(r.item||''), 'ชื่อสินค้า (SMR)':r.name,
+    'หน่วย':r.unit||'', 'ขอเบิก':r.reqQty, 'ได้แล้ว':r.p?Math.round(r.gotQty*100)/100:'',
+    'ขาด':r.p?r.shortQty:r.reqQty,
+    'ชื่อสินค้าของเรา': r.p ? r.p.name : '⚠️ จับสินค้าไม่ได้' }))
+    .sort((a,b)=> String(a['สาขา']).localeCompare(String(b['สาขา']),'th')
+               || String(a['ชื่อสินค้า (SMR)']).localeCompare(String(b['ชื่อสินค้า (SMR)']),'th'));
+  const wsAll=XLSX.utils.json_to_sheet(all);
+  wsAll['!cols']=[{wch:14},{wch:12},{wch:44},{wch:8},{wch:9},{wch:9},{wch:8},{wch:40}];
+  XLSX.utils.book_append_sheet(wb,wsAll,sheetName('รวมทุกสาขา',used));
+
+  const brs=[...new Set(rows.map(r=>r.br))].sort((a,b)=>String(a).localeCompare(String(b),'th'));
+  for(const b of brs){
+    const list=rows.filter(r=>r.br===b)
+      .sort((x,y)=>String(x.name).localeCompare(String(y.name),'th'));
+    const head=['ลำดับ','รหัสสินค้า','ชื่อสินค้า','หน่วย','ขอเบิก','ได้แล้ว','ขาด','ได้รับครบ ✓','หมายเหตุ','ชื่อสินค้าของเรา'];
+    const aoa=[
+      ['ฟอร์มตรวจสินค้าขาด · สาขา '+b],
+      ['วันที่ '+thDate(d)+(by?'   ผู้ตรวจ/ผู้ส่ง: '+by:'')+'   รวม '+list.length+' รายการ'
+        +(list.filter(x=>!x.p).length?'   ⚠️ จับสินค้าไม่ได้ '+list.filter(x=>!x.p).length+' รายการ (ต้องเช็คมือ)':'')],
+      [],
+      head,
+      ...list.map((r,i)=>[i+1, String(r.item||''), r.name, r.unit||'',
+         r.reqQty, r.p?Math.round(r.gotQty*100)/100:'', r.p?r.shortQty:r.reqQty, '', '',
+         r.p ? r.p.name : '⚠️ จับสินค้าไม่ได้'])
+    ];
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:6},{wch:12},{wch:44},{wch:8},{wch:9},{wch:9},{wch:8},{wch:11},{wch:20},{wch:40}];
+    for(let i=0;i<list.length;i++){ const c=ws['B'+(i+5)]; if(c){ c.t='s'; c.z='@'; } }  // รหัสเป็นข้อความ
+    XLSX.utils.book_append_sheet(wb,ws,sheetName('ขาด '+b,used));
+  }
+  XLSX.writeFile(wb,'ฟอร์มสินค้าขาด-'+ceDate(d).replace(/\//g,'-')+'.xlsx');
+  toast('Export แล้ว · '+brs.length+' สาขา · รวม '+rows.length+' รายการ','success');
+}
+
+/* ═══════════════ INIT ═══════════════ */
+(function init(){
+  const t=new Date(), nx=new Date(t.getTime()+864e5);
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  $('fDocDate').value=iso(t); $('fShipDate').value=iso(nx);
+  $('bDocDate').value=iso(t); $('bShipDate').value=iso(nx); $('cDate').value=iso(t);
+  $('fStep').addEventListener('change',()=>{ if(ROWS.length) compute(); });
+  $('bStep').addEventListener('change',()=>{ if(ROWS2.length) computeB(); });
+  try{ const s=JSON.parse(localStorage.getItem('rattana_session')||'null');
+       if(s&&s.data&&s.exp&&Date.now()<s.exp&&s.data.name){ $('fUser').value=s.data.name; $('cBy').value=s.data.name; } }catch(e){}
+  window.addEventListener('scroll',()=>$('backToTop').classList.toggle('show',window.scrollY>300));
+  $('pickModal').addEventListener('click',e=>{ if(e.target.id==='pickModal') closePick(); });
+})();
+</script>
+</body>
+</html>
