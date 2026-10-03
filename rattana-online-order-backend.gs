@@ -1,7 +1,63 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.57: 💝 ตัดคอลัมน์ "ปลายทาง" ออกจากแท็บบริจาค (Surat 03/10: "ปลายทางไม่ต้องมี")
+ *          มีแคมเปญเดียว ไม่ต้องแยก · ชีทเก่าที่มีคอลัมน์นี้อยู่แล้ว จะถูกเขียนค่าว่าง — ลบคอลัมน์ทิ้งเองได้
+ *   v2.56: 💝 หลังบ้านแท็บบริจาค (ROO v4.86-4.87) — action donate
+ *          สลิป→Drive · รายการ→แท็บ "บริจาค" (คอลัมน์ชุดเดียวกับ roo_sales) ·
+ *          มิเรอร์ Supabase roo_donations (ยังไม่ตั้งค่า=ข้าม) · เด้ง Discord พร้อมรูปสลิป
+ *          เมนู 🔌 ตั้งค่าแอป → 💝 … · ⚠️ action ใหม่ต้อง redeploy /exec ถึงจะทำงาน
+ *   v2.55: 🎁 คืนเมนูสร้างแท็บ "โปรแถม ROO" (Surat 01/10: "tab ROO สร้างเลย แล้วจะลองเอาข้อมูลมาใส่")
+ *          ⚠️ เป็น "ตัวสร้างแท็บ + ตั้งหัวคอลัมน์" เท่านั้น — แอป ROO บน live ยังเป็น v4.83 ที่ไม่อ่านแท็บนี้
+ *          กรอกข้อมูลไว้ได้เลย ไม่มีผลกับลูกค้าจนกว่าจะปล่อย v4.84/v4.85 (commit 8fd2dd45 / 008ce7a3)
  *   v2.20: แท็บสรุปสินค้าสนใจ ลบแถวซ้ำของสินค้าเดียวกันให้เอง
  *   v2.19: 🐛 ซ่อมหัวคอลัมน์แท็บสินค้าสนใจ/สรุปให้เอง (ไม่มีหัว = หาแถวเดิมไม่เจอ → แถวซ้ำ)
+ *   v2.52: 🧟 "ออเดอร์เด้งกลับ/ซ้ำ" (Surat 30/09) — ของชุดเดียวกันค้างรออนุมัติ 2 บิลของร้านเดียวกัน
+ *          ต้นเหตุอยู่ที่แอป (แก้แล้ว v4.80): ยืนยันบางรายการ → ของที่ไม่ติ๊กค้างเป็นรออนุมัติในบิลเก่า
+ *          แล้ว v4.62 เปิดบิลใหม่ให้ของชุดเดิมอีกใบใน 1 นาที · วัดจริง 30/09 = 11 ร้าน 48 รายการ
+ *          ตัวนี้คือที่เก็บกวาดของเก่า: เมนู 🛠️ ซ่อมข้อมูล → 👀 ดูก่อน / 🧟 ปิดออเดอร์ค้างซ้ำ (เก็บบิลล่าสุด)
+ *   v2.51: 🧮 ชีทเต็ม — เพิ่มปุ่มที่ไม่เคยมี (เดิม archiveOld/purgeOld ยิงได้ทาง /exec อย่างเดียว)
+ *          เมนู 🛠️ ซ่อมข้อมูล → 🧮 ดูขนาดชีท · ✂️ ตัดแถวว่างท้ายแท็บ · 📦 เก็บถาวร+ล้างออเดอร์เก่า
+ *          ⚠️ เพดาน 10 ล้านช่อง นับ "ช่องที่จองไว้" (แถว×คอลัมน์ทุกแท็บ) ไม่ใช่ช่องที่มีข้อมูล
+ *             → ตัวที่ทำให้เต็มมักเป็นแถวว่างท้ายแท็บ ไม่ใช่ออเดอร์เก่า (30/09 ออเดอร์เกิน 30 วันมีแค่ 19 แถว)
+ *   v2.50: 🚚 "คลังส่ง" ลงเป็นคลังเซลล์ (Surat 29/09) — resolveShipWh_ เคยเชื่อค่าที่แอปส่งมาก่อน Data Center
+ *          แอปถอยไปอ่านคอลัมน์ "คลังส่ง" ของชีท Users (= คลังของพนักงาน W3) เวลาแคช rop_dcwh ว่าง
+ *          → เซลล์ ROW301/302/303/304 (คลังเซลล์ W3 · คลังส่ง W1/W4) ลงคลังผิดเป็นช่วง ๆ
+ *          ลำดับใหม่: ร้าน(Customer) → เซลล์(Data Center) → ค่าที่แอปส่ง → ค่าเดิม
+ *          ของเดิมที่ค้าง 11–22/09 = 13 แถว 5 ร้าน → เมนู 🛠️ ซ่อมข้อมูล → 👀 ดูก่อน / 🚚 ซ่อมคลัง/คลังส่ง
+ *   v2.50: 🚫 พิมพ์ "ยกเลิก" ในชีทแล้วไม่ขึ้นใน Supabase (Surat 29/09) — แถวที่ Picker มาร์ค "จัดแล้ว"
+ *          ถูกล็อกไม่ให้ mirror ลบ/เขียนทับ (v1.32) → คำว่ายกเลิกที่พิมพ์ทีหลังไปไม่ถึงเลย
+ *          ตอนนี้ patch ช่อง "ยกเลิก" ให้แถวที่ล็อกด้วย (สองทาง: ใส่/ถอน) ทั้งตอน onEdit และ auditIdentity
+ *          เมนู 🛠️ ซ่อมข้อมูล → 👀 ดูก่อน / 🚫 ซ่อม Supabase ให้ตรงชีท (30 วันล่าสุด · PATCH อย่างเดียว)
+ *          ของเดิมที่ค้าง: ORD1790316192961 ร้านวัชรี 12 แถว — ซ่อมให้แล้ว 29/09
+ *   v2.49: 🧽 ลบ "แถวว่างสนิท" ในชีทออเดอร์ (บีบชีท) — เมนู 🛠️ ซ่อมข้อมูล + อัตโนมัติตี 3 ทุกคืน
+ *          ว่างทุกคอลัมน์เท่านั้น · เว้นท้ายชีท 20 แถว · จับทั้งล็อกเขียนออเดอร์และล็อกงานเบื้องหลัง
+ *          ปิดได้ที่แท็บ "ตั้งค่าแอป" แถว "ลบแถวว่างอัตโนมัติ" · ดูจำนวน: /exec?action=blankRows
+ *   v2.48: 🆔 คอลัมน์ "ภ.พ.20/เลขบัตร" เป็นข้อความเสมอ (เดิมถูกเก็บเป็นตัวเลข → 0 นำหน้าหาย)
+ *          ตอนเขียนตั้งรูปแบบช่องก่อน + ตั้งทั้งคอลัมน์เป็นข้อความ + ซ่อมแถวเก่า (12 หลัก → เติม 0 = 13)
+ *          เมนู 🛠️ ซ่อมข้อมูล → 🆔 … · ตรวจแบบไม่แตะชีท: /exec?action=idcardDiag (คืนแค่จำนวน)
+ *   v2.47: 💳 ส่งสำเนา "การ์ดสรุปออเดอร์" (Flex) ที่ push เข้าไลน์สำเร็จ ให้ระบบแชท RTN ด้วย
+ *          (โค้ดอยู่ไฟล์ rtn-chat-forward.js · เฉพาะใบที่เป็นการ์ดจริงและ LINE ตอบ 200)
+ *          ลิงก์+รหัสลับเก็บใน Script Properties · ตั้งจากเมนู 🔌 ตั้งค่าแอป → 💳 ตั้งลิงก์ส่งการ์ดสรุปออเดอร์
+ *   v2.46: 📨 ส่งสำเนา webhook ของ LINE ต่อให้ระบบแชท RTN (โค้ดอยู่ไฟล์ rtn-chat-forward.js)
+ *          ส่งเฉพาะก้อนที่มี events เท่านั้น — ออเดอร์/ลงทะเบียนของแอปไม่ถูกส่งออก · ลิงก์เก็บใน Script Properties
+ *          ตั้งจากเมนู 🔌 ตั้งค่าแอป → 📨 ตั้งลิงก์ส่งต่อแชทไลน์ (พิมพ์ off = ปิด)
+ *          + แถวแคช "เคยซื้อ" ที่ว่าง (ร้านไม่เคยซื้อ) ถือว่าใช้ได้ ไม่ยิง BigQuery ซ้ำ
+ *   v2.45: 💸 ทางสำรอง getHistory/getBoughtCodes อ่านแคชของ Cart Reader ก่อน (ทางสำรองเคยยิง BigQuery 1.6 GB/วัน)
+ *          + หลังวันที่ 5 สั่ง Cart Reader เติมแคชทั้งงวด (1 คิวรี = 80 ร้าน) ผ่าน trigger 15 นาที → ROO ใช้ BigQuery < 1 GB/เดือน
+ *   v2.44: 💸 ทางสำรอง getHistory ดึงชื่อสินค้าจากทะเบียน BQ_PROD_DIM (341 -> 151 MB/คำขอ) · ตัวหลักคือ Cart Reader v1.5
+ *          ⚠️ HEAD เท่านั้น — /exec ยัง v2.42 (@201) รอ redeploy ช่วงคนสั่งน้อย
+ *   v2.43: 🏬 ลบแท็บ "หัวร้าน" ทิ้งจริง (Surat 22/09 "ลบออกไปเลย") — _dropHeadTab_ ใน clearOrderDedup (15 นาที) · ลบเฉพาะตอนแท็บว่าง
+ *          เปลี่ยนแค่โค้ด trigger → /exec ยังเป็น v2.42 (@201) ได้ (ทางเว็บเหมือนกันทุกบรรทัด)
+ *   v2.42: 🧹 แคชประวัติซื้อ (getHistory/getBoughtCodes) ย้ายจาก ScriptProperties → CacheService 6 ชม.
+ *          ScriptProperties เต็ม 500KB เพราะ hist_/bought_ → ตัวกันส่งสรุปไลน์ซ้ำ (pushed_) + กันบิลเบิ้ล (lastorder_) เขียนไม่ลงเงียบ ๆ
+ *          freeScriptProps() ล้าง hist_/bought_ ทิ้ง · ผูกกับ trigger clearOrderDedup (ทุก 15 นาที) → /exec เก่ายังเขียนได้ก็โดนกวาด
+ *          (แอป v4.71 ถาม Cart Reader v1.4 เป็นหลักแล้ว — ตรงนี้เหลือเป็นทางสำรอง)
+ *          ⏸️ ซ่อนเมนูโปสเตอร์ (Surat: "โปสเตอร์เอาไว้ก่อน") · ปลดเพดาน 200 เวอร์ชันแล้ว (Surat ลบเวอร์ชันเก่า) → /exec ขึ้น v2.39–v2.42 รวดเดียว
+ *   v2.41: 🖼️ เมนูสร้างแท็บ "โปสเตอร์" (แอป v4.71 โปสเตอร์ชวนสั่งตอนกดยืนยัน) — หลังบ้านกรอก แอปอ่านผ่าน gviz
+ *   v2.40: 🏬 เลิกใช้ "หัวร้าน" (Surat 22/09) — แท็บไม่สร้างกลับเอง · ไม่ยิงสำเนาไลน์หัวร้าน · เอาเมนูออก
+ *          ซ่อน+ล้างแท็บเดิมครั้งเดียวผ่าน clearOrderDedup (15 นาที) — /exec ยังเป็น v2.38 (ชนเพดาน 200 เวอร์ชัน)
+ *   v2.39: ⚡ getPending อ่านเฉพาะช่วงแถวของร้าน (TextFinder) — เดิมอ่านทั้งแท็บทุก 20 วิ/เครื่อง ตอบ 4-45 วิ
+ *          แต่แอปตัดคำตอบทิ้งที่ 8 วิ = ตะกร้าไม่ขึ้น (เจ้ลั้ง แพรกหนามแดง 97 บรรทัด ฿387,051 ค้างข้ามวัน)
  *   v2.38: 🩺 action pickLineStatus — ตัวเฝ้ายามใบจัดยังวิ่งอยู่ไหม (รอบล่าสุด · บิลที่เจอ/ซ่อม · ทริกเกอร์)
  *   v2.37: 🧾 ใบจัดต้องครบทุกบรรทัด — ตรวจรายบรรทัด (ชีทอนุมัติ ↔ Supabase ต่อ billId) แทนนับแถวทั้ง orderId · หลังยืนยัน + ตัวเฝ้ายามทุก 15 นาที ซ่อมเอง
  *          เด้ง Discord เฉพาะบิลที่ Picker มองไม่เห็นจริง พร้อมชื่อสินค้า · DELETE/INSERT สะดุดลองใหม่เงียบ ๆ (เลิกเด้ง "Supabase mirror ล้ม")
@@ -308,6 +364,13 @@ var SUPA_DRAFT_MAX = 60;
 /* 🪪 v2.35 — "ช่องตัวตนของแถว" = ใคร/ร้านไหน/คลังอะไร
    ไม่เกี่ยวกับ จำนวน/ราคา/สถานะจัด → แก้ได้โดยไม่กระทบใบจัดของหรือยอดเงินเลย */
 var SUPA_ID_COLS = ['ชื่อ-สกุล','รหัสเซลล์','คลัง','ชื่อร้าน','รหัสร้าน','คลังส่ง'];
+/* 🚫 v2.50 (Surat 29/09: "ใส่ยกเลิกไปแล้ว แต่ไม่ขึ้นยกเลิกให้") — ช่อง "ยกเลิก" แอดมินพิมพ์ในชีทเองล้วน ๆ
+   แอปเขียนค่าว่างตอนสร้างแถวครั้งเดียว แล้วไม่แตะอีกเลย → "ชีท = ของจริง" เสมอ
+   ต่างจากช่องตัวตน: ยอมให้ "ชีทว่าง = ล้างค่าใน Supabase" ด้วย (ยกเลิกแล้วเปลี่ยนใจ ต้องถอนคืนได้)
+   ⚠️ ต้นเหตุที่ต้องมีตัวนี้: แถวที่ Picker มาร์ค "จัดแล้ว" ถูกล็อกไม่ให้ mirror ลบ/เขียนทับ (v1.32)
+      → คำว่า "ยกเลิก" ที่พิมพ์ทีหลังไม่มีทางถึง Supabase เลย = Picker/รายงานยังเห็นเป็นบิลปกติ
+      (เคสจริง ORD1790316192961 ร้านวัชรี 12 แถว จัดแล้ว 26/09 ยกเลิกทีหลัง — ค้าง 12 แถว) */
+var SUPA_CX_COL = 'ยกเลิก';
 function _idNorm_(v){ if(v==null) return ''; return String(v).trim().replace(/\.0$/,''); }
 /* PATCH ทีละก้อน — PATCH "อัปเดตได้อย่างเดียว insert ไม่ได้"
    → ต่อให้ยิงซ้ำ/ยิงพลาด ก็สร้างแถวเบิ้ลไม่ได้เลย (ต่างจาก mirror ที่เป็น delete+insert)
@@ -398,9 +461,10 @@ function pushOrderToSupabase(d, table){
 function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
-    if (Array.isArray(data.events)) return handleLineWebhook(data);   // LINE webhook (follow/unfollow) — เก็บ User ID
+    if (Array.isArray(data.events)) { forwardToRTN_(e); return handleLineWebhook(data); }   // LINE webhook (follow/unfollow) — เก็บ User ID · 📨 v2.46 ส่งสำเนาให้ระบบแชท RTN (rtn-chat-forward.js)
     if (data.action === 'register') return json(handleRegister(data));
     if (data.action === 'order')    return json(handleOrder(data));
+    if (data.action === 'donate')   return json(handleDonate(data));   /* 💝 v2.56: แท็บบริจาค */
     if (data.action === 'resyncOrder') return json(handleResyncOrder(data));   /* 🔁 v1.82: ซ่อม mirror รายบิล (ชีท→Supabase) */
     if (data.action === 'auditIdentity') return json(auditSupaIdentity_(Number(data.days)||0, !!data.apply));   /* 🪪 v2.35: เทียบ/ซ่อม ชื่อร้าน-เซลล์-คลัง ให้ตรงชีท */
     if (data.action === 'pdpaConsent') return json(handlePdpaConsent(data));
@@ -514,7 +578,17 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.38-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  if (p.action === 'blankRows') {                         /* 🧽 v2.49: ดูจำนวนแถวว่าง (ไม่ลบ) */
+    var _bk; try { _bk = compactBlankRows_(false); } catch(e){ _bk = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _bk) : json(_bk);
+  }
+  if (p.action === 'idcardDiag') {                        // 🆔 v2.48: ตรวจคอลัมน์ ภ.พ.20/เลขบัตร — คืนแค่ "จำนวน/เลขแถว" ไม่มีเลขบัตรจริงออกไป
+    var _idg; try { _idg = idCardScan_(false);
+      _idg.once = PropertiesService.getScriptProperties().getProperty('idcard_fix_v1') || '';   // สรุปตอนซ่อมอัตโนมัติ (ถ้าเคยรันแล้ว)
+    } catch(e){ _idg = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _idg) : json(_idg);
+  }
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.57-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -534,29 +608,88 @@ function historyPeriod_() {
   return y + '-' + ('0'+m).slice(-2);   // เช่น '2026-07'
 }
 
+/* 💸 v2.45 — อ่าน "แคชเคยซื้อ" ที่สคริปต์ ROO Cart Reader เติมไว้ (ไฟล์ชีทแยกของ manussawee) ก่อนยิง BigQuery
+   ทำไม: ทางสำรองนี้ยิง BigQuery ทุกครั้ง = 1.6 GB/วัน (วัด 23/09) ทั้งที่ Cart Reader มีคำตอบเดียวกันอยู่แล้ว
+   ใครใช้ทางนี้: แอปที่ Cart Reader ตอบไม่ทัน/สะดุด + แอปเวอร์ชันเก่าที่ยังเรียก getHistory/getBoughtCodes ตรง ๆ
+   งวด = 'yyyy-MM' เปลี่ยนวันที่ 5 · คอลัมน์งวดในชีทอาจถูก Sheets เก็บเป็น "วันที่" → ต้องแปลงก่อนเทียบ (บทเรียน 23/09) */
+var HIST_SHARED_ID = '1WrHgZ_FNuwAjsu5pCepcWQ-nxOy0OzzXZ-f57lYAJQE';   // "ROO แคชเคยซื้อ (Cart Reader)"
+function histSharedRow_(code, period) {
+  try {
+    var sh = SpreadsheetApp.openById(HIST_SHARED_ID).getSheetByName('cache');
+    if (!sh) return null;
+    var last = sh.getLastRow(); if (last < 2) return null;
+    var hit = sh.getRange(2, 1, last - 1, 1).createTextFinder(String(code)).matchEntireCell(true).findNext();
+    if (!hit) return null;
+    var v = sh.getRange(hit.getRow(), 2, 1, 2).getValues()[0];
+    var per = (v[0] instanceof Date) ? Utilities.formatDate(v[0], 'Asia/Bangkok', 'yyyy-MM') : String(v[0]).trim();
+    if (per !== period) return null;
+    return JSON.parse(v[1]);
+  } catch (e) { Logger.log('[histShared] ' + e); return null; }
+}
+/* ▶ หลังวันที่ 5 ของเดือน: สั่ง Cart Reader เติมแคชทั้งงวด (1 คิวรี = 80 ร้าน · ทั้งเดือนไม่ถึง 1 GB)
+   เรียกจาก clearOrderDedup (trigger ทุก 15 นาที = วิ่งโค้ด HEAD) → ไม่ต้องตั้ง trigger ใหม่/ไม่ต้องขอสิทธิ์เพิ่ม
+   left > 0 = ยังไม่ครบ รอบหน้าทำต่อ · ครบแล้วปั๊ม properties กันทำซ้ำจนขึ้นงวดใหม่ */
+var PREFETCH_URL = 'https://script.google.com/macros/s/AKfycbzPOcRsym0R5f0tT1BhUVqP1egsWCEPUaIddmjvyAA5SG_Ik6-hrCxskgxQXg5JgmBS/exec';
+var PREFETCH_KEY = 'roo-pf-3f9c1b7e5a42d86014c7';
+function histPrefetchPeriodic_() {
+  try {
+    if (Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd')) < 5) return;
+    var period = historyPeriod_(), props = PropertiesService.getScriptProperties(), key = 'pf_done_' + period;
+    if (props.getProperty(key)) return;
+    var url = PREFETCH_URL + '?action=prefetch&key=' + encodeURIComponent(PREFETCH_KEY) + '&batch=80&max=3';
+    var txt = UrlFetchApp.fetch(url, { muteHttpExceptions: true }).getContentText();
+    Logger.log('[prefetch] ' + String(txt).slice(0, 300));
+    var j = null; try { j = JSON.parse(txt); } catch (e) {}
+    if (j && j.ok && Number(j.left) === 0) props.setProperty(key, new Date().toISOString());
+  } catch (e) { Logger.log('[prefetch] ' + e); }
+}
+/* 💸 v2.44 — ชื่อสินค้าอ่านจาก "ทะเบียนสินค้า" (1.48 MB) แทนคอลัมน์ Product_Name ของตารางขาย 2.9 ล้านแถว
+   วัดจริง 23/09/2026: 341 MB -> 151 MB ต่อคำขอ (-56%) · ชื่อ/หน่วย/ยอด/เดือนล่าสุด ตรงเดิม (ทะเบียนครอบคลุมบาร์โค้ดในวิวครบ)
+   ตรงนี้เป็น "ทางสำรอง" ของแอป (ตัวหลัก = สคริปต์ ROO Cart Reader v1.5 action=hist) · ทะเบียนหาย = ถอยไปคิวรีแบบเดิมเอง */
+var BQ_DIM_TABLE = '`project-test-471907.Testimport.BQ_PROD_DIM`';
+function histSqlMain_(useDim) {
+  if (!useDim) {
+    return "SELECT REGEXP_REPLACE(Product_Code, r'^BC\\s*-\\s*','') AS barcode, ANY_VALUE(Product_Name) AS name, " +
+           "ANY_VALUE(Rattana_Unit) AS unit, ROUND(SUM(Exvat),0) AS baht, MAX(Month_Year) AS last " +
+           "FROM " + BQ_HISTORY_TABLE + " WHERE Customer_Code = @code GROUP BY barcode ORDER BY baht DESC LIMIT 60";
+  }
+  return "WITH h AS (SELECT REGEXP_REPLACE(Product_Code, r'^BC\\s*-\\s*','') AS barcode, ANY_VALUE(Rattana_Unit) AS unit, " +
+         "ROUND(SUM(Exvat),0) AS baht, MAX(Month_Year) AS last " +
+         "FROM " + BQ_HISTORY_TABLE + " WHERE Customer_Code = @code GROUP BY barcode " +
+         "ORDER BY baht DESC LIMIT 60) " +
+         "SELECT h.barcode, IFNULL(d.Product_Name,'') AS name, h.unit, h.baht, h.last FROM h " +
+         "LEFT JOIN " + BQ_DIM_TABLE + " d ON REGEXP_REPLACE(d.Product_Code, r'^BC\\s*-\\s*','') = h.barcode " +
+         "ORDER BY h.baht DESC";
+}
+function histRunMain_(sql, code) {
+  var res = BigQuery.Jobs.query({
+    query: sql, useLegacySql: false, parameterMode: 'NAMED',
+    queryParameters: [{ name:'code', parameterType:{ type:'STRING' }, parameterValue:{ value: code } }]
+  }, BQ_PROJECT);
+  return (res.rows || []).map(function(r){ var f=r.f;
+    return { barcode:String(f[0].v||''), name:String(f[1].v||''), unit:String(f[2].v||''), baht:Number(f[3].v)||0, last:String(f[4].v||'') };
+  });
+}
 /* อ่านประวัติร้านจาก BQ — คืน cache ถ้ายังงวดเดิม, query BQ ใหม่เมื่อขึ้นงวดใหม่ (ให้แอปเรียกผ่าน doGet action=getHistory) */
 function getHistoryFor(code) {
   code = String(code || '').trim();
   if (!code) return { ok:false, error:'no code' };
   var period = historyPeriod_();
-  var props = PropertiesService.getScriptProperties(), pk = 'hist_' + code;
-  try { var s = props.getProperty(pk); if (s) { var o = JSON.parse(s); if (o && o.p === period) return { ok:true, code:code, items:o.i||[], cached:true }; } } catch (e) {}
+  /* 🧹 v2.42: เดิมจำใน ScriptProperties (เพดาน 500KB ≈ 70 ร้าน) → เต็มแล้วลากฟีเจอร์อื่นพังตาม · ตอนนี้ใช้ CacheService 6 ชม. */
+  var cc = null, ck = 'hist_' + code + '_' + period;
+  try { cc = CacheService.getScriptCache(); var s = cc.get(ck); if (s) return { ok:true, code:code, items:JSON.parse(s), cached:true }; } catch (e) {}
+  var shared = histSharedRow_(code, period);                              /* 💸 v2.45: ใช้แคชของ Cart Reader */
+  if (shared && shared.i) {                                              /* มีแถวแคชแล้ว = ใช้เลย (ร้านที่ไม่เคยซื้อ = ว่างจริง ห้ามยิง BQ ซ้ำ) */
+    try { if (cc) cc.put(ck, JSON.stringify(shared.i), 21600); } catch (e) {}
+    return { ok:true, code:code, items:shared.i, cached:'shared' };
+  }
   try {
-    var sql = "SELECT REGEXP_REPLACE(Product_Code, r'^BC\\s*-\\s*','') AS barcode, ANY_VALUE(Product_Name) AS name, " +
-              "ANY_VALUE(Rattana_Unit) AS unit, ROUND(SUM(Exvat),0) AS baht, MAX(Month_Year) AS last " +
-              "FROM " + BQ_HISTORY_TABLE + " WHERE Customer_Code = @code GROUP BY barcode ORDER BY baht DESC LIMIT 60";
-    var res = BigQuery.Jobs.query({
-      query: sql, useLegacySql: false, parameterMode: 'NAMED',
-      queryParameters: [{ name:'code', parameterType:{ type:'STRING' }, parameterValue:{ value: code } }]
-    }, BQ_PROJECT);
-    var items = (res.rows || []).map(function(r){ var f=r.f;
-      return { barcode:String(f[0].v||''), name:String(f[1].v||''), unit:String(f[2].v||''), baht:Number(f[3].v)||0, last:String(f[4].v||'') };
-    });
-    try { props.setProperty(pk, JSON.stringify({ p:period, i:items })); } catch (e) {}   // เก็บงวดนี้ → ไม่ยิง BQ ซ้ำจนขึ้นงวดใหม่
+    var items;
+    try { items = histRunMain_(histSqlMain_(true), code); }                 /* 💸 v2.44 */
+    catch (e1) { Logger.log('[hist] ทะเบียนสินค้าใช้ไม่ได้ -> คิวรีแบบเดิม : ' + e1); items = histRunMain_(histSqlMain_(false), code); }
+    try { if (cc) cc.put(ck, JSON.stringify(items), 21600); } catch (e) {}
     return { ok:true, code:code, items:items, cached:false };
   } catch (err) {
-    // BQ พัง/ยังไม่เปิด API → ถ้ามี cache งวดก่อนอยู่ คืนไปก่อน (ดีกว่าไม่มีอะไร)
-    try { var s2 = props.getProperty(pk); if (s2) { var o2=JSON.parse(s2); return { ok:true, code:code, items:o2.i||[], stale:true }; } } catch (e) {}
     return { ok:false, error: String(err && err.message || err) };
   }
 }
@@ -567,8 +700,13 @@ function getBoughtCodesFor(code) {
   code = String(code || '').trim();
   if (!code) return { ok:false, error:'no code' };
   var period = historyPeriod_();
-  var props = PropertiesService.getScriptProperties(), pk = 'bought_' + code;
-  try { var s = props.getProperty(pk); if (s) { var o = JSON.parse(s); if (o && o.p === period) return { ok:true, code:code, codes:o.c||[], cached:true }; } } catch (e) {}
+  var cc = null, ck = 'bought_' + code + '_' + period;   /* 🧹 v2.42: CacheService แทน ScriptProperties */
+  try { cc = CacheService.getScriptCache(); var s = cc.get(ck); if (s) return { ok:true, code:code, codes:JSON.parse(s), cached:true }; } catch (e) {}
+  var shared = histSharedRow_(code, period);                              /* 💸 v2.45: ใช้แคชของ Cart Reader */
+  if (shared && shared.c) {                                              /* มีแถวแคชแล้ว = ใช้เลย */
+    try { if (cc) cc.put(ck, JSON.stringify(shared.c), 21600); } catch (e) {}
+    return { ok:true, code:code, codes:shared.c, cached:'shared' };
+  }
   try {
     var sql = "SELECT DISTINCT REGEXP_REPLACE(Product_Code, r'^BC\\s*-\\s*','') AS barcode " +
               "FROM " + BQ_HISTORY_TABLE + " WHERE Customer_Code = @code";
@@ -577,10 +715,9 @@ function getBoughtCodesFor(code) {
       queryParameters: [{ name:'code', parameterType:{ type:'STRING' }, parameterValue:{ value: code } }]
     }, BQ_PROJECT);
     var codes = (res.rows || []).map(function(r){ return String(r.f[0].v||''); }).filter(Boolean);
-    try { props.setProperty(pk, JSON.stringify({ p:period, c:codes })); } catch (e) {}   // เก็บงวดนี้ → ไม่ยิง BQ ซ้ำ
+    try { if (cc) cc.put(ck, JSON.stringify(codes), 21600); } catch (e) {}   // เกิน 100KB = แคชไม่ได้ ไม่เป็นไร
     return { ok:true, code:code, codes:codes, cached:false };
   } catch (err) {
-    try { var s2 = props.getProperty(pk); if (s2) { var o2=JSON.parse(s2); return { ok:true, code:code, codes:o2.c||[], stale:true }; } } catch (e) {}
     return { ok:false, error: String(err && err.message || err) };
   }
 }
@@ -778,7 +915,23 @@ function getPendingFor(shop, special, branch, code){
   if(c.shop<0 || c.status<0 || c.oid<0) return out;
   var cNote = col('หมายเหตุ');
   var last = sh.getLastRow(); if(last<2) return out;
-  var data = sh.getRange(2,1,last-1,headers.length).getValues();
+  /* ⚡ v2.39 — อ่านเฉพาะ "ช่วงแถวของร้านนี้" (TextFinder) แทนอ่านทั้งแท็บ
+     เดิม: getValues ทั้งชีท (6,000+ แถว × 39 คอลัมน์) ทุกครั้งที่แอป poll (ทุก 20 วิ × ทุกเครื่องที่เปิดแอป)
+     วัดจริง 18/09: ตอบ 4-5 วิตอนคิวว่าง · 45 วิตอนคิวแน่น — แต่แอปตัดคำตอบทิ้งที่ 8 วิ (v4.67)
+     = ตะกร้าไม่ขึ้นเลยทั้งวัน · เคสจริง เจ้ลั้ง สาขาแพรกหนามแดง 97 บรรทัด ฿387,051 ค้าง "รออนุมัติ" ข้ามวัน
+     (ตะกร้าใหญ่สุดในระบบ + สั่งเช้าวันรูทที่คิวแน่นที่สุด → โดนเต็ม ๆ ทุกครั้ง)
+     หาไม่เจอ/TextFinder พัง → ตกกลับไปอ่านทั้งชีทเหมือนเดิม (ไม่มีทางแย่กว่าของเดิม) */
+  var data = null;
+  try {
+    var _fx = sh.createTextFinder(shop).matchEntireCell(true).findAll(), _rws = [];
+    for (var _fi=0; _fi<_fx.length; _fi++){ var _fc=_fx[_fi]; if (_fc.getColumn()-1===c.shop && _fc.getRow()>=2) _rws.push(_fc.getRow()); }
+    if (_rws.length){
+      var _mn=_rws[0], _mx=_rws[0];
+      for (var _q=1; _q<_rws.length; _q++){ if(_rws[_q]<_mn)_mn=_rws[_q]; if(_rws[_q]>_mx)_mx=_rws[_q]; }
+      data = sh.getRange(_mn, 1, _mx-_mn+1, headers.length).getValues();
+    }
+  } catch(_eTF){ data = null; }
+  if (!data) data = sh.getRange(2,1,last-1,headers.length).getValues();
   /* v1.68: มีสาขา = ต้องมี "สาขา X" ในหมายเหตุเท่านั้น (แถวไม่มีหมายเหตุก็ไม่เอา — กันตะกร้าข้ามสาขา) */
   function branchOK(r){
     if(!branch) return true;
@@ -1001,7 +1154,10 @@ function handleRegister(d) {
           var _cv = String(_cur[_c] == null ? '' : _cur[_c]).trim();
           var _nv = String(row[_c] == null ? '' : row[_c]).trim().replace(/^'/, '');
           if (_cv || !_nv) continue;                                   // มีค่าอยู่แล้ว = ไม่แตะ (กันของแอดมินโดนล้าง)
-          sh.getRange(_r, _c + 1).setValue(/^0\d+$/.test(_nv) ? ("'" + _nv) : row[_c]);
+          var _cell = sh.getRange(_r, _c + 1);
+          /* 🆔 v2.48: ช่อง ภ.พ.20/เลขบัตร = ข้อความเสมอ (เลขนิติบุคคลขึ้นต้น 0 · ตัวเลขทำ 0 หน้าหาย) */
+          if (_c + 1 === idCardCol_(headers)) { _cell.setNumberFormat('@'); _cell.setValue(_nv); }
+          else _cell.setValue(/^0\d+$/.test(_nv) ? ("'" + _nv) : row[_c]);
           _fill.push(headers[_c]);
         }
         return { ok:true, dup:true, row:_r, filled:_fill, message:'already registered today' };
@@ -1010,9 +1166,102 @@ function handleRegister(d) {
   } catch (_eDup) { try { Logger.log('[register] dup-check: ' + _eDup); } catch (_) {} }
 
   sh.appendRow(row);
+  /* 🆔 v2.48: แถวใหม่ — บังคับช่อง "ภ.พ.20/เลขบัตร" เป็นข้อความ แล้วเขียนค่าซ้ำอีกที
+     (appendRow เขียนเลข 13 หลักเป็น "ตัวเลข" → 0 นำหน้าหาย เช่น 0745569002450 → 745569002450) */
+  try {
+    var _ic = idCardCol_(headers);
+    if (_ic) { var _ec = sh.getRange(sh.getLastRow(), _ic); _ec.setNumberFormat('@'); _ec.setValue(String(values['ภ.พ.20/เลขบัตร'] || '')); }
+  } catch (e) { Logger.log('[register] idcard: ' + e); }
   try { pushDiscordNewShop(d); } catch (e) {}   // เด้งแจ้ง "เปิดร้านค้าใหม่" เข้า Discord
   try { syncFollowerShops(); } catch (e) {}     // จับคู่ชื่อร้านให้ผู้ติดตามที่ uid ตรงกับร้านนี้
   return { ok:true, message:'registered' };
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   🆔 v2.48 — คอลัมน์ "ภ.พ.20/เลขบัตร" ต้องเป็น **ข้อความ** เสมอ (Surat 25/09/2026)
+   ───────────────────────────────────────────────────────────────────
+   ปัญหา: เดิมกันแต่ "เบอร์โทรศัพท์" (ใส่ ' นำหน้า) · เลขบัตรปล่อยให้ appendRow เขียนดิบ
+          → Sheets แปลงเป็น **ตัวเลข** → 0 นำหน้าหายทั้งคอลัมน์
+          (เลขนิติบุคคลขึ้นต้นด้วย 0 เช่น 0745569002450 กลายเป็น 745569002450)
+   แก้ 3 ชั้น:
+     ① ตอนเขียน (ลงทะเบียนใหม่ + เติมช่องว่างแถวเดิม) = ตั้งรูปแบบช่องเป็นข้อความก่อนเขียน
+     ② ตั้งทั้งคอลัมน์เป็นข้อความ → คนพิมพ์มือ/วางทับในชีทก็ไม่โดนแปลงอีก
+     ③ ซ่อมแถวเก่า: ช่องที่เก็บเป็น "ตัวเลข" 12 หลัก = เติม 0 หน้าให้ครบ 13
+        (เลขไทยเป็น 13 หลักเสมอ → ขาดไป 1 ตัวคือ 0 ที่หายแน่นอน)
+        ⚠️ สั้นกว่า 12 หลัก **ไม่เดาเติม** (เลขผู้เสียภาษีแบบเก่า 10 หลักมีจริง) แค่แปลงเป็นข้อความแล้วรายงานให้ดู
+   ดูผล/สั่งซ่อมเอง: เมนู 🛠️ ซ่อมข้อมูล → 🆔 … · หรือ /exec?action=idcardDiag (คืนแค่ "จำนวน" ไม่มีเลขจริง)
+   ═══════════════════════════════════════════════════════════════════ */
+var IDCARD_HEADS = ['ภ.พ.20/เลขบัตร', 'เลขบัตร/ภพ.20'];
+function idCardCol_(headers){
+  for (var i = 0; i < headers.length; i++){
+    var n = normHead(headers[i]);
+    for (var k = 0; k < IDCARD_HEADS.length; k++) if (n === normHead(IDCARD_HEADS[k])) return i + 1;   // 1-based
+  }
+  return 0;
+}
+/* apply=false → ดูอย่างเดียว (ไม่แตะชีท) · true → ตั้งคอลัมน์เป็นข้อความ + เขียนค่าที่ซ่อมแล้วกลับ */
+function idCardScan_(apply){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), sh = getSheetByGid(ss, REG_SHEET_GID);
+  if (!sh) return { ok:false, error:'ไม่เจอชีทลงทะเบียน' };
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
+  var col = idCardCol_(headers);
+  if (!col) return { ok:false, error:'ไม่เจอคอลัมน์ ภ.พ.20/เลขบัตร' };
+  var last = sh.getLastRow();
+  if (last < 2) return { ok:true, col:col, rows:0 };
+  var rng = sh.getRange(2, col, last - 1, 1), vals = rng.getValues();
+  var out = [], numeric = 0, padded = 0, blank = 0, ok13 = 0, odd = [];
+  for (var i = 0; i < vals.length; i++){
+    var v = vals[i][0], s;
+    if (v === '' || v == null){ out.push(['']); blank++; continue; }
+    if (typeof v === 'number'){
+      numeric++;
+      s = (v % 1 === 0) ? v.toFixed(0) : String(v);                 // toFixed กัน 1.23E+12
+      if (/^\d+$/.test(s) && s.length === 12){ s = '0' + s; padded++; }   // 0 ที่หายไปแน่ ๆ
+    } else s = String(v).trim();
+    out.push([s]);
+    if (/^\d{13}$/.test(s)) ok13++;
+    else odd.push({ row: i + 2, len: s.length, num: /^\d+$/.test(s) });   /* รายงานแค่เลขแถว+ความยาว ไม่เอาเลขจริงออกไป */
+  }
+  if (apply){
+    sh.getRange(1, col, sh.getMaxRows(), 1).setNumberFormat('@');   // ทั้งคอลัมน์ = ข้อความ (ต้องทำก่อนเขียน)
+    rng.setValues(out);
+  }
+  return { ok:true, col:col, head:headers[col-1], rows:vals.length, blank:blank, numeric:numeric,
+           padded:padded, ok13:ok13, odd:odd.length, oddRows:odd.slice(0, 40), applied:!!apply };
+}
+/* ▶ ซ่อมอัตโนมัติครั้งเดียว (เรียกจาก trigger 15 นาที) — ทำแล้วจำไว้ใน ScriptProperties ไม่ทำซ้ำ */
+function _idCardOnce_(){
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('idcard_fix_v1')) return;
+  var r = idCardScan_(true);
+  try { props.setProperty('idcard_fix_v1', JSON.stringify({ at:new Date().toISOString(), rows:r.rows, numeric:r.numeric, padded:r.padded, odd:r.odd })); } catch(e){}
+  Logger.log('🆔 ซ่อมคอลัมน์เลขบัตร: ' + JSON.stringify(r).slice(0, 300));
+}
+/* ▶ เมนู: ดูก่อน / ซ่อมเลย */
+function menuIdCardPreview(){
+  var r = idCardScan_(false), ui = SpreadsheetApp.getUi();
+  if (!r.ok){ ui.alert('❌ ' + r.error); return; }
+  var L = ['คอลัมน์ "' + r.head + '"  (คอลัมน์ที่ ' + r.col + ')', '',
+           'ทั้งหมด ' + r.rows + ' แถว', '· ว่าง ' + r.blank, '· ครบ 13 หลัก ' + r.ok13,
+           '· เก็บเป็น "ตัวเลข" (0 หน้าหายได้) ' + r.numeric,
+           '· จะเติม 0 หน้าให้ (12 → 13 หลัก) ' + r.padded,
+           '· ต้องดูด้วยตา ' + r.odd + ' แถว'];
+  if (r.oddRows.length) L.push('', 'แถวที่ผิดรูป (สูงสุด 40): ' + r.oddRows.map(function(o){ return o.row + '(' + o.len + 'ตัว)'; }).join(', '));
+  L.push('', 'กด "🆔 ซ่อม…" ในเมนูเดิมเพื่อแก้จริง');
+  ui.alert('🆔 ตรวจคอลัมน์ ภ.พ.20/เลขบัตร', L.join('\n'), ui.ButtonSet.OK);
+}
+function menuIdCardFix(){
+  var ui = SpreadsheetApp.getUi();
+  var pre = idCardScan_(false);
+  if (!pre.ok){ ui.alert('❌ ' + pre.error); return; }
+  var yn = ui.alert('🆔 ซ่อมคอลัมน์ ภ.พ.20/เลขบัตร',
+    'จะทำ 2 อย่าง:\n1) ตั้งทั้งคอลัมน์เป็น "ข้อความ"\n2) เติม 0 หน้าให้แถวที่เหลือ 12 หลัก (' + pre.padded + ' แถว)\n\nแถวที่เป็นตัวเลขอยู่ตอนนี้ ' + pre.numeric + ' แถว\nทำเลยไหม?',
+    ui.ButtonSet.YES_NO);
+  if (yn !== ui.Button.YES) return;
+  var r = idCardScan_(true);
+  ui.alert('เรียบร้อย ✅', 'ซ่อม ' + r.rows + ' แถว · เติม 0 ให้ ' + r.padded + ' แถว · ครบ 13 หลักแล้ว ' + r.ok13 + ' แถว' +
+           (r.odd ? ('\n\nยังมี ' + r.odd + ' แถวที่รูปแบบไม่ใช่เลข 13 หลัก (ว่าง/กรอกมั่ว) — ดูแถว: ' +
+            r.oddRows.map(function(o){ return o.row; }).join(', ')) : ''), ui.ButtonSet.OK);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -1497,12 +1746,23 @@ function shopShipWhSheet_(code, name){
   _RSWH_MEMO_[k] = w;
   return w;
 }
+/* 🚚 v2.50 (Surat 29/09: "ทำไมคลังเซลล์เป็นแบบนี้ จริงๆ ต้องเป็นคลังส่ง W1")
+   เดิม "ค่าที่แอปส่งมา" อยู่เหนือ Data Center → คลังเซลล์ W3 รั่วมาลงช่องคลังส่ง
+   ทำไมแอปส่ง W3 มาได้: ถ้าแคช rop_dcwh ในเครื่องลูกค้าว่าง/เก่า แอปจะถอยไปใช้
+   คอลัมน์ "คลังส่ง" ของชีท Users ซึ่งเป็น **คลังของพนักงาน** (= คลังเซลล์ W3) ไม่ใช่คลังส่งของสาย ROO
+   → ออเดอร์ของเซลล์ 4 คนนี้ (ROW301/302/303/304 คลังเซลล์ W3 แต่คลังส่ง W1/W4) ลงคลังผิดเป็นช่วง ๆ
+   (ของจริง 11–22/09: 13 แถว 5 ร้าน เช่น ร้านเจ๊หงส์(บ้านสิงห์) ลง W3 ทั้งที่ต้องเป็น W1)
+   กติกาใหม่: ร้าน → เซลล์(Data Center) → ค่าที่แอปส่ง → ค่าเดิม
+   ปลอดภัย: มีแค่ 7 รหัสที่คลังเซลล์ ≠ คลังส่ง · เซลล์ที่ไม่มีใน Data Center ยังถอยไปใช้ค่าจากแอปเหมือนเดิม
+   (ลูกค้าหน้าร้าน = ROW100 → Data Center W1 ตรงกับที่แอปส่งอยู่แล้ว) */
 function resolveShipWh_(code, name, salesCode, appShipWh, fallbackWh){
   var w = shopShipWhSheet_(code, name);                                    // ① ร้าน (ชีท Customer)
   if(w) return w;
+  w = shipWhFor_(salesCode);                                               // ② เซลล์ (Data Center) — v2.50 ขยับขึ้นมาก่อนค่าจากแอป
+  if(w) return w;
   w = String(appShipWh||'').trim().toUpperCase();
-  if(/^(W[1-4]|C4)$/.test(w)) return w;                                    // ② ที่แอปส่งมา
-  return shipWhFor_(salesCode) || String(fallbackWh||'');                  // ③ เซลล์ → ④ ค่าเดิม
+  if(/^(W[1-4]|C4)$/.test(w)) return w;                                    // ③ ที่แอปส่งมา
+  return String(fallbackWh||'');                                           // ④ ค่าเดิม
 }
 
 /* ⭐ v1.38 — "คลังส่ง" ของเซลล์แต่ละคน จากชีท Data Center (คอลัมน์ 'รหัส' → 'คลังส่ง')
@@ -2379,16 +2639,17 @@ function auditSupaIdentity_(days, apply){
       function c(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
       var cL=c('lineId'), cD=c('วัน'), cT=c('เวลา'), cO=c('orderId');
       if(cL<0){ info.error='ไม่เจอคอลัมน์ lineId'; res.tabs.push(info); return; }
-      var cIdx={}; SUPA_ID_COLS.forEach(function(f){ cIdx[f]=c(f); });
+      var _ALLC = SUPA_ID_COLS.concat([SUPA_CX_COL]);   /* 🚫 v2.50: เทียบช่อง "ยกเลิก" ด้วย */
+      var cIdx={}; _ALLC.forEach(function(f){ cIdx[f]=c(f); });
       var V = T.sh.getRange(2,1,last-1,H.length).getValues(), want = {};
       for (var i=0;i<V.length;i++){
         var k = _idNorm_(V[i][cL]); if(!k) continue;
         if(cutMs){ var st=_rowStamp_(V[i][cD], V[i][cT]); if(!st || st<cutMs) continue; }
         var obj = { _oid: (cO>=0 ? _idNorm_(V[i][cO]) : '') };
-        SUPA_ID_COLS.forEach(function(f){ obj[f] = (cIdx[f]>=0) ? _idNorm_(V[i][cIdx[f]]) : ''; });
+        _ALLC.forEach(function(f){ obj[f] = (cIdx[f]>=0) ? _idNorm_(V[i][cIdx[f]]) : ''; });
         want[k] = obj;   // lineId ซ้ำได้จริง (สั่งเพิ่มบิลเดิม) — เอาแถวล่างสุดเป็นตัวจริง
       }
-      var sel = 'id,lineId,' + SUPA_ID_COLS.map(function(f){ return '"'+f+'"'; }).join(',');
+      var sel = 'id,lineId,' + _ALLC.map(function(f){ return '"'+f+'"'; }).join(',');
       var base = SUPABASE_URL + '/rest/v1/' + T.tb;
       var HH = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY };
       var off = 0, groups = {}, bills = {};
@@ -2410,6 +2671,13 @@ function auditSupaIdentity_(days, apply){
             if (_idNorm_(row[f]) === wv) return;
             d[f] = wv; names.push(f);
           });
+          /* 🚫 v2.50: "ยกเลิก" เทียบสองทาง — ชีทว่างแต่ Supabase มีค่า = ต้องล้างให้ด้วย
+             (ช่องนี้มีแต่แอดมินพิมพ์ในชีท ไม่มีใครเขียนฝั่ง Supabase → ล้างแล้วไม่ทับงานใคร)
+             ชีทไม่มีคอลัมน์นี้ (cIdx<0) = ไม่แตะ กันล้างทิ้งเพราะอ่านหัวคอลัมน์ไม่เจอ */
+          if (cIdx[SUPA_CX_COL] >= 0){
+            var _cw = w[SUPA_CX_COL];
+            if (_cw !== _idNorm_(row[SUPA_CX_COL])) { d[SUPA_CX_COL] = _cw || null; names.push(SUPA_CX_COL); }
+          }
           if(!names.length) continue;
           info.rows++; if(w._oid) bills[w._oid]=1;
           var gk = JSON.stringify(d); (groups[gk]||(groups[gk]=[])).push(String(row['id']));
@@ -3006,6 +3274,13 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
           if (_idNorm_(_s[f]) === wv) return;
           _pdt[f] = o[f]; _pn++;
         });
+        /* 🚫 v2.50 — ช่อง "ยกเลิก" ต้องตามชีทเสมอ (ใส่ก็ได้ ถอนก็ได้)
+           แถวนี้ "จัดแล้ว" = ไม่ถูกลบ ไม่ถูก insert ทับ → ถ้าไม่ patch ตรงนี้ คำว่ายกเลิกไม่มีวันถึง Supabase
+           แตะแค่ช่องนี้ช่องเดียว จำนวน/ราคา/สถานะจัด/ใบจัดของ ไม่กระทบ */
+        if (idx[SUPA_CX_COL] >= 0){
+          var _cw = _idNorm_(o[SUPA_CX_COL]);
+          if (_cw !== _idNorm_(_s[SUPA_CX_COL])) { _pdt[SUPA_CX_COL] = _cw || null; _pn++; }
+        }
         if (_pn) _idFix.push({ id:String(_s['id']), d:_pdt });
       }
       _PICK.forEach(function(pk){
@@ -3736,6 +4011,71 @@ function menuDelPending(){
   ui.alert('✅ ลบเรียบร้อย\n\n' + m2);
 }
 
+/* ═══ 🖼️ v2.41 — แท็บ "โปสเตอร์" (แอป v4.71 โปสเตอร์ชวนสั่งตอนกดยืนยันสั่งซื้อ) ═══
+   หลังบ้านกรอก · แอปอ่านตรงผ่าน gviz ตาม "ชื่อหัวคอลัมน์" (ห้ามเปลี่ยนชื่อหัว) · .gs ไม่ได้อ่านแท็บนี้เลย
+   ⚠️ รายการ = ข้อความเสมอ — gviz เดาชนิดทั้งคอลัมน์ ถ้าปนตัวเลข(บาร์โค้ด)กับตัวหนังสือ ค่าที่เป็นส่วนน้อยจะหายเงียบ
+      + บาร์โค้ด 13 หลักในช่องตัวเลขกลายเป็น 8.85E+12
+   มีแท็บอยู่แล้ว = ไม่แตะข้อมูล (แค่ทาหัว/ตั้ง dropdown/รูปแบบให้ครบ) · ไม่ใส่แถวตัวอย่าง (ใส่แล้วลูกค้าเห็นโปสเตอร์ทันที) */
+var POSTER_SHEET_NAME = 'โปสเตอร์';
+var POSTER_HEAD = ['ชื่อแคมเปญ','ลิงก์รูปโปสเตอร์','วิธีวัด','รายการ','เริ่ม','จบ','เปิด','หมายเหตุ'];
+function setupPosterSheet(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(POSTER_SHEET_NAME), fresh = !sh;
+  if(!sh) sh = ss.insertSheet(POSTER_SHEET_NAME);
+  var W = POSTER_HEAD.length, N = 300;
+  var cur = sh.getRange(1, 1, 1, W).getValues()[0].map(function(h){ return String(h).trim(); });
+  var headOk = cur.join('|') === POSTER_HEAD.join('|');
+  if(fresh || !cur.join('')) { sh.getRange(1, 1, 1, W).setValues([POSTER_HEAD]); headOk = true; }
+  sh.getRange(1, 1, 1, W).setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  sh.getRange(2, 4, N, 1).setNumberFormat('@').setWrap(true);
+  sh.getRange(2, 5, N, 2).setNumberFormat('dd/MM/yyyy');
+  sh.getRange(2, 3, N, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['SKU', 'CAT SIZE'], true).setAllowInvalid(false)
+    .setHelpText('SKU = สินค้าตัวนั้นตัวเดียว · CAT SIZE = ทุกตัวในขนาดนั้น').build());
+  sh.getRange(2, 7, N, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['เปิด', 'ปิด'], true).setAllowInvalid(false).build());
+  [170, 260, 95, 320, 95, 95, 70, 200].forEach(function(w, i){ sh.setColumnWidth(i + 1, w); });
+  var notes = [
+    'ตั้งชื่ออะไรก็ได้ · หลายแถวชื่อเดียวกัน = โปสเตอร์ใบเดียวกัน (รวมสินค้าทุกแถว)',
+    'ลิงก์ Google Drive ของรูปโปสเตอร์ (แชร์ "ทุกคนที่มีลิงก์") · ใส่แถวเดียวพอ · ว่าง = แอปวาดโปสเตอร์ให้เองจากรูปสินค้า',
+    'SKU = สินค้าตัวนั้นตัวเดียว\nCAT SIZE = ทุกตัวในขนาดนั้น (แบบชีทโปร)',
+    'SKU: บาร์โค้ด (หน่วยไหนก็ได้) หรือชื่อสินค้าเต็มตรงตัว\nCAT SIZE: ค่า CAT SIZE ตรงตัว เช่น ชาคูลล์ซ่า 320\nหลายค่า คั่นด้วย , หรือกด Alt+Enter ขึ้นบรรทัดใหม่',
+    'วันเริ่ม (ว่าง = เริ่มเลย)', 'วันจบ (ว่าง = ไม่มีวันหมด)',
+    'ว่าง หรือ เปิด = ใช้งาน · ปิด = หยุดชั่วคราว (ไม่ต้องลบแถว)', 'จดไว้อ่านเอง แอปไม่ได้ใช้'
+  ];
+  notes.forEach(function(t, i){ sh.getRange(1, i + 1).setNote(t); });
+  var guide = [
+    '📖 วิธีกรอกแท็บโปสเตอร์ (แอป ROO v4.71)',
+    'โปสเตอร์เด้งตอนลูกค้ากด "ยืนยันสั่งซื้อ" · บิลละครั้ง · ขึ้นเฉพาะตัวที่ลูกค้ายังไม่มีในตะกร้า',
+    '',
+    '1 แถว = 1 กฎ',
+    '• วิธีวัด SKU → รายการ = บาร์โค้ด หรือชื่อสินค้าเต็ม',
+    '• วิธีวัด CAT SIZE → รายการ = ค่า CAT SIZE ตรงตัว (ขึ้นทุกตัวในขนาดนั้น)',
+    '• หลายค่าในช่องเดียว คั่นด้วย , หรือ Alt+Enter',
+    '• ชื่อแคมเปญเดียวกันหลายแถว = โปสเตอร์ใบเดียวกัน',
+    '• ปิดชั่วคราว = เลือก "ปิด" ในช่องเปิด (ไม่ต้องลบแถว)',
+    '',
+    '🖼️ รูปโปสเตอร์',
+    '• สี่เหลี่ยมจัตุรัส 1080 × 1080 px (Canva: "โพสต์ Instagram")',
+    '• JPG หรือ PNG ไม่เกิน 1 MB',
+    '• เว้นขอบ 60 px รอบด้าน · มุมขวาบน 150×150 px ห้ามมีตัวหนังสือ (มีปุ่มปิด ×)',
+    '• หัวข้อ ≥ 72 px · ตัวรอง ≥ 40 px (บนมือถือรูปเหลือราว 1/3)',
+    '• ไม่ต้องใส่ราคา/ปุ่มกดในรูป — รายการสินค้า+ราคาจริงขึ้นใต้รูปให้เอง',
+    '• อัปขึ้น Google Drive → แชร์ "ทุกคนที่มีลิงก์ (ผู้ดู)" → ก็อปลิงก์มาวาง',
+    '',
+    '⚠️ ตัวที่หมดสต็อก/ปิดขาย/ไม่มีในคลังของร้าน จะไม่ขึ้น · ไม่เหลือสักตัว = ไม่เด้ง',
+    '📊 ของที่ลูกค้าสั่งจากโปสเตอร์ → ชีท order คอลัมน์ "ที่มา" = โปสเตอร์'
+  ].join('\n');
+  sh.getRange(1, 10).setValue(guide).setWrap(true).setVerticalAlignment('top')
+    .setBackground('#fff8e6').setFontColor('#1a2340').setFontWeight('normal');
+  sh.setColumnWidth(10, 460);
+  var msg = (fresh ? 'สร้างแท็บ "' + POSTER_SHEET_NAME + '" แล้ว' : 'แท็บ "' + POSTER_SHEET_NAME + '" มีอยู่แล้ว — ตั้ง dropdown/รูปแบบให้ครบ (ไม่แตะข้อมูลเดิม)')
+          + (headOk ? '' : '\n⚠️ หัวคอลัมน์ไม่ตรงแบบ — แอปอ่านไม่ได้จนกว่าจะแก้เป็น: ' + POSTER_HEAD.join(' | '))
+          + '\n\nกรอกได้เลย · ยังไม่มีแถว = ยังไม่เด้ง';
+  try { SpreadsheetApp.getUi().alert(msg); } catch(e) {}
+  return msg;
+}
 function setupMissSheet(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   ensureMissSheet_(ss); ensureMissSum_(ss); ensureSettingSheet_(); SpreadsheetApp.flush();
@@ -3854,6 +4194,7 @@ var SETTING_HEAD = ['ฟีเจอร์','สถานะ','ค่า','ห�
 var SETTING_ROWS = [
   ['ปรับราคา','ปิด','','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)',''],
   ['สินค้าแนะนำ','ปิด','1','โซน "ยังไม่มีที่ร้าน" + ปุ่ม ♡ สนใจ (ของคลัง C4 ที่ร้าน W1/W2/W3 ยังสั่งไม่ได้) · ช่อง "ค่า" = เกณฑ์ขายเฉลี่ย 60 วัน (1 = ~497 ตัว · 3 = ~160 ตัว)',''],
+  ['ลบแถวว่างอัตโนมัติ','เปิด','','ตี 3 ทุกคืน ลบ "แถวว่างสนิท" ในแท็บ order / Order ร้านส่ง (แถวที่มีข้อมูลไม่แตะ · เว้นท้ายชีท 20 แถว · มีออเดอร์วิ่งอยู่ = ไม่ลบ) · ปิด = ไม่ลบเอง กดจากเมนูแทน',''],
   ['เตือนของที่ยังไม่ได้สั่ง','เปิด','5','แนบท้ายสรุปออเดอร์ในไลน์: "ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง" · ช่อง "ค่า" = โชว์กี่รายการ (ว่าง = 5)','']
 ];
 
@@ -3899,6 +4240,313 @@ function ensureSettingSheet_(){
   } catch(e){}
   return sh;
 }
+/* ═══ 🎁 v2.53 — แท็บ "โปรแถม ROO" : ซื้อครบ N บาท แถม X ═══
+   Surat 30/09: "ทำใน ROO ร้านค้าเซ็ทได้ ว่ารูทวันไหนใช้ได้ หรือทุกรูท ทุกเซลล์ หรือใส่ชื่อร้านไปเลย"
+   ตัวนี้คนละเรื่องกับแท็บ Promotion ของ Purchase Actions (ตัวนั้นนับ "จำนวนลัง/แพ็คของสินค้าที่เข้าโปร")
+   → ตัวนี้นับ **ยอดเงินของบิลที่กดยืนยัน** แล้วเลือกกลุ่มร้านที่ได้โปรได้
+   ⚠️ .gs ทำแค่ "สร้างแท็บ + ตั้งหัวคอลัมน์ให้ถูก" — คนอ่านและตัดสินคือแอป ROO (v4.84) อ่านแท็บนี้ตรงด้วย gviz
+      หัวคอลัมน์ต้องสะกดตรงเป๊ะ — แอปเช็คคอลัมน์ "ยอดซื้อขั้นต่ำ(บาท)" เป็นตัวตัดสินว่า "ใช่แท็บนี้จริง"
+      ถ้าหัวเพี้ยน = แอปถือว่า "ยังไม่มีแท็บ" → ไม่แถมอะไรเลย (เงียบไว้ดีกว่าแจกมั่ว) */
+var ROGIFT_SHEET_NAME = 'โปรแถม ROO';
+var ROGIFT_HEAD = ['ชื่อโปร','ยอดซื้อขั้นต่ำ(บาท)','แถมสินค้า','Barcode ของแถม','จำนวนแถม',
+                   'แถมซ้ำหลายชุด','รูท','เซลล์','ร้าน','คลัง','ช่องทาง','โค้ด','เริ่ม','จบ','เปิดใช้','หมายเหตุ'];
+var ROGIFT_NOTE = [
+  'ชื่อที่เอาไว้ดูเอง (ลูกค้าไม่เห็นช่องนี้) — จะไปโผล่ในคอลัมน์ "โปรที่ใช้" ของชีทออเดอร์',
+  'ลูกค้าต้องติ๊กสินค้าในตะกร้าให้ยอดรวมถึงเลขนี้ ถึงจะได้แถม (ติ๊กออก = ยอดลด = ของแถมหลุด) · ใส่ตัวเลขอย่างเดียว เช่น 1500',
+  'ชื่อของแถมที่จะโชว์ให้ลูกค้าเห็น (เว้นว่าง = ใช้ชื่อจริงของบาร์โค้ด)',
+  'บาร์โค้ดของแถม — ใส่บาร์โค้ดของ "หน่วยที่จะแถมจริง" (แถมเป็นขวด=บาร์ EA · แถมเป็นแพ็ค=บาร์ PA · แถมเป็นลัง=บาร์ CS)',
+  'แถมกี่หน่วยต่อ 1 ขั้น (เช่น 1)',
+  'ใส่ "ใช่" = ซื้อ 3,000 ได้ 2 ชุด · เว้นว่าง = ได้ชุดเดียวไม่ว่าซื้อเท่าไหร่',
+  'ชื่อรูทของร้าน (คอลัมน์ "ชื่อรูท" ในชีท Customer = วันที่เซลล์ไปจด) — ใส่หลายรูทคั่นคอมมา เช่น เสาร์,จันทร์ · เว้นว่าง = ทุกรูท',
+  'รหัสเซลล์ (ROW301) หรือชื่อเซลล์ (ใส่ "คุณ" หรือไม่ใส่ก็ได้) — หลายคนคั่นคอมมา · เว้นว่าง = ทุกเซลล์',
+  'รหัสร้าน หรือ ชื่อร้าน หรือ เบอร์โทร — หลายร้านคั่นคอมมา · เว้นว่าง = ทุกร้าน (แนะนำรหัสร้าน — ชื่อซ้ำกันได้)',
+  'W1,W4 — คลังส่งของร้าน · เว้นว่าง = ทุกคลัง',
+  'ปลีก = ร้านทั่วไป · ส่ง = ร้านส่ง (ร้านทำราคาพิเศษ) · เว้นว่าง = ทั้งสอง',
+  'โค้ดที่ลูกค้าต้องกรอกตอนสั่ง — เว้นว่าง = ไม่ต้องใช้โค้ด (ได้เลยถ้าเข้าเงื่อนไขร้าน) · ร้านที่ไม่มีโค้ดจะไม่เห็นช่องกรอกเลย · พิมพ์เล็ก-ใหญ่/เว้นวรรคไม่มีผล',
+  'วันเริ่มโปร YYYY/MM/DD · เว้นว่าง = เริ่มทันที',
+  'วันจบโปร YYYY/MM/DD (วันจบเองยังได้โปรทั้งวัน) · เว้นว่าง = ไม่มีวันจบ',
+  'พิมพ์ "ปิด" เพื่อหยุดแถวนี้ชั่วคราว · เว้นว่าง = เปิดใช้',
+  'บันทึกกันลืม — แอปไม่ได้อ่านช่องนี้'
+];
+
+function ensureRooGiftSheet_(ss){
+  ss = ss || SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ROGIFT_SHEET_NAME), fresh = false;
+  if (!sh) { sh = ss.insertSheet(ROGIFT_SHEET_NAME); fresh = true; }
+  sh.getRange(1,1,1,ROGIFT_HEAD.length).setValues([ROGIFT_HEAD])
+    .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff').setVerticalAlignment('middle');
+  for (var i=0;i<ROGIFT_HEAD.length;i++) sh.getRange(1,i+1).setNote(ROGIFT_NOTE[i]||'');
+  sh.setFrozenRows(1);
+  var rows = Math.max(1, sh.getMaxRows()-1);
+  sh.getRange(2,4,rows,1).setNumberFormat('@');    // Barcode ของแถม = ข้อความ (0 นำหน้าไม่หาย)
+  sh.getRange(2,9,rows,1).setNumberFormat('@');    // ร้าน (รหัส/เบอร์ = ข้อความ)
+  sh.getRange(2,12,rows,3).setNumberFormat('@');   // เริ่ม/จบ = ข้อความ (กัน Sheets แปลงแล้วสลับวัน/เดือน)
+  var W = [230,120,220,150,90, 120,150,170,260,90, 100,120,110,110,80,240];
+  for (var c=0;c<W.length;c++) sh.setColumnWidth(c+1, W[c]);
+  if (fresh) {
+    sh.getRange(2,1,1,ROGIFT_HEAD.length).setValues([[
+      'ตัวอย่าง — ซื้อครบ 1,500 แถมน้ำดื่ม (ลบแถวนี้ทิ้งได้)',
+      1500, 'น้ำดื่ม 1 แพ็ค', '', 1,
+      '', '', '', '', '', 'ปลีก', '', '', '', 'ปิด', 'ใส่ Barcode ของแถม แล้วเปลี่ยน เปิดใช้ เป็นว่าง ถึงจะทำงาน'
+    ]]);
+    sh.getRange(2,1,1,ROGIFT_HEAD.length).setBackground('#fff7e0');
+  }
+  return sh;
+}
+function setupRooGiftSheet(){
+  var sh = ensureRooGiftSheet_(); SpreadsheetApp.flush();
+  try { SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sh); } catch(e){}
+  try { SpreadsheetApp.getUi().alert(
+    'แท็บ "' + ROGIFT_SHEET_NAME + '" พร้อมใช้งาน\n\n'
+    + 'ชี้ที่หัวคอลัมน์ จะมีคำอธิบายขึ้นให้ทุกช่อง\n\n'
+    + 'กติกาสั้น ๆ\n'
+    + '- รูท / เซลล์ / ร้าน / คลัง / ช่องทาง : เว้นว่าง = ไม่จำกัด\n'
+    + '- ใส่หลายค่าได้ คั่นด้วยคอมมา\n'
+    + '- ต้องมี Barcode ของแถม + ยอดขั้นต่ำ ถึงจะทำงาน\n'
+    + '- แก้ชีทแล้ว แอปเห็นภายใน 10 นาที (แคช)'); } catch(e){}
+  return { ok:true, sheet:ROGIFT_SHEET_NAME, rows:sh.getLastRow()-1 };
+}
+
+/* ═══ 💝 v2.56 — หลังบ้านแท็บบริจาค (ROO v4.86-4.87) ═══════════════════════════
+   Surat 03/10: "ทำหลังบ้านต่อเลย"
+   รับจากแอป → เก็บสลิปลง Drive → เขียนแท็บ "บริจาค" → มิเรอร์ Supabase → เด้ง Discord
+
+   ลำดับความสำคัญ (ล้มทีละชั้นได้ ไม่พังทั้งก้อน):
+     ① ชีท "บริจาค" = **ของจริง** ต้องสำเร็จก่อนเสมอ (ไม่ต้องมีอะไรเพิ่ม ใช้ได้ทันที)
+     ② Drive = เก็บสลิปไว้เป็นหลักฐาน · ล้ม = ยังบันทึกรายการ แต่ติดธงว่าไม่มีสลิป
+     ③ Supabase = มิเรอร์ · ยังไม่ตั้งค่า = ข้ามเงียบ ๆ (ตั้งทีหลังแล้วกดซ่อมย้อนหลังได้)
+     ④ Discord = แจ้งเตือน · ล้ม = ไม่กระทบข้อมูล
+
+   🔒 ใช้ UserLock ไม่ใช่ ScriptLock — ห้ามไปแย่งคิวกับการเขียนออเดอร์ (บทเรียน v1.94/95)
+   ⚠️ แท็บ "บริจาค" ใช้ชื่อคอลัมน์ชุดเดียวกับ roo_sales (Surat เคาะ 03/10 "ชื่อคอลัมน์ใช้แบบนี้แหละ")
+      → เครื่องมือที่อ่าน roo_sales อยู่แล้ว ชี้มาตารางนี้ได้เลย
+   ⚠️ 1 แถว = 1 รายการสินค้า · ยอดรวมทั้งใบอยู่ที่คอลัมน์ "ยอดรวมใบ" เฉพาะแถวแรก */
+var DONATE_SHEET_NAME = 'บริจาค';
+var DONATE_SKU_SHEET  = 'บริจาคสินค้า';
+var DONATE_DRIVE_DIR  = 'สลิปบริจาค ROO';
+var DONATE_HEAD = ['วัน','เวลา','orderId','ชื่อร้าน','เบอร์โทร','รูปแบบ','Barcode','ชื่อสินค้า',
+                   'จำนวน','หน่วย','ราคา','ยอดเงินรวม','ยอดรวมใบ','สลิป','สถานะอนุมัติ','หมายเหตุ'];
+
+function ensureDonateSheet_(ss){
+  ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var sh = ss.getSheetByName(DONATE_SHEET_NAME);
+  if(!sh){
+    sh = ss.insertSheet(DONATE_SHEET_NAME);
+    sh.getRange(1,1,1,DONATE_HEAD.length).setValues([DONATE_HEAD])
+      .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    var rows = Math.max(1, sh.getMaxRows()-1);
+    sh.getRange(2,5,rows,1).setNumberFormat('@');   // เบอร์โทร = ข้อความ (0 นำหน้าไม่หาย)
+    sh.getRange(2,7,rows,1).setNumberFormat('@');   // Barcode
+    sh.getRange(2,1,rows,2).setNumberFormat('@');   // วัน/เวลา = ข้อความ (เทียบแบบเดียวกับ roo_sales)
+    sh.setColumnWidth(3,160); sh.setColumnWidth(4,190); sh.setColumnWidth(8,240); sh.setColumnWidth(15,300);
+  }
+  return sh;
+}
+function setupDonateSheets(){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureDonateSheet_(ss);
+  var sku = ss.getSheetByName(DONATE_SKU_SHEET);
+  if(!sku){
+    sku = ss.insertSheet(DONATE_SKU_SHEET);
+    var H = ['ชื่อรายการ','รายละเอียด','ราคา','หน่วย','รูป','Barcode','เปิดใช้'];
+    sku.getRange(1,1,1,H.length).setValues([H])
+       .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+    sku.setFrozenRows(1);
+    sku.getRange(2,1,3,H.length).setValues([
+      ['@ชื่อบัญชี','บจก. รัตนไพบูลย์ สมุทรสงคราม 2555','','','','',''],
+      ['@เลขบัญชี','508-0-11693-1','','','','',''],
+      ['@พร้อมเพย์','0755555000158','','','','','']
+    ]);
+    sku.getRange(2,1,3,2).setBackground('#fff7e0');
+    sku.getRange(5,1,1,H.length).setValues([['ข้าวสาร 5 กก.','ข้าวหอมมะลิ 100% ถุง 5 กก.',220,'ถุง','','','ปิด']]);
+    sku.getRange(5,1,1,H.length).setBackground('#f3f3f3');
+    sku.getRange(1,1).setNote('แถวที่ชื่อขึ้นต้นด้วย @ = ค่าตั้งค่า ไม่ใช่สินค้า\n'
+      + 'สินค้าจริงใส่ต่อจากนั้น · ต้องมี "ราคา" ถึงจะโชว์ · ใส่ "ปิด" ในช่องเปิดใช้ = ซ่อนรายการนั้น');
+    sku.setColumnWidth(1,220); sku.setColumnWidth(2,300); sku.setColumnWidth(5,260);
+  }
+  SpreadsheetApp.flush();
+  try { SpreadsheetApp.getUi().alert(
+    'สร้างแท็บให้แล้ว 2 แท็บ\n\n'
+    + '1) ' + DONATE_SKU_SHEET + ' — ใส่สินค้าที่จะให้บริจาค (แถว @ = ค่าตั้งค่า)\n'
+    + '2) ' + DONATE_SHEET_NAME + ' — รายการที่ลูกค้าบริจาคเข้ามา (ระบบเขียนเอง)\n\n'
+    + '⚠️ แท็บยังไม่โชว์ในแอปจนกว่าจะเพิ่มแถว "แท็บบริจาค" = เปิด ในแท็บ ตั้งค่าแอป'); } catch(e){}
+  return { ok:true };
+}
+
+/* เก็บสลิปลง Drive → คืน {url, id, blob} · ล้มคืน null (ยังบันทึกรายการต่อได้) */
+function donateSaveSlip_(d){
+  try{
+    var raw = String(d.slip||'');
+    var m = raw.match(/^data:([^;]+);base64,(.+)$/);
+    if(!m) return null;
+    var bytes = Utilities.base64Decode(m[2]);
+    var ext = (m[1].indexOf('png')>=0) ? 'png' : 'jpg';
+    var name = 'slip-' + String(d.orderId||'').replace(/[\/\\]/g,'-') + '.' + ext;
+    var blob = Utilities.newBlob(bytes, m[1], name);
+    var it = DriveApp.getFoldersByName(DONATE_DRIVE_DIR);
+    var dir = it.hasNext() ? it.next() : DriveApp.createFolder(DONATE_DRIVE_DIR);
+    var f = dir.createFile(blob);
+    return { url:f.getUrl(), id:f.getId(), blob:blob };
+  }catch(e){ Logger.log('[บริจาค] เก็บสลิปไม่ได้: '+e); return null; }
+}
+
+/* มิเรอร์เข้า Supabase — ยังไม่ตั้งค่า = ข้ามเงียบ ๆ (ตั้งจากเมนู 💝 ตั้งค่า Supabase บริจาค) */
+function donatePushSupa_(rows){
+  try{
+    var P = PropertiesService.getScriptProperties();
+    var url = P.getProperty('DONATE_SUPA_URL'), key = P.getProperty('DONATE_SUPA_KEY');
+    if(!url || !key) return { ok:false, skipped:'ยังไม่ได้ตั้งค่า Supabase' };
+    var base = url.replace(/\/+$/,'') + '/rest/v1/roo_donations';
+    var oid = rows[0] && rows[0]['orderId'];
+    if(oid){   /* ลบของเดิมก่อนแล้วใส่ใหม่ — กติกาเดียวกับ roo_sales */
+      UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(oid), {
+        method:'delete', headers:{ apikey:key, Authorization:'Bearer '+key, Prefer:'return=minimal' },
+        muteHttpExceptions:true });
+    }
+    var r = UrlFetchApp.fetch(base, { method:'post', contentType:'application/json',
+      headers:{ apikey:key, Authorization:'Bearer '+key, Prefer:'return=minimal' },
+      payload: JSON.stringify(rows), muteHttpExceptions:true });
+    var code = r.getResponseCode();
+    if(code>=300) Logger.log('[บริจาค→Supabase] HTTP '+code+' '+r.getContentText());
+    return { ok: code<300, code: code };
+  }catch(e){ Logger.log('[บริจาค→Supabase] '+e); return { ok:false, err:String(e) }; }
+}
+
+/* เด้งเข้า Discord พร้อมรูปสลิป — อัปไฟล์ตรง ๆ ห้องเลยเก็บรูปเอง ที่เก็บเราไม่ต้องเปิดสาธารณะ */
+function donateDiscord_(d, slip, rows){
+  try{
+    var P = PropertiesService.getScriptProperties();
+    var hook = P.getProperty('DONATE_DISCORD_URL') || DISCORD_WEBHOOK_ORDER || DISCORD_WEBHOOK;
+    if(!hook || String(hook).indexOf('PASTE')>=0) return { ok:false, skipped:'ยังไม่ได้ตั้งลิงก์' };
+    var lines = (d.items||[]).map(function(it){
+      return '• ' + it.name + ' × ' + it.qty + ' ' + (it.unit||'') + '  —  ' + Number(it.total||0).toLocaleString() + ' บาท';
+    }).join('\n');
+    var payload = {
+      username: 'ROO บริจาค',
+      embeds: [{
+        title: '💝 มีรายการบริจาคใหม่ — ' + (d.orderId||''),
+        color: 0x43b581,
+        fields: [
+          { name:'ยอดโอน',    value:'**' + Number(d.total||0).toLocaleString() + ' บาท**', inline:true },
+          { name:'ผู้บริจาค',  value: String(d.donorName||'-'), inline:true },
+          { name:'เบอร์ติดต่อ', value: String(d.donorPhone||'-'), inline:true },
+          { name:'รายการ',    value: lines || '-' }
+        ],
+        footer: { text: (d['วัน']||'') + ' ' + (d['เวลา']||'') + ' น. · รอตรวจสลิป' }
+      }]
+    };
+    var opt;
+    if(slip && slip.blob){
+      /* multipart: payload_json + ไฟล์สลิป → Discord เก็บรูปไว้ในห้องเอง */
+      opt = { method:'post', muteHttpExceptions:true,
+              payload: { payload_json: JSON.stringify(payload), 'files[0]': slip.blob } };
+    }else{
+      if(slip && slip.url) payload.embeds[0].fields.push({ name:'สลิป', value: slip.url });
+      opt = { method:'post', contentType:'application/json',
+              payload: JSON.stringify(payload), muteHttpExceptions:true };
+    }
+    var r = UrlFetchApp.fetch(hook, opt);
+    var code = r.getResponseCode();
+    if(code>=300) Logger.log('[บริจาค→Discord] HTTP '+code+' '+r.getContentText());
+    return { ok: code<300, code: code };
+  }catch(e){ Logger.log('[บริจาค→Discord] '+e); return { ok:false, err:String(e) }; }
+}
+
+function handleDonate(d){
+  var lock = LockService.getUserLock();
+  try{ lock.waitLock(20000); }catch(e){ return { ok:false, error:'busy' }; }
+  try{
+    if(!d || !d.orderId) return { ok:false, error:'ไม่มีเลขรายการ' };
+    var items = d.items || [];
+    if(!items.length) return { ok:false, error:'ไม่มีรายการ' };
+
+    var slip = donateSaveSlip_(d);
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ensureDonateSheet_(ss);
+
+    var total = Number(d.total||0);
+    var rows = items.map(function(it, i){
+      return {
+        'วัน': String(d['วัน']||''), 'เวลา': String(d['เวลา']||''),
+        'orderId': String(d.orderId||''),
+        'ชื่อร้าน': String(d.donorName||''),        // ชื่อผู้บริจาค — ใช้ชื่อคอลัมน์เดิมให้ตัวอ่านเก่าใช้ได้
+        'เบอร์โทร': String(d.donorPhone||''),
+        'รูปแบบ': 'บริจาค',
+        'Barcode': String(it.barcode||''), 'ชื่อสินค้า': String(it.name||''),
+        'จำนวน': Number(it.qty)||0, 'หน่วย': String(it.unit||''),
+        'ราคา': Number(it.price)||0, 'ยอดเงินรวม': Number(it.total)||0,
+        'ยอดรวมใบ': i===0 ? total : '',            // ยอดทั้งใบลงแถวแรกแถวเดียว
+        'สลิป': slip ? slip.url : '(ไม่มีสลิป)',
+        'สถานะอนุมัติ': 'รอตรวจสลิป', 'หมายเหตุ': ''
+      };
+    });
+
+    var head = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    var out = rows.map(function(r){ return head.map(function(h){ return (h in r) ? r[h] : ''; }); });
+    sh.getRange(sh.getLastRow()+1, 1, out.length, head.length).setValues(out);
+    SpreadsheetApp.flush();
+
+    var supa = donatePushSupa_(rows);
+    var disc = donateDiscord_(d, slip, rows);
+    return { ok:true, orderId:d.orderId, rows:out.length,
+             slip: slip ? 'saved' : 'none', supabase: supa, discord: disc };
+  }catch(e){
+    Logger.log('[บริจาค] ล้ม: '+e);
+    return { ok:false, error:String(e) };
+  }finally{ try{ lock.releaseLock(); }catch(e){} }
+}
+
+/* เมนูตั้งค่า — ลิงก์/คีย์เก็บใน Script Properties ไม่โผล่ในโค้ดและไม่โผล่ในแอป */
+function setupDonateDiscord(){
+  var ui = SpreadsheetApp.getUi(), P = PropertiesService.getScriptProperties();
+  var cur = P.getProperty('DONATE_DISCORD_URL') || '';
+  var r = ui.prompt('💝 ลิงก์ Discord ห้องบริจาค',
+    'วาง Webhook URL (พิมพ์ off = เลิกใช้ กลับไปใช้ห้องออเดอร์)\n\nตอนนี้: ' + (cur ? 'ตั้งไว้แล้ว' : 'ยังไม่ได้ตั้ง'),
+    ui.ButtonSet.OK_CANCEL);
+  if(r.getSelectedButton() !== ui.Button.OK) return;
+  var v = String(r.getResponseText()||'').trim();
+  if(/^off$/i.test(v)){ P.deleteProperty('DONATE_DISCORD_URL'); ui.alert('เลิกใช้ห้องแยกแล้ว'); return; }
+  if(!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(v)){ ui.alert('ลิงก์ไม่ถูกต้อง'); return; }
+  P.setProperty('DONATE_DISCORD_URL', v); ui.alert('ตั้งลิงก์ห้องบริจาคแล้ว');
+}
+function setupDonateSupabase(){
+  var ui = SpreadsheetApp.getUi(), P = PropertiesService.getScriptProperties();
+  var a = ui.prompt('💝 Supabase บริจาค — URL',
+    'วาง Project URL เช่น https://xxxx.supabase.co\n(พิมพ์ off = เลิกใช้)\n\nตอนนี้: '
+    + (P.getProperty('DONATE_SUPA_URL') ? 'ตั้งไว้แล้ว' : 'ยังไม่ได้ตั้ง'), ui.ButtonSet.OK_CANCEL);
+  if(a.getSelectedButton() !== ui.Button.OK) return;
+  var u = String(a.getResponseText()||'').trim();
+  if(/^off$/i.test(u)){ P.deleteProperty('DONATE_SUPA_URL'); P.deleteProperty('DONATE_SUPA_KEY'); ui.alert('เลิกใช้แล้ว'); return; }
+  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(u)){ ui.alert('URL ไม่ถูกต้อง'); return; }
+  var b = ui.prompt('💝 Supabase บริจาค — service_role key',
+    'วาง service_role key (คีย์ลับ อยู่ใน .gs เท่านั้น ห้ามเอาไปใส่ในแอป)', ui.ButtonSet.OK_CANCEL);
+  if(b.getSelectedButton() !== ui.Button.OK) return;
+  var k = String(b.getResponseText()||'').trim();
+  if(k.length < 40){ ui.alert('คีย์สั้นผิดปกติ ลองวางใหม่'); return; }
+  P.setProperty('DONATE_SUPA_URL', u.replace(/\/+$/,'')); P.setProperty('DONATE_SUPA_KEY', k);
+  ui.alert('ตั้งค่า Supabase บริจาคแล้ว\n\nอย่าลืมสร้างตาราง roo_donations ด้วยคอลัมน์ชุดเดียวกับแท็บ "บริจาค"');
+}
+function menuDonateStatus(){
+  var P = PropertiesService.getScriptProperties();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sku = ss.getSheetByName(DONATE_SKU_SHEET), log = ss.getSheetByName(DONATE_SHEET_NAME);
+  var setSh = ss.getSheetByName(SETTING_SHEET_NAME), on = '—';
+  if(setSh){
+    var v = setSh.getDataRange().getValues();
+    for(var i=1;i<v.length;i++){ if(String(v[i][0]).trim()==='แท็บบริจาค'){ on = String(v[i][1]||'(ว่าง)'); break; } }
+  }
+  var msg = '💝 สถานะแท็บบริจาค\n\n'
+    + '• แท็บ ' + DONATE_SKU_SHEET + ' : ' + (sku ? (Math.max(0,sku.getLastRow()-1)) + ' แถว' : 'ยังไม่มี') + '\n'
+    + '• แท็บ ' + DONATE_SHEET_NAME + ' : ' + (log ? (Math.max(0,log.getLastRow()-1)) + ' แถว' : 'ยังไม่มี') + '\n'
+    + '• สวิตช์ "แท็บบริจาค" ในตั้งค่าแอป : ' + on + '\n'
+    + '• Discord : ' + (P.getProperty('DONATE_DISCORD_URL') ? 'ห้องแยก' : 'ใช้ห้องออเดอร์') + '\n'
+    + '• Supabase : ' + (P.getProperty('DONATE_SUPA_URL') ? 'ตั้งแล้ว' : 'ยังไม่ได้ตั้ง (ข้ามไป เขียนแค่ชีท)') + '\n\n'
+    + 'ลูกค้าจะเห็นแท็บก็ต่อเมื่อ สวิตช์ = เปิด และมีสินค้าในแท็บ ' + DONATE_SKU_SHEET;
+  try { SpreadsheetApp.getUi().alert(msg); } catch(e){}
+  return msg;
+}
+
 function setupSettingSheet(){ var sh = ensureSettingSheet_(); SpreadsheetApp.flush();
   try { SpreadsheetApp.getUi().alert('สร้าง/อัปเดตแท็บ "' + SETTING_SHEET_NAME + '" เรียบร้อย'); } catch(e){}
   return { ok:true, sheet:SETTING_SHEET_NAME, rows:sh.getLastRow()-1 }; }
@@ -4176,9 +4824,10 @@ function custShipWhMap_(ss){
 }
 function _fixShipWh_(dryRun){
   var map = whMap_();
-  if (!Object.keys(map.ship).length && !Object.keys(map.sell).length) { Logger.log('❌ อ่านตารางคลังจาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'); return; }
+  if (!Object.keys(map.ship).length && !Object.keys(map.sell).length) { Logger.log('❌ อ่านตารางคลังจาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'); return '❌ อ่านตารางคลังจาก Data Center ไม่ได้ — ยกเลิก (ไม่แตะชีท)'; }
   Logger.log('Data Center: คลังเซลล์ ' + Object.keys(map.sell).length + ' รหัส · คลังส่ง ' + Object.keys(map.ship).length + ' รหัส' + (dryRun ? '  [dry-run]' : ''));
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), grand = 0;
+  var MSG = [ dryRun ? '👀 ดูก่อน — ยังไม่เขียนอะไรลงชีท' : '🚚 ซ่อมคลัง/คลังส่ง' ];   /* v2.50: คืนสรุปให้เมนูเด้งให้เห็น (เดิมต้องไปเปิด Log เอง) */
   [[ORDER_SHEET_NAME,'roo_sales'],[SPECIAL_ORDER_SHEET_NAME,'roo_special_sales']].forEach(function(pair){
     var sh = ss.getSheetByName(pair[0]); if(!sh) return;
     var last = sh.getLastRow(); if(last<2) return;
@@ -4217,7 +4866,10 @@ function _fixShipWh_(dryRun){
       if(hit){ n++; if(oids){ var o=String(oids[i][0]||'').trim(); if(o) touched[o]=1; } }
     }
     Logger.log(pair[0] + ' : ต้องแก้ ' + n + ' แถว  (คลัง ' + nS + ' · คลังส่ง ' + nH + ')');
-    for(var k2 in detail) Logger.log('    ' + k2 + '   → ' + detail[k2] + ' แถว');
+    MSG.push('', '📄 ' + pair[0] + ' : ต้องแก้ ' + n + ' แถว (คลัง ' + nS + ' · คลังส่ง ' + nH + ')');
+    var _mk = 0;
+    for(var k2 in detail){ Logger.log('    ' + k2 + '   → ' + detail[k2] + ' แถว'); if(_mk++ < 12) MSG.push('   • ' + k2 + ' → ' + detail[k2] + ' แถว'); }
+    if(_mk > 12) MSG.push('   … อีก ' + (_mk - 12) + ' แบบ (ดูครบใน บันทึกการดำเนินการ)');
     if(!n || dryRun) return;
     /* ⚠️ v2.30: เดิมเขียน "ทั้งคอลัมน์" ด้วย setValues — ถ้ามีคนกดสั่งอยู่ตอนรัน
        ค่าที่อ่านมาก่อนหน้าจะทับแถวที่เพิ่งเขียนใหม่ทิ้ง → เขียนเฉพาะช่วงที่เปลี่ยนจริง */
@@ -4231,8 +4883,11 @@ function _fixShipWh_(dryRun){
       try{ syncOrderIdToSupabase(sh, null, o2, pair[1]); done++; }catch(e){}
     }
     Logger.log('  sync ขึ้น Supabase แล้ว ' + done + ' บิล');
+    MSG.push('   ↳ ดันขึ้น Supabase แล้ว ' + done + ' บิล');
   });
   Logger.log(dryRun ? '(dry-run — ไม่ได้เขียนอะไรลงชีท)' : ('✅ เสร็จ — แก้ทั้งหมด ' + grand + ' แถว'));
+  MSG.push('', dryRun ? '(ยังไม่ได้เขียนอะไร — กด "🚚 ซ่อมคลัง/คลังส่ง" เพื่อแก้จริง)' : ('✅ แก้ทั้งหมด ' + grand + ' แถว'));
+  return MSG.join('\n');
 }
 
 /* ▶ ⭐ v1.40 — เติม "รหัสบรรทัด" ให้แถวเก่าในชีท (แถวที่ lineId ยังเป็น LINE userId / ว่าง)
@@ -4876,8 +5531,8 @@ function backfillShopCodesAll(){
     var _au = auditSupaIdentity_(60, true);
     (_au.tabs||[]).forEach(function(x){
       if (x.rows && x.patched < x.rows)
-        _supaAlert_('ช่อง ชื่อร้าน/เซลล์/คลัง ใน ' + x.table + ' ไม่ตรงชีท ' + x.rows + ' แถว — ซ่อมได้ ' + x.patched + ' แถว',
-                    JSON.stringify(x.detail||{}).slice(0,600), '🪪 ข้อมูลร้าน/เซลล์ใน Supabase ไม่ตรงชีท');
+        _supaAlert_('ช่อง ชื่อร้าน/เซลล์/คลัง/ยกเลิก ใน ' + x.table + ' ไม่ตรงชีท ' + x.rows + ' แถว — ซ่อมได้ ' + x.patched + ' แถว',   /* v2.50: + ช่องยกเลิก */
+                    JSON.stringify(x.detail||{}).slice(0,600), '🪪 ข้อมูลใน Supabase ไม่ตรงชีท');
     });
     Logger.log('[backfillAll] audit identity: ' + JSON.stringify(_au));
   }catch(_eA){ Logger.log('[backfillAll] audit: ' + _eA); }
@@ -4998,11 +5653,13 @@ function fixSpecialSalesman_(dryRun){
      - เบอร์สาขาใส่รวมช่องเดียว คั่นลูกน้ำ ระบบไปดึงชื่อร้าน/รหัสร้าน/สาขา ให้เอง
    =================================================================== */
 var HEAD_SHEET_NAME = 'หัวร้าน';
+var HEAD_ON_GS = false;   /* 🏬 v2.40: เลิกใช้หัวร้าน — false = ไม่สร้างแท็บเอง · ไม่ยิงสำเนาไลน์ (เปิดกลับ = true + เมนูตั้งค่า) */
 var HEAD_HEAD = ['กลุ่มสาขา','เบอร์หัวร้าน','ชื่อที่แสดง','เบอร์สาขาในกลุ่ม','User ID','หมายเหตุ'];
 
 function headSheet_(ss){
   ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = ss.getSheetByName(HEAD_SHEET_NAME);
+  if(!sh && !HEAD_ON_GS) return null;   /* v2.40: เดิมไม่มีแท็บ = สร้างใหม่พร้อมแถวตัวอย่างเจ้ลั้ง → ลบแท็บแล้วงอกกลับทุกครั้งที่มีออเดอร์ */
   if(!sh){
     sh = ss.insertSheet(HEAD_SHEET_NAME);
     sh.setFrozenRows(1);
@@ -5018,7 +5675,7 @@ function headSheet_(ss){
 function headRows_(){
   var out = [];
   try{
-    var sh = headSheet_(); var last = sh.getLastRow(); if(last<2) return out;
+    var sh = headSheet_(); if(!sh) return out; var last = sh.getLastRow(); if(last<2) return out;
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
     var cG=H.indexOf('กลุ่มสาขา'), cP=H.indexOf('เบอร์หัวร้าน'), cN=H.indexOf('ชื่อที่แสดง'),
         cM=H.indexOf('เบอร์สาขาในกลุ่ม'), cU=H.indexOf('User ID');
@@ -5050,7 +5707,7 @@ function handleHeadUid(d){
   var uid = String((d&&d.uid)||'').trim(), phone = String((d&&d.phone)||'').replace(/\D/g,'');
   if(!uid || !phone) return { ok:false, error:'no uid/phone' };
   try{
-    var sh = headSheet_();
+    var sh = headSheet_(); if(!sh) return { ok:false, error:'หัวร้านปิดใช้งาน' };
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
     var cP=H.indexOf('เบอร์หัวร้าน'), cU=H.indexOf('User ID');
     if(cP<0 || cU<0) return { ok:false, error:'no column' };
@@ -5265,6 +5922,7 @@ function branchForSpecialPhone_(phone){
 /* สำเนาสรุปออเดอร์เข้าไลน์หัวร้าน ส่งเป็นข้อความเสมอ (อ่านง่ายเวลาไล่หลายสาขา)
    ข้าม uid ที่ได้รับจากลูปหลักไปแล้ว (เจ้าของที่ผูกไลน์ไว้กับสาขาด้วย จะได้ไม่ซ้ำ 2 ฉบับ) */
 function pushHeadCopy_(d, items, dateStr, already){
+  if(!HEAD_ON_GS) return;   /* v2.40: เลิกใช้หัวร้าน */
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;
   var phone = String(d.phone||'').replace(/\D/g,''); if(!phone) return;
   var heads = headsForMemberPhone_(phone); if(!heads.length) return;
@@ -5413,6 +6071,120 @@ function clearGhostRows_(dry){
     });
     return out;
   } finally { if (lk) { try { lk.releaseLock(); } catch(e){} } }
+}
+/* ═══════════════════════════════════════════════════════════════════
+   🧽 v2.49 — ลบ "แถวว่างสนิท" ในชีทออเดอร์ (บีบชีท) · Surat 26/09/2026
+   ───────────────────────────────────────────────────────────────────
+   แถวว่างมาจากไหน: 🧹 ล้างแถวผี (v1.89) "ล้างเนื้อหา ไม่ลบแถว" โดยตั้งใจ
+   → ล้างไปเรื่อย ๆ แถวเปล่าเลยค้างสะสม (26/09: order 183 แถว · ร้านส่ง 29 แถว)
+
+   ทำไมเมื่อก่อนไม่ลบ: ลบแถว = แถวล่างเลื่อนขึ้น · งานที่ "อ่านเลขแถวไว้แล้วกำลังจะเขียนกลับ"
+   จะลงผิดแถว = แถวผีรอบใหม่ (บทเรียน v1.89) · ตอนนี้ลบได้เพราะกัน 4 ชั้น:
+     ① ลบเฉพาะแถวที่ **ว่างทุกคอลัมน์จริง ๆ** (มีตัวอักษรแม้ช่องเดียว = ไม่แตะ)
+     ② จับ **ScriptLock** (คิวเขียนออเดอร์) + **UserLock** (คิวงานซ่อมเบื้องหลัง เช่น เติมรหัสร้าน/ซ่อมคลัง)
+        จับไม่ได้ = ไม่ลบ ยอมแพ้ทันที · ฝั่งเขียนออเดอร์เองก็ "ไม่มีล็อก = ไม่เขียน" (v1.89) และมีด่าน
+        ตรวจแถวเลื่อนรายแถว (_okRow/_nShift) ก่อนเขียนทุกครั้ง → ต่อให้ชนกันจริง ก็ข้ามแถว ไม่เขียนมั่ว
+     ③ เว้นท้ายชีท BLANK_TAIL_KEEP แถว (โซนที่ของใหม่ต่อท้าย)
+     ④ ลบเป็นช่วงติดกันจาก **ล่างขึ้นบน** + เพดานเวลา (สั่งซ้ำได้ปลอดภัย)
+   ⚠️ ไม่กันเป็น "ช่วงวันล่าสุด" เพราะชีทไม่ได้เรียงตามวัน — บิลเก่าที่สั่งเพิ่มทำให้มีวันใหม่โผล่
+      กลางชีท (เจอจริงแถว 3648 = 25/09 อยู่กลางดง 19/09) → กันแบบนั้นเหลือลบได้แค่ 57% โดยไม่ปลอดภัยขึ้นจริง
+   อัตโนมัติ: **ตี 3** ทุกคืน (ตี 2 มีงาน backfill/prune วิ่งอยู่ — เลี่ยงชนกัน) ผ่าน trigger 15 นาที
+   ปิดได้ที่แท็บ "ตั้งค่าแอป" แถว "ลบแถวว่างอัตโนมัติ" · สั่งเองที่เมนู 🛠️ ซ่อมข้อมูล → 🧽 …
+   ═══════════════════════════════════════════════════════════════════ */
+var BLANK_TAIL_KEEP = 20;   /* เว้นท้ายชีทเสมอ (แถวใหม่ต่อท้ายตรงนี้) */
+function compactBlankRows_(apply){
+  var res = { ok:true, apply:!!apply, tabs:[] }, lock = null, lock2 = null;
+  try {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    if (apply) {
+      lock = LockService.getScriptLock();                     /* ② คิวเขียนออเดอร์ */
+      if (!lock.tryLock(30000)) { lock = null; return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; }
+      lock2 = _bgLock_();                                     /*    คิวงานซ่อมเบื้องหลัง */
+      if (lock2 && !lock2.tryLock(20000)) { lock2 = null; return { ok:false, error:'งานซ่อมเบื้องหลังกำลังวิ่ง — ลองใหม่อีกที' }; }
+    }
+    [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(name){
+      var sh = ss.getSheetByName(name);
+      if (!sh) { res.tabs.push({ tab:name, error:'ไม่เจอแท็บ' }); return; }
+      var last = sh.getLastRow(), lastCol = sh.getLastColumn();
+      if (last < 3) { res.tabs.push({ tab:name, total:Math.max(last-1,0), blank:0 }); return; }
+      var vals = sh.getRange(1, 1, last, lastCol).getValues();
+      var tailFrom = Math.max(2, last - BLANK_TAIL_KEEP + 1);        /* ③ ท้ายชีท = ไม่แตะ */
+      var mark = [], nTail = 0;
+      for (var i = 1; i < vals.length; i++) {
+        var row = vals[i], empty = true;
+        for (var c = 0; c < row.length; c++) { if (String(row[c] == null ? '' : row[c]).trim() !== '') { empty = false; break; } }
+        if (!empty) continue;                                        /* ① มีข้อมูล = ข้าม */
+        var rowNo = i + 1;
+        if (rowNo < tailFrom) mark.push(rowNo); else nTail++;
+      }
+      var info = { tab:name, total:last-1, blank:mark.length, skipTail:nTail,
+                   rows:mark.slice(0, 60), deleted:0 };
+      if (!apply || !mark.length) { res.tabs.push(info); return; }
+      /* ④ รวมเป็นช่วงติดกัน แล้วลบจากล่างขึ้นบน (เลขแถวที่ยังไม่ลบไม่เลื่อน) */
+      var runs = [], k = mark.length - 1;
+      while (k >= 0) {
+        var j = k; while (j - 1 >= 0 && mark[j-1] === mark[j] - 1) j--;
+        runs.push({ start: mark[j], count: k - j + 1 });
+        k = j - 1;
+      }
+      var t0 = new Date().getTime(), del = 0;
+      for (var q = 0; q < runs.length; q++) {
+        if (new Date().getTime() - t0 > 200000) { info.note = '⏱ ใกล้หมดเวลา — ลบได้ ' + del + ' แถว (สั่งซ้ำได้)'; break; }
+        sh.deleteRows(runs[q].start, runs[q].count);
+        del += runs[q].count;
+      }
+      SpreadsheetApp.flush();
+      info.deleted = del; info.runs = runs.length; info.rowsAfter = sh.getLastRow() - 1;
+      res.tabs.push(info);
+    });
+  } catch(e) { return { ok:false, error:String(e) }; }
+  finally {
+    try { if (lock2) lock2.releaseLock(); } catch(e){}
+    try { if (lock)  lock.releaseLock();  } catch(e){}
+  }
+  return res;
+}
+/* ▶ อัตโนมัติ: ตี 3 ทุกคืน (เรียกจาก clearOrderDedup ที่วิ่งทุก 15 นาที) · วันละครั้งพอ */
+function _compactBlankNightly_(){
+  if (!settingOn_('ลบแถวว่างอัตโนมัติ', true)) return;
+  var now = new Date();
+  if (Number(Utilities.formatDate(now, 'Asia/Bangkok', 'HH')) !== 3) return;   /* ตี 3 = ไม่มีใครสั่งของ + ไม่ชนงานตี 2 */
+  var props = PropertiesService.getScriptProperties();
+  var key = 'blankfix_' + Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd');
+  if (props.getProperty(key)) return;
+  props.setProperty(key, '1');
+  var r = compactBlankRows_(true);
+  Logger.log('🧽 ลบแถวว่าง: ' + JSON.stringify(r).slice(0, 400));
+}
+/* ▶ เมนู: ดูก่อน / ลบเลย */
+function menuBlankPreview(){
+  var r = compactBlankRows_(false), ui = SpreadsheetApp.getUi(), L = [];
+  if (!r.ok) { ui.alert('❌ ' + r.error); return; }
+  r.tabs.forEach(function(t){
+    L.push('แท็บ "' + t.tab + '"' + (t.error ? ' : ' + t.error : ''));
+    if (t.error) return;
+    L.push('   แถวข้อมูล ' + t.total + ' · ว่างสนิทที่ลบได้ ' + t.blank + ' แถว' +
+           (t.skipTail ? (' · เว้นท้ายชีท ' + t.skipTail + ' แถว') : ''));
+    if (t.rows && t.rows.length) L.push('   แถว: ' + t.rows.join(', ') + (t.blank > t.rows.length ? ' …' : ''));
+  });
+  ui.alert('🧽 แถวว่างในชีทออเดอร์', L.join('\n') + '\n\nกด "🧽 ลบแถวว่าง…" ในเมนูเดิมเพื่อลบจริง', ui.ButtonSet.OK);
+}
+function menuBlankFix(){
+  var ui = SpreadsheetApp.getUi(), pre = compactBlankRows_(false);
+  if (!pre.ok) { ui.alert('❌ ' + pre.error); return; }
+  var n = pre.tabs.reduce(function(a,t){ return a + (t.blank||0); }, 0);
+  if (!n) { ui.alert('🧽 ลบแถวว่าง', 'ไม่มีแถวว่างที่ลบได้ ✓', ui.ButtonSet.OK); return; }
+  var yn = ui.alert('🧽 ลบแถวว่าง (บีบชีท)',
+    'จะลบ ' + n + ' แถวที่ว่างทุกคอลัมน์\n\n· แถวที่มีข้อมูลแม้ช่องเดียว = ไม่แตะ\n· เว้นท้ายชีท ' +
+    BLANK_TAIL_KEEP + ' แถว\n· มีออเดอร์/งานซ่อมกำลังวิ่ง = ไม่ลบ (ขึ้นว่าคิวไม่ว่าง)\n\n' +
+    'ทำตอนคนสั่งน้อยจะดีที่สุด — ลบเลยไหม?', ui.ButtonSet.YES_NO);
+  if (yn !== ui.Button.YES) return;
+  var r = compactBlankRows_(true);
+  if (!r.ok) { ui.alert('❌ ' + r.error); return; }
+  ui.alert('🧽 ลบแถวว่าง',
+    r.tabs.map(function(t){ return (t.tab||'?') + ' : ลบ ' + (t.deleted||0) + ' แถว' +
+      (t.rowsAfter != null ? (' · เหลือ ' + t.rowsAfter + ' แถว') : '') + (t.note ? ('\n   ' + t.note) : ''); }).join('\n'),
+    ui.ButtonSet.OK);
 }
 function menuClearGhosts(){
   var ui = SpreadsheetApp.getUi();
@@ -6099,16 +6871,44 @@ function onOpenMenu(){
       .addItem('สร้างแท็บ "สินค้าสนใจ" + "สรุปสินค้าสนใจ"', 'setupInterestSheets')
       .addItem('📊 เติม "สถานะรวม" ในแท็บสรุปสินค้าสนใจ', 'menuIntSumStatus')
       .addItem('🧾 สร้างแท็บ "เคยซื้อแต่ไม่ได้สั่ง"', 'setupMissSheet')
+      /* .addItem('🖼️ สร้างแท็บ "โปสเตอร์" (ชวนสั่งตอนกดยืนยัน)', 'setupPosterSheet')   ⏸️ v2.42: Surat 22/09 "โปสเตอร์เอาไว้ก่อน" — ซ่อนเมนู (ฟังก์ชันยังอยู่ · เปิดกลับ = เอาคอมเมนต์ออก) */
+      .addItem('📨 ตั้งลิงก์ส่งต่อแชทไลน์ (ระบบแชท RTN)', 'setupRtnForward')   /* 📨 v2.46 — วางลิงก์ครั้งเดียว · พิมพ์ off = ปิด */
+      .addItem('💳 ตั้งลิงก์ส่งการ์ดสรุปออเดอร์ (ระบบแชท RTN)', 'setupRtnCard')   /* 💳 v2.47 — วางลิงก์+รหัสลับ · พิมพ์ off = ปิด */
+      .addItem('🎁 สร้าง/ตรวจแท็บ "โปรแถม ROO" (ซื้อครบ N บาท แถม)', 'setupRooGiftSheet')
+      .addSeparator()
+      .addItem('💝 สร้าง/ตรวจแท็บบริจาค (สินค้า + รายการ)', 'setupDonateSheets')
+      .addItem('💝 ตั้งลิงก์ Discord ห้องบริจาค', 'setupDonateDiscord')
+      .addItem('💝 ตั้งค่า Supabase บริจาค', 'setupDonateSupabase')
+      .addItem('💝 ดูสถานะแท็บบริจาค', 'menuDonateStatus')   /* 🎁 v2.55 — ตัวสร้างแท็บเท่านั้น · แอป ROO ยังไม่อ่านแท็บนี้จนกว่าจะปล่อย v4.84+ */
       .addItem('🗑️ ลบแถว "รออนุมัติ" ของบิล (ชีท+Supabase)', 'menuDelPending')
       .addToUi();
     SpreadsheetApp.getUi().createMenu('🛠️ ซ่อมข้อมูล')
       .addItem('🧹 ล้างแถวผีในชีท (ล้างเนื้อหา ไม่ลบแถว)', 'menuClearGhosts')
+      /* 🧽 v2.49 — ลบแถวว่างสนิท (บีบชีท) */
+      .addItem('👀 ดูก่อน: แถวว่างในชีทออเดอร์', 'menuBlankPreview')
+      .addItem('🧽 ลบแถวว่าง (บีบชีท)', 'menuBlankFix')
       .addItem('👀 ดูก่อน: แถวเบิ้ลใน Supabase (สแกนเอง)', 'menuPreviewDupLines')
       .addItem('🩹 ล้างแถวเบิ้ลใน Supabase (สแกนเอง)', 'menuFixDupLines')
       .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase (ลิสต์เก่า)', 'menuFixDupBills')
       .addItem('2️⃣ ดันข้อมูลชีท → Supabase ทั้งหมด (กดซ้ำได้)', 'menuResyncSupabase')
       .addSeparator()
+      /* 🆔 v2.48 — คอลัมน์ ภ.พ.20/เลขบัตร ต้องเป็นข้อความ (0 นำหน้าหายเพราะถูกเก็บเป็นตัวเลข) */
+      .addItem('👀 ดูก่อน: คอลัมน์ ภ.พ.20/เลขบัตร (ตัวเลข/ข้อความ)', 'menuIdCardPreview')
+      .addItem('🆔 ซ่อมคอลัมน์ ภ.พ.20/เลขบัตร ให้เป็นข้อความ', 'menuIdCardFix')
       .addItem('🔖 เติมรหัสบรรทัดให้แถวเก่า', 'menuFixLineIds')
+      .addSeparator()
+      /* 🧟 v2.52: ของชุดเดียวกันค้าง "รออนุมัติ" หลายบิล = ลูกค้าเห็นออเดอร์ซ้ำ */
+      .addItem('👀 ดูก่อน: ออเดอร์ค้างซ้ำ (ของชุดเดิมหลายบิล)', 'menuPreviewDupPending')
+      .addItem('🧟 ปิดออเดอร์ค้างซ้ำ (เก็บบิลล่าสุด)', 'menuFixDupPending')
+      .addSeparator()
+      /* 🧮📦 v2.51: ชีทเต็ม — ดูก่อนว่าแท็บไหนกินช่อง แล้วค่อยตัดแถวว่าง / ล้างออเดอร์เก่า */
+      .addItem('🧮 ดูขนาดชีท (เพดาน 10 ล้านช่อง)', 'menuSheetSize')
+      .addItem('👀 ดูก่อน: ตัดแถวว่างท้ายแท็บ', 'menuPreviewTrim')
+      .addItem('✂️ ตัดแถวว่างท้ายแท็บ (คืนช่อง)', 'menuTrimTail')
+      .addItem('👀 ดูก่อน: ออเดอร์เก่าที่จะย้ายออก', 'menuPreviewArchive')
+      .addItem('📦 เก็บถาวร + ล้างออเดอร์เก่า', 'menuArchivePurge')
+      .addSeparator()
+      .addItem('👀 ดูก่อน: คลัง/คลังส่งที่ไม่ตรง', 'menuPreviewShipWh')   /* v2.50 */
       .addItem('🚚 ซ่อมคลัง/คลังส่ง ตาม Data Center', 'menuFixShipWh')
       .addItem('👀 ดูก่อน: ชื่อเซลล์ที่ต้องแก้ ((ROO) / คำนำหน้า)', 'menuPreviewFixSalesRoo')
       .addItem('🏷️ แก้ชื่อเซลล์: เติม (ROO) + ตัด "คุณ" ออก', 'menuFixSalesRoo')
@@ -6128,8 +6928,6 @@ function onOpenMenu(){
       /* ⭐ v1.62: บิลที่สรุปไลน์ยิงไม่ออก (ร้านยังไม่ผูก User ID) — ดูในแท็บ "สรุปไลน์ไม่ออก" */
       .addItem('🔎 ตรวจย้อนหลัง: บิลที่สรุปไลน์ไม่ออก', 'menuScanPushFails')
       .addSeparator()
-      /* v1.74: หัวร้าน - เจ้าของดูออเดอร์ทุกสาขา */
-      .addItem('🏬 ตั้งค่า/ตรวจ "หัวร้าน"', 'menuSetupHead')
       .addItem('🗑️ ยกเลิกบิลทั้งใบ (ใส่เลขบิล)', 'menuCancelOrder')
       .addItem('🏪 ย้ายบิลไป "Order ร้านส่ง" + คิดราคา Step (ใส่เลขบิล)', 'menuMoveToSpecial')
       .addSeparator()
@@ -6146,9 +6944,248 @@ function onOpenMenu(){
       .addSeparator()
       /* ⭐ v1.72: เซลล์ที่ยังไม่มีใน Data Center → back-fill เติมคลังผิด/เว้นว่าง */
       .addItem('🧭 ตรวจเซลล์ที่ยังไม่มีใน Data Center (ROO)', 'menuCheckMissingSalesmen')
+      .addSeparator()
+      /* 🚫 v2.50: ช่อง "ยกเลิก" ที่พิมพ์ทีหลัง (บิลที่จัดแล้ว) ไม่เคยขึ้น Supabase — กดซ้ำได้ ปลอดภัย (PATCH อย่างเดียว) */
+      .addItem('👀 ดูก่อน: Supabase ไม่ตรงชีท (ยกเลิก/ชื่อร้าน/เซลล์)', 'menuPreviewSupaAudit')
+      .addItem('🚫 ซ่อม Supabase ให้ตรงชีท (30 วันล่าสุด)', 'menuFixSupaAudit')
       .addToUi();
   }catch(e){}
 }
+/* ═══ 🧟 v2.52 (Surat 30/09: "ออเดอร์มันซ้ำ เหมือนค้างในตะกร้า แล้วเด้งกลับมาใหม่") ═══
+   ต้นเหตุอยู่ที่แอป (แก้แล้ว v4.80): กดยืนยัน "บางรายการ" → ของที่ไม่ติ๊กถูกส่งเป็น **รออนุมัติ** ค้างในบิลเก่า
+   แล้ว v4.62 ก็เปิดบิลใหม่ให้ของชุดเดิมอีกใบภายใน 1 นาที = ค้างซ้ำ 2 ใบ ลูกค้าเห็นออเดอร์ตัวเองโผล่ซ้ำ
+   ตัวนี้คือ "ตัวเก็บกวาดของเก่า" — ของชุดเดียวกันที่ค้างรออนุมัติหลายบิลของร้านเดียวกัน
+   👉 เก็บ **บิลล่าสุดไว้** · บิลเก่ากว่าปิดเป็น "ไม่อนุมัติ"
+   ปลอดภัย: ไม่ลบแถว (แค่เปลี่ยนสถานะ) · ไม่แตะบิลล่าสุด (= ตะกร้าที่ลูกค้าใช้อยู่จริง)
+              ของที่ยังอยู่ในเครื่องลูกค้าจะถูกดันขึ้นบิลปัจจุบันเองรอบถัดไป */
+function dupPendingScan_(apply){
+  var res = { ok:true, apply:!!apply, tabs:[] };
+  var lk = null, bg = null;
+  try{
+    if(apply){
+      lk = LockService.getScriptLock();
+      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+      try{ bg = _bgLock_(); if(bg && !bg.tryLock(20000)) bg = null; }catch(e){ bg = null; }
+    }
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    [{ nm:ORDER_SHEET_NAME, sh:(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID)), tb:'roo_sales' },
+     { nm:SPECIAL_ORDER_SHEET_NAME, sh:specialOrderSheet_(ss), tb:'roo_special_sales' }].forEach(function(T){
+      if(!T.sh) return;
+      var last = T.sh.getLastRow(); if(last < 2) return;
+      var H = T.sh.getRange(1,1,1,T.sh.getLastColumn()).getValues()[0];
+      function c(n){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(n)) return i; } return -1; }
+      var cSt=c('สถานะอนุมัติ'), cShop=c('ชื่อร้าน'), cBc=c('Barcode'), cU=c('หน่วย'), cTy=c('รูปแบบ'),
+          cO=c('orderId'), cD=c('วัน'), cT=c('เวลา'), cNm=c('ชื่อสินค้า');
+      var info = { tab:T.nm, pending:0, dupRows:0, shops:0, bills:0, changed:0, sample:[] };
+      if(cSt<0 || cShop<0 || cO<0){ info.error='ไม่เจอคอลัมน์ที่ต้องใช้'; res.tabs.push(info); return; }
+      var V = T.sh.getRange(2,1,last-1,H.length).getValues();
+      /* กอง: ร้าน → คีย์สินค้า → { orderId → {ts, rows[]} } */
+      var pile = {};
+      for(var i=0;i<V.length;i++){
+        if(String(V[i][cSt]||'').trim() !== 'รออนุมัติ') continue;
+        info.pending++;
+        var shop = String(V[i][cShop]||'').trim(); if(!shop) continue;
+        var key = String(V[i][cBc]||'').trim() + '|' + String(V[i][cU]||'').trim() + '|' + String(V[i][cTy]||'').trim();
+        var oid = String(V[i][cO]||'').trim(); if(!oid) continue;
+        var ts = _rowStamp_(V[i][cD], cT>=0 ? V[i][cT] : '') || 0;
+        var byKey = pile[shop] || (pile[shop] = {});
+        var byOid = byKey[key] || (byKey[key] = {});
+        var b = byOid[oid] || (byOid[oid] = { ts:0, rows:[] });
+        if(ts > b.ts) b.ts = ts;
+        b.rows.push(i);
+      }
+      var cur = [], chg = [];
+      for(var r2=0;r2<V.length;r2++){ cur.push(V[r2][cSt]); chg.push(false); }
+      var touched = {}, shopsHit = {}, billsHit = {};
+      Object.keys(pile).forEach(function(shop){
+        Object.keys(pile[shop]).forEach(function(key){
+          var byOid = pile[shop][key], oids = Object.keys(byOid);
+          if(oids.length < 2) return;
+          /* บิลล่าสุด = เวลาใหม่สุด (เสมอกันให้ตัวที่อยู่ล่างสุดในชีทชนะ) */
+          var keep = oids[0];
+          oids.forEach(function(o){
+            var a = byOid[o], b = byOid[keep];
+            if(a.ts > b.ts || (a.ts === b.ts && Math.max.apply(null, a.rows) > Math.max.apply(null, b.rows))) keep = o;
+          });
+          oids.forEach(function(o){
+            if(o === keep) return;
+            shopsHit[shop] = 1; billsHit[o] = 1;
+            byOid[o].rows.forEach(function(ri){
+              cur[ri] = 'ไม่อนุมัติ'; chg[ri] = true; info.dupRows++;
+              if(info.sample.length < 10)
+                info.sample.push(shop.slice(0,22) + ' · ' + String(V[ri][cNm>=0?cNm:0]||'').slice(0,20) + ' · ' + o + ' → ปิด (เหลือ ' + keep + ')');
+              touched[o] = 1;
+            });
+          });
+        });
+      });
+      info.shops = Object.keys(shopsHit).length;
+      info.bills = Object.keys(billsHit).length;
+      if(apply && info.dupRows){
+        _writeRuns_(T.sh, cSt+1, 2, cur, chg);
+        SpreadsheetApp.flush();
+        info.changed = info.dupRows;
+        var done = 0, t0 = new Date().getTime();
+        for(var o2 in touched){
+          if(new Date().getTime()-t0 > 200000){ info.note = '⏱ ใกล้หมดเวลา — ดัน Supabase ไปได้ ' + done + ' บิล (กดซ้ำได้)'; break; }
+          try{ syncOrderIdToSupabase(T.sh, H, o2, T.tb); done++; }catch(e){}
+        }
+        info.supabaseSynced = done;
+      }
+      res.tabs.push(info);
+    });
+  }catch(e){ return { ok:false, error:String(e) }; }
+  finally{ try{ if(bg) bg.releaseLock(); }catch(e){} try{ if(lk) lk.releaseLock(); }catch(e){} }
+  return res;
+}
+function _dupPendMsg_(r){
+  if(!r || !r.ok) return '❌ ' + ((r && r.error) || 'ไม่สำเร็จ');
+  var L = [ r.apply ? '✅ ปิดของค้างซ้ำแล้ว' : '👀 ดูก่อน — ยังไม่แก้อะไร' ];
+  (r.tabs||[]).forEach(function(t){
+    L.push('');
+    L.push('📄 ' + t.tab);
+    if(t.error){ L.push('   ⚠️ ' + t.error); return; }
+    L.push('   ของค้าง (รออนุมัติ) ทั้งหมด ' + _num_(t.pending) + ' แถว');
+    L.push('   ค้างซ้ำข้ามบิล ' + _num_(t.dupRows) + ' แถว · ' + t.shops + ' ร้าน · บิลเก่าที่จะปิด ' + t.bills + ' ใบ');
+    (t.sample||[]).forEach(function(s){ L.push('     • ' + s); });
+    if(t.supabaseSynced != null) L.push('   ↳ ดันขึ้น Supabase ' + t.supabaseSynced + ' บิล');
+    if(t.note) L.push('   ' + t.note);
+  });
+  if(!r.apply) L.push('', 'กด "🧟 ปิดออเดอร์ค้างซ้ำ" เพื่อแก้จริง (เก็บบิลล่าสุดไว้เสมอ)');
+  return L.join('\n');
+}
+function menuPreviewDupPending(){ _menuRun_('ดูก่อน: ออเดอร์ค้างซ้ำ', function(){ return _dupPendMsg_(dupPendingScan_(false)); }); }
+function menuFixDupPending(){ _menuRun_('🧟 ปิดออเดอร์ค้างซ้ำ', function(){ return _dupPendMsg_(dupPendingScan_(true)); }); }
+
+/* ═══ 🧮 v2.51 (Surat 30/09: "ลบออเดอร์ในชีทให้หน่อย เต็มอีกแล้ว หาปุ่มลบไม่เจอ") ═══
+   ① ไม่มีปุ่มจริง ๆ — archiveOld/purgeOld ทำได้ทางเดียวคือยิง URL /exec?action=... (ตั้งแต่ v2.33)
+   ② "เต็ม" ของ Google Sheets = **10,000,000 ช่องต่อไฟล์** และนับ "ช่องที่จองไว้" (แถว × คอลัมน์ ของทุกแท็บ)
+      ไม่ใช่เฉพาะช่องที่มีข้อมูล → แท็บที่มีแถวว่างท้ายเป็นหมื่นก็กินเพดานเต็ม ๆ
+      (ข้อมูลออเดอร์จริงตอนนี้มีแค่ ~8,600 + ~5,900 แถว = ไม่ใช่ตัวที่ทำให้เต็ม)
+   → ปุ่ม 🧮 บอกว่าแท็บไหนกินเท่าไหร่ก่อน แล้วค่อยเลือกว่าจะตัดแถวว่าง หรือจะล้างออเดอร์เก่าจริง ๆ */
+function sheetSizeReport_(){
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var tabs = [], total = 0, waste = 0;
+  ss.getSheets().forEach(function(sh){
+    var r = sh.getMaxRows(), c = sh.getMaxColumns(), lr = sh.getLastRow();
+    var cells = r * c, free = Math.max(0, r - lr) * c;
+    total += cells; waste += free;
+    tabs.push({ nm:sh.getName(), rows:r, cols:c, cells:cells, lastRow:lr, freeCells:free });
+  });
+  tabs.sort(function(a,b){ return b.cells - a.cells; });
+  return { ok:true, total:total, limit:10000000, waste:waste, tabs:tabs };
+}
+function _num_(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function _sizeMsg_(){
+  var r = sheetSizeReport_();
+  var L = ['ใช้ไป ' + _num_(r.total) + ' / 10,000,000 ช่อง  (' + (r.total/100000).toFixed(1) + '%)',
+           'เป็น "แถวว่างท้ายแท็บ" ' + _num_(r.waste) + ' ช่อง — ตัดคืนได้ด้วยปุ่ม ✂️', ''];
+  r.tabs.slice(0, 15).forEach(function(t){
+    L.push((t.freeCells > 50000 ? '✂️ ' : (t.cells > 200000 ? '🔴 ' : '· ')) + t.nm + ' : ' + _num_(t.cells) + ' ช่อง'
+      + '  (' + _num_(t.rows) + ' แถว × ' + t.cols + ' คอล · ใช้จริง ' + _num_(t.lastRow) + ' แถว)');
+  });
+  if(r.tabs.length > 15) L.push('… อีก ' + (r.tabs.length-15) + ' แท็บ');
+  return L.join('\n');
+}
+/* ✂️ ตัด "แถวว่างท้ายแท็บ" คืนช่องให้ไฟล์ — ไม่แตะข้อมูลสักช่อง ไม่ลบคอลัมน์
+   เว้นท้ายไว้ TRIM_KEEP แถวทุกแท็บ (ให้ append ต่อได้ไม่ต้องขยายใหม่ทุกครั้ง)
+   ⚠️ จับล็อกเดียวกับตอนเขียนออเดอร์ — ลบแถวตอนออเดอร์กำลังเขียน = แถวผี (บทเรียน v1.89/v2.49) */
+var TRIM_KEEP = 300;
+function trimTailRows_(apply){
+  var res = { ok:true, apply:!!apply, freed:0, tabs:[] };
+  var lk = null, bg = null;
+  try{
+    if(apply){
+      lk = LockService.getScriptLock();
+      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+      try{ bg = _bgLock_(); if(bg && !bg.tryLock(20000)) bg = null; }catch(e){ bg = null; }
+    }
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    ss.getSheets().forEach(function(sh){
+      var r = sh.getMaxRows(), c = sh.getMaxColumns(), lr = sh.getLastRow();
+      var keepTo = Math.max(lr, 1) + TRIM_KEEP;
+      if(r <= keepTo) return;
+      var del = r - keepTo;
+      res.freed += del * c;
+      res.tabs.push({ nm:sh.getName(), del:del, cells:del*c, from:r, to:keepTo });
+      if(apply) sh.deleteRows(keepTo + 1, del);
+    });
+    if(apply) SpreadsheetApp.flush();
+  }catch(e){ return { ok:false, error:String(e) }; }
+  finally{ try{ if(bg) bg.releaseLock(); }catch(e){} try{ if(lk) lk.releaseLock(); }catch(e){} }
+  return res;
+}
+function _trimMsg_(r){
+  if(!r.ok) return '❌ ' + r.error;
+  if(!r.tabs.length) return 'ไม่มีแถวว่างท้ายแท็บให้ตัด (เว้นท้ายไว้ ' + TRIM_KEEP + ' แถวทุกแท็บอยู่แล้ว)';
+  var L = [(r.apply ? '✅ ตัดแล้ว' : '👀 ดูก่อน — ยังไม่ตัด') + ' · คืนช่องได้ ' + _num_(r.freed) + ' ช่อง', ''];
+  r.tabs.sort(function(a,b){ return b.cells - a.cells; }).slice(0, 15).forEach(function(t){
+    L.push('· ' + t.nm + ' : ตัด ' + _num_(t.del) + ' แถว (' + _num_(t.cells) + ' ช่อง) · ' + _num_(t.from) + ' → ' + _num_(t.to));
+  });
+  if(!r.apply) L.push('', 'กด "✂️ ตัดแถวว่างท้ายแท็บ" เพื่อตัดจริง');
+  return L.join('\n');
+}
+function menuSheetSize(){ _menuRun_('🧮 ขนาดชีท', function(){ return _sizeMsg_(); }); }
+function menuPreviewTrim(){ _menuRun_('ดูก่อน: ตัดแถวว่างท้ายแท็บ', function(){ return _trimMsg_(trimTailRows_(false)); }); }
+function menuTrimTail(){ _menuRun_('✂️ ตัดแถวว่างท้ายแท็บ', function(){ return _trimMsg_(trimTailRows_(true)); }); }
+
+/* 📦 เก็บถาวร + ล้างออเดอร์เก่า — เดิมมีแต่ /exec?action=archiveOld|purgeOld (ไม่มีปุ่ม) */
+function _arcPrompt_(){
+  var ui = SpreadsheetApp.getUi();
+  var def = Utilities.formatDate(new Date(new Date().getTime() - 45*864e5), 'Asia/Bangkok', 'yyyy-MM-dd');
+  var r = ui.prompt('เก็บถาวร / ล้างออเดอร์เก่า',
+    'ย้ายออกเฉพาะแถวที่ "เก่ากว่า" วันนี้ (yyyy-MM-dd)\n\n' +
+    'เว้นว่าง = ใช้ ' + def + ' (เก็บ 45 วันล่าสุดไว้ในชีท)\n\n' +
+    '· แถว "รออนุมัติ" = ตะกร้าลูกค้าที่ยังไม่ยืนยัน → ไม่ถูกแตะเด็ดขาด\n' +
+    '· ก็อปไปไฟล์ "' + ARC_FILE_NAME + '" ใน Drive ก่อนเสมอ แล้วถึงลบ\n' +
+    '· ข้อมูลใน Supabase ยังอยู่ครบ ไม่ถูกลบ', ui.ButtonSet.OK_CANCEL);
+  if(r.getSelectedButton() !== ui.Button.OK) return '';
+  var v = String(r.getResponseText() || '').trim() || def;
+  if(!/^\d{4}-\d{1,2}-\d{1,2}$/.test(v)){ ui.alert('รูปแบบวันไม่ถูก', 'ต้องเป็น yyyy-MM-dd เช่น ' + def, ui.ButtonSet.OK); return ''; }
+  return v;
+}
+function _arcMsg_(r, what){
+  if(!r || !r.ok) return '❌ ' + ((r && r.error) || 'ไม่สำเร็จ');
+  var L = [what + ' · ตัดที่วัน ' + r.cutoff + (r.apply ? '' : '  (ดูก่อน — ยังไม่แตะอะไร)')];
+  (r.tabs || []).forEach(function(t){
+    L.push('');
+    L.push('📄 ' + t.tab);
+    if(t.error){ L.push('   ⚠️ ' + t.error); return; }
+    if(t.willArchive != null) L.push('   เข้าเกณฑ์เก็บถาวร ' + _num_(t.willArchive) + ' / ' + _num_(t.total) + ' แถว' + (t.archived != null ? ('  · เก็บแล้ว ' + _num_(t.archived)) : ''));
+    if(t.willDelete != null)  L.push('   จะลบ ' + _num_(t.willDelete) + ' แถว · เก็บถาวรไว้แล้ว ' + _num_(t.archived || 0) + (t.deleted != null ? ('  → ลบจริง ' + _num_(t.deleted)) : ''));
+    L.push('   ไม่แตะ: รออนุมัติ ' + _num_(t.keepPending || 0) + ' · อ่านวันไม่ออก ' + _num_(t.keepNoDate || 0));
+    if(t.rowsAfter != null) L.push('   เหลือในชีท ' + _num_(t.rowsAfter) + ' แถว');
+    if(t.note) L.push('   ' + t.note);
+  });
+  if(r.archiveUrl) L.push('', 'ไฟล์เก็บถาวร: ' + r.archiveUrl);
+  return L.join('\n');
+}
+function menuPreviewArchive(){
+  var cut = _arcPrompt_(); if(!cut) return;
+  _menuRun_('ดูก่อน: ออเดอร์เก่าที่จะย้ายออก', function(){ return _arcMsg_(archiveOld_(cut, '', false), '👀 ดูก่อน'); });
+}
+function menuArchivePurge(){
+  var ui = SpreadsheetApp.getUi();
+  var cut = _arcPrompt_(); if(!cut) return;
+  var pre = archiveOld_(cut, '', false);
+  if(!pre.ok){ ui.alert('ทำไม่ได้', String(pre.error), ui.ButtonSet.OK); return; }
+  var n = 0; (pre.tabs || []).forEach(function(t){ n += (t.willArchive || 0); });
+  if(!n){ ui.alert('ไม่มีอะไรต้องย้าย', 'ไม่มีแถวที่จบแล้วและเก่ากว่า ' + cut, ui.ButtonSet.OK); return; }
+  var ok = ui.alert('ยืนยันเก็บถาวร + ลบ ' + _num_(n) + ' แถว?',
+    'ตัดที่วัน ' + cut + '\n\n' +
+    '① ก็อปไปไฟล์เก็บถาวรใน Drive ก่อน\n② ลบออกจากชีทเฉพาะที่ก็อปครบแล้ว\n\n' +
+    '⚠️ กติกาโควต้าที่ช่อง "Period" ว่าง จะนับยอดใช้ไปจากชีทนี้ตั้งแต่ปี 2000\n' +
+    '   ลบแถวเก่า = ยอดที่ร้านใช้ไปของกติกานั้นหายตาม (ร้านที่เต็มโควต้าจะกลับมาซื้อได้)\n' +
+    '   → เช็คแท็บ Quota ก่อนว่ามีกติกาไหนไม่ได้ใส่ Period', ui.ButtonSet.OK_CANCEL);
+  if(ok !== ui.Button.OK) return;
+  _menuRun_('📦 เก็บถาวร + ล้างออเดอร์เก่า', function(){
+    var a = archiveOld_(cut, '', true);
+    if(!a.ok) return _arcMsg_(a, 'เก็บถาวร');
+    var p = purgeOld_(cut, '', true);
+    return _arcMsg_(a, '① เก็บถาวร') + '\n\n──────────\n' + _arcMsg_(p, '② ลบออกจากชีท');
+  });
+}
+
 /* ⭐ v1.46 — ตัวเชื่อมเมนู: รันแล้วเด้งป๊อปอัปบอกผล (ไม่ต้องไปเปิด Log เอง) */
 function _menuRun_(title, fn){
   var ui = SpreadsheetApp.getUi();
@@ -6158,9 +7195,27 @@ function _menuRun_(title, fn){
     ui.alert(title, (msg ? String(msg) + '\n\n' : '') + 'เสร็จแล้ว (' + Math.round((new Date().getTime()-t0)/1000) + ' วินาที)\n\nดูรายละเอียดได้ที่ ส่วนขยาย → Apps Script → บันทึกการดำเนินการ', ui.ButtonSet.OK);
   } catch(e){ ui.alert(title + ' — ผิดพลาด', String(e), ui.ButtonSet.OK); }
 }
+/* 🚫 v2.50 — เทียบ/ซ่อม ช่อง "ยกเลิก" + ช่องตัวตน ระหว่างชีทกับ Supabase
+   PATCH อย่างเดียว (insert/delete ทำไม่ได้) → กดซ้ำกี่รอบก็ไม่ทำแถวเบิ้ล/แถวหาย */
+function _supaAuditMsg_(r){
+  if(!r || !r.ok) return '❌ ทำไม่สำเร็จ: ' + ((r && r.error) || 'ไม่ทราบสาเหตุ');
+  var L = [ (r.apply ? '✅ ซ่อมแล้ว' : '👀 ดูก่อน — ยังไม่แก้อะไร') + ' · ย้อนหลัง ' + (r.days ? (r.days + ' วัน') : 'ทั้งชีท') ];
+  (r.tabs || []).forEach(function(t){
+    L.push('');
+    L.push('📄 ' + t.tab + ' → ' + t.table);
+    if(t.error){ L.push('   ⚠️ ' + t.error); return; }
+    L.push('   เทียบได้ ' + t.matched + ' แถว · ไม่ตรง ' + t.rows + ' แถว (' + t.bills + ' บิล)' + (r.apply ? (' · แก้ไป ' + t.patched + ' แถว') : ''));
+    Object.keys(t.detail || {}).forEach(function(k){ L.push('   • ' + k + ' : ' + t.detail[k] + ' แถว'); });
+  });
+  return L.join('\n');
+}
+function menuPreviewSupaAudit(){ _menuRun_('ดูก่อน: Supabase ไม่ตรงชีท', function(){ return _supaAuditMsg_(auditSupaIdentity_(30, false)); }); }
+function menuFixSupaAudit(){ _menuRun_('ซ่อม Supabase ให้ตรงชีท', function(){ return _supaAuditMsg_(auditSupaIdentity_(30, true)); }); }
 function menuFixDupBills(){ _menuRun_('ล้างแถวเบิ้ล', function(){ fixDupBills(); return 'เขียนทับบิลที่เคยเบิ้ลจากชีทเรียบร้อย'; }); }
 function menuFixLineIds(){ _menuRun_('เติมรหัสบรรทัด', function(){ fixLineIds(); return 'เติมรหัสบรรทัด <orderId>-001 ให้แถวที่ยังไม่มี'; }); }
-function menuFixShipWh(){  _menuRun_('ซ่อมคลัง/คลังส่ง', function(){ fixShipWarehouse(); return 'อัปเดตคลัง/คลังส่ง ตาม Data Center'; }); }
+/* v2.50: เด้งสรุปให้เห็นเลยว่าแถวไหนเปลี่ยนเป็นอะไร (ดูก่อน = ไม่เขียนอะไรทั้งนั้น) */
+function menuPreviewShipWh(){ _menuRun_('ดูก่อน: คลัง/คลังส่งที่ไม่ตรง', function(){ return previewFixShipWarehouse(); }); }
+function menuFixShipWh(){  _menuRun_('ซ่อมคลัง/คลังส่ง', function(){ return fixShipWarehouse(); }); }
 function menuSetupSuggest(){ _menuRun_('สร้างชีทสินค้าแนะนำ', function(){ return 'ชีท "' + setupSuggestSheet() + '" พร้อมใช้แล้ว'; }); }
 function menuFixSuggest(){ _menuRun_('ซ่อมรูปแบบชีทสินค้าแนะนำ', function(){ return fixSuggestFormat(); }); }
 function menuCheckGids(){  _menuRun_('ตรวจ gid ของแท็บ', function(){ checkSheetGids(); return 'ดูผลใน บันทึกการดำเนินการ'; }); }
@@ -6231,6 +7286,25 @@ function _supaRpc_(fn){
   });
 }
 // เรียกอัตโนมัติทุกวันจาก trigger → ลบข้อมูลเก่าจริง
+/* ▶ 🧹 v2.42 — คืนพื้นที่ ScriptProperties: ลบแคชประวัติซื้อ (คีย์ hist_ และ bought_) ทิ้งทั้งหมด (ย้ายไป CacheService/Cart Reader แล้ว)
+   ทำไม: เพดาน 500KB เต็มเพราะ hist_ (ร้านละ ~7KB) → setProperty ของ pushed_ (กันส่งสรุปไลน์ซ้ำ v1.80)
+   และ lastorder_ (กันบิลเบิ้ล) throw แล้วโดน try/catch กลืน = ด่านพวกนี้ปิดตัวเงียบ ๆ
+   ไม่แตะ pushed_/lastorder_/reminded_/ค่าตั้งค่าอื่น · รันซ้ำได้ปลอดภัย · clearOrderDedup (ทุก 15 นาที) เรียกแบบเงียบ */
+function freeScriptProps(quiet){
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  var before = 0, freed = 0, del = 0, fail = 0;
+  for (var k in all) {
+    var sz = k.length + String(all[k] || '').length; before += sz;
+    if (k.indexOf('hist_') !== 0 && k.indexOf('bought_') !== 0) continue;
+    try { props.deleteProperty(k); del++; freed += sz; } catch (e) { fail++; }
+  }
+  var probe = 'ผ่าน';
+  try { props.setProperty('_diag_probe', new Array(3000).join('x')); props.deleteProperty('_diag_probe'); } catch (e) { probe = 'ไม่ผ่าน: ' + e; }
+  var msg = '🧹 ล้างแคชประวัติซื้อ ' + del + ' ค่า' + (fail ? ' (ลบไม่ได้ ' + fail + ')' : '') + ' · คืนพื้นที่ ' + Math.round(freed/1024) + ' KB'
+          + ' · ใช้อยู่ ' + Math.round(before/1024) + ' → ' + Math.round((before - freed)/1024) + ' KB / 500 KB · ทดสอบเขียน 3KB: ' + probe;
+  if (!quiet || del) Logger.log(msg);
+  return msg;
+}
 function pruneSupabaseDaily(){
   if(!SUPABASE_URL || SUPABASE_URL.indexOf('PASTE')>=0 || !SUPABASE_KEY || SUPABASE_KEY.indexOf('PASTE')>=0) return;
   var resp = _supaRpc_('roo_prune_old');
@@ -6969,7 +8043,10 @@ function pushLineOrder(d, sh){
       payload: JSON.stringify(msg), muteHttpExceptions:true
     });
     var code = res.getResponseCode();
-    if(code===200){ _okN++; return; }
+    /* 💳 v2.47: การ์ดถึงลูกค้าแล้ว → ส่งสำเนาการ์ดใบเดียวกันให้ระบบแชท RTN (rtn-chat-forward.js)
+       เฉพาะใบที่เป็น Flex จริง (บิล >20 รายการส่งเป็นข้อความ ไม่มีการ์ด = ไม่ต้องส่ง)
+       ยังไม่ตั้งลิงก์/รหัสในเมนู = ฟังก์ชันคืนค่าทันที ไม่มีอะไรวิ่งออกนอกระบบ */
+    if(code===200){ _okN++; if(!textPages){ try{ sendCardToRTN_(uid, msg.messages[0], res.getContentText()); }catch(e){} } return; }
     // Flex ล้ม (บิลใหญ่/เกินลิมิต) หรือปลายทางไม่รับ (403 = ยังไม่ได้แอด OA / บล็อก) → ลองข้อความธรรมดา
     Logger.log('❌ pushLineOrder Flex '+code+' order='+(d.orderId||'')+' uid='+String(uid).slice(0,12)+' : '+res.getContentText().slice(0,300));
     var txt='🧾 รับออเดอร์เรียบร้อยค่ะ\nเลขที่ '+(d.orderId||'-')+'\nร้าน '+(d.customerName||'-')+'\nยอดเงินรวม '+numFmt(d.total)+' บาท ('+items.length+' รายการ)\nขอบคุณที่อุดหนุนนะคะ 🙏💛';
@@ -7565,7 +8642,26 @@ function debugSpecialPending(){
 }
 
 /* ── ปลดล็อก dedup (ปุ่มฉุกเฉิน + ให้ trigger auto-clear เรียกใช้) ── */
+/* 🏬 v2.43 — Surat 22/09 "หัวร้าน ลบออกไปเลย" → ลบแท็บทิ้งจริง (แทน v2.40 ที่ล้าง+ซ่อน)
+   ทำได้แล้วเพราะ /exec ≥ v2.40 (headSheet_ ไม่สร้างแท็บกลับเอง · v2.38 ที่สร้างคืนเลิกเสิร์ฟแล้ว)
+   กันพลาด: ลบเฉพาะตอนแท็บว่าง (มีแต่หัวคอลัมน์) · มีแถวข้อมูล = ไม่ลบ แค่บันทึก log · HEAD_ON_GS=true (เปิดกลับ) = ไม่แตะ
+   ลบแล้วรอบต่อไป getSheetByName = null → จบทันที (รันซ้ำทุก 15 นาทีได้ ไม่มีผล) */
+function _dropHeadTab_(){
+  if(HEAD_ON_GS) return;
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID), sh = ss.getSheetByName(HEAD_SHEET_NAME);
+    if(!sh) return;
+    if(sh.getLastRow() > 1){ Logger.log('[dropHead] แท็บหัวร้านมีข้อมูล ' + (sh.getLastRow() - 1) + ' แถว → ไม่ลบ'); return; }
+    ss.deleteSheet(sh);
+    Logger.log('🏬 ลบแท็บ "' + HEAD_SHEET_NAME + '" แล้ว');
+  }catch(e){ Logger.log('[dropHead] ' + e); }
+}
 function clearOrderDedup(){
+  _dropHeadTab_();   /* 🏬 v2.43 */
+  try { _idCardOnce_(); } catch(e){ Logger.log('[idcardOnce] ' + e); }   /* 🆔 v2.48: ซ่อมคอลัมน์เลขบัตรให้เป็นข้อความ ครั้งเดียวจบ */
+  try { _compactBlankNightly_(); } catch(e){ Logger.log('[blankNightly] ' + e); }   /* 🧽 v2.49: ตี 3 ลบแถวว่างสนิท */
+  histPrefetchPeriodic_();   /* 💸 v2.45: หลังวันที่ 5 เติมแคชเคยซื้อทั้งงวดให้เอง */
+  try { freeScriptProps(true); } catch (e) { Logger.log('freeScriptProps: ' + e); }   /* 🧹 v2.42 */
   var props=PropertiesService.getScriptProperties();
   var all=props.getProperties(), n=0;
   for(var k in all){ if(k.indexOf('lastorder_')===0){ props.deleteProperty(k); n++; } }
