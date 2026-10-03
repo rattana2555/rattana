@@ -2851,3 +2851,10 @@ git add rattana-online-order.html && git commit -m "..." && git push origin main
 - เซล = `เซลล์ผู้ดูแล` ของ 7000300340 ในแท็บ Customer ไฟล์ Sales App (gid 256406184) → หารหัสจาก Users ด้วยชื่อ (เลือก HSW ก่อน) · ตอนนี้ วารี HSW402 · อ่านไม่ได้ = HSW402 · `smrLoadShopSm()` เรียกทุกครั้งที่กด 🔄 โหลดใบขอเบิก
 - Surat: "picker ยังไม่มีจัดรถ เอาออก ลบเลย ใช้ตัวเดียว" → ลบหน้า 🚚 จัดรถทั้งหมด (CSS/แท็บ/แผง/loadCustomers/loadTrucks/loadJadrotSheet/loadTruckPool/บล็อก jr* ~750 บรรทัด) · CONFIG `customerGid` เหลือตัวเดียว (1169768881 = Customer ของ ROO ที่ใช้อยู่จริง) — เดิมคีย์ซ้ำ ตัวแรก 256406184 ถูกทับ ทำให้จัดรถอ่านแท็บ Order ได้ 0 ร้าน · โค้ดเก่าอยู่ใน `63776566` ถ้าจะรื้อกลับ
 - ⚠️ smr_sales ยังมีชุดทดสอบ 240 แถว (มาร์คจัดแล้ว · คลังกลางเป็น 7000090266) → ผู้ใช้ต้องรัน `delete from public.smr_sales where "billId" like 'SMR26100%';` ก่อนส่งรอบจริง
+
+## Pre-order Picker v5.00 (03/10/2026) — ลด egress Supabase ROO
+- LIVE (repo rattanaphaiboon/app) · Surat: "มันกิน usage ทำยังไงก็ได้ให้กินน้อยที่สุด"
+- เดิมกด 🔄 โหลด 1 ครั้ง ~20 MB (roo_sales+roo_special select=* 12 วัน + ป้าย ROO select=*) · ใช้จริงแค่อนุมัติ และ 96% จัดแล้ว
+- ใหม่: `_rooPullAll` select 28 คอลัมน์ (`ROO_COLS`) + `สถานะอนุมัติ=eq.อนุมัติ` ฝั่ง server + แคชแถวจัดแล้วใน IndexedDB `pkr` key `roo_cache|<tbl>` (ใช้ได้วันเดียวกัน+หน้าต่างเดียวกัน) · รอบแคชดึง ยังไม่จัด + จัดแล้ววันนี้ + id>maxId · `sbForceReload` ล้างแคชด้วย · ปิด = `ROO_CACHE_ON=false`
+- ผล: รอบแรกของวัน ~10 MB · กดซ้ำ ~0.8 MB · ทดสอบแถว/ฟิลด์ตรงกับดึงเต็ม 100%
+- ยังไม่ได้ดู: แอป ROO / Roo Orders dashboard ที่ใช้โปรเจกต์เดียวกัน
