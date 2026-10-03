@@ -1,5 +1,7 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.58: 💛 คอลัมน์ "กำลังใจ" ท้ายแท็บบริจาค (Surat 03/10) — ลงแถวแรกของใบ + เข้า Discord
+ *          + ensureDonateSheet_ เติมหัวคอลัมน์ที่ขาดให้ชีทเก่าเอง ไม่ต้องไปเพิ่มมือ
  *   v2.57: 💝 ตัดคอลัมน์ "ปลายทาง" ออกจากแท็บบริจาค (Surat 03/10: "ปลายทางไม่ต้องมี")
  *          มีแคมเปญเดียว ไม่ต้องแยก · ชีทเก่าที่มีคอลัมน์นี้อยู่แล้ว จะถูกเขียนค่าว่าง — ลบคอลัมน์ทิ้งเองได้
  *   v2.56: 💝 หลังบ้านแท็บบริจาค (ROO v4.86-4.87) — action donate
@@ -588,7 +590,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.57-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.58-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -4325,7 +4327,7 @@ var DONATE_SHEET_NAME = 'บริจาค';
 var DONATE_SKU_SHEET  = 'บริจาคสินค้า';
 var DONATE_DRIVE_DIR  = 'สลิปบริจาค ROO';
 var DONATE_HEAD = ['วัน','เวลา','orderId','ชื่อร้าน','เบอร์โทร','รูปแบบ','Barcode','ชื่อสินค้า',
-                   'จำนวน','หน่วย','ราคา','ยอดเงินรวม','ยอดรวมใบ','สลิป','สถานะอนุมัติ','หมายเหตุ'];
+                   'จำนวน','หน่วย','ราคา','ยอดเงินรวม','ยอดรวมใบ','สลิป','สถานะอนุมัติ','หมายเหตุ','กำลังใจ'];
 
 function ensureDonateSheet_(ss){
   ss = ss || SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -4340,6 +4342,19 @@ function ensureDonateSheet_(ss){
     sh.getRange(2,7,rows,1).setNumberFormat('@');   // Barcode
     sh.getRange(2,1,rows,2).setNumberFormat('@');   // วัน/เวลา = ข้อความ (เทียบแบบเดียวกับ roo_sales)
     sh.setColumnWidth(3,160); sh.setColumnWidth(4,190); sh.setColumnWidth(8,240); sh.setColumnWidth(15,300);
+  } else {
+    /* ชีทมีอยู่แล้ว — เติมหัวคอลัมน์ที่เพิ่มทีหลังต่อท้ายให้เอง
+       (handleDonate เขียนตามหัวจริงในชีท — หัวไม่มี = ข้อมูลหายเงียบ ไม่ error) */
+    try{
+      var lc = sh.getLastColumn();
+      var have = sh.getRange(1,1,1,lc).getValues()[0].map(function(x){ return String(x).trim(); });
+      var add = DONATE_HEAD.filter(function(h){ return have.indexOf(h) < 0; });
+      if(add.length){
+        sh.getRange(1, lc+1, 1, add.length).setValues([add])
+          .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
+        Logger.log('[บริจาค] เติมคอลัมน์: ' + add.join(', '));
+      }
+    }catch(e){ Logger.log('[บริจาค] เติมคอลัมน์ไม่ได้: ' + e); }
   }
   return sh;
 }
@@ -4436,6 +4451,8 @@ function donateDiscord_(d, slip, rows){
         footer: { text: (d['วัน']||'') + ' ' + (d['เวลา']||'') + ' น. · รอตรวจสลิป' }
       }]
     };
+    if(String(d.cheer||'').trim())
+      payload.embeds[0].fields.push({ name:'💛 กำลังใจ', value: '“' + String(d.cheer).trim() + '”' });
     var opt;
     if(slip && slip.blob){
       /* multipart: payload_json + ไฟล์สลิป → Discord เก็บรูปไว้ในห้องเอง */
@@ -4478,7 +4495,8 @@ function handleDonate(d){
         'ราคา': Number(it.price)||0, 'ยอดเงินรวม': Number(it.total)||0,
         'ยอดรวมใบ': i===0 ? total : '',            // ยอดทั้งใบลงแถวแรกแถวเดียว
         'สลิป': slip ? slip.url : '(ไม่มีสลิป)',
-        'สถานะอนุมัติ': 'รอตรวจสลิป', 'หมายเหตุ': ''
+        'สถานะอนุมัติ': 'รอตรวจสลิป', 'หมายเหตุ': '',
+        'กำลังใจ': i===0 ? String(d.cheer||'') : ''
       };
     });
 
