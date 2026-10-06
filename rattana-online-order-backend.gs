@@ -1,5 +1,7 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.59: 🧹 กวาดแถว "ไม่อนุมัติ" ที่ถูกบิลใหม่แทนที่ไปแล้ว (Surat: "ออเดอร์ค้างซ้ำอีกแล้ว")
+ *          เมนู 🛠️ ซ่อมข้อมูล → 👀 ดูก่อน / 🧹 ล้าง / ⏰ ตั้งกวาดอัตโนมัติ
  *   v2.58: 💛 คอลัมน์ "กำลังใจ" ท้ายแท็บบริจาค (Surat 03/10) — ลงแถวแรกของใบ + เข้า Discord
  *          + ensureDonateSheet_ เติมหัวคอลัมน์ที่ขาดให้ชีทเก่าเอง ไม่ต้องไปเพิ่มมือ
  *   v2.57: 💝 ตัดคอลัมน์ "ปลายทาง" ออกจากแท็บบริจาค (Surat 03/10: "ปลายทางไม่ต้องมี")
@@ -590,7 +592,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.58-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.59-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -3996,6 +3998,163 @@ function delPendingByOrder_(oid, apply){
   } catch(e) { out.supabase.push({ error:String(e).slice(0,150) }); }
   return out;
 }
+
+/* ═══ 🧹 v2.59 — กวาดแถว "ไม่อนุมัติ" ที่ถูกบิลใหม่แทนที่ไปแล้ว ═══════════════
+   Surat 06/10: "ออเดอร์ค้างซ้ำกันอีกแล้ว แก้ไปรอบที่ 100 ละ"
+
+   เกิดจากอะไร (ไม่ใช่บั๊ก — เป็นผลของดีไซน์ v4.62)
+     ลูกค้าติ๊กสั่งบางรายการ → ที่ติ๊ก = อนุมัติ · ที่ไม่ติ๊ก = ไม่อนุมัติ (ปิดในบิลเก่า)
+     แต่ของที่ไม่ติ๊ก "ยังอยู่ในตะกร้าลูกค้า" → แอปออกบิลใหม่แล้วเขียนมันลงชีทอีกรอบเป็น รออนุมัติ
+     ⇒ ชีทมีของชุดเดียวกัน 2 ที่: ปิดไปแล้ว + รออนุมัติ
+     วัดจริง 06/10: 17 ร้าน 119 รายการ (ร้านรมณ 42 · พี่จิ้บ 14 · ร้านอิง 12)
+
+   ⚠️ ห้ามแก้ด้วยการ "ไม่ต้องดันขึ้นใหม่" — แอปบังคับว่าตะกร้าในเครื่องต้องมีแถว
+      รออนุมัติในชีทคู่กันเสมอ ถ้าชีทไม่มีมันจะ "ล้างตะกร้าลูกค้าทิ้ง" (บั๊กที่แย่กว่า)
+      → เลยมากวาดฝั่งชีทแทน ไม่แตะเส้นทางที่ลูกค้ากำลังสั่งของ
+
+   ทำอะไร: แถว ไม่อนุมัติ ที่มีสินค้าตัวเดียวกัน ร้านเดียวกัน อยู่ใน "บิลที่ใหม่กว่า"
+           เป็น รออนุมัติ อยู่แล้ว → ล้างเนื้อหาแถวเก่าทิ้ง
+   🔒 กันพลาด: เทียบอายุบิลจากเลข ORD<ms> (มินต์จาก Date.now ⇒ มากกว่า = ใหม่กว่า)
+               · แถวที่ Picker มาร์ค "จัดแล้ว" ไม่แตะ
+               · **ล้างเนื้อหา ไม่ลบแถว** (ลบแถวตอนออเดอร์กำลังเขียน = แถวผี v1.89)
+                 แถวว่างที่เหลือ ตัวกวาดแถวว่างตี 3 เก็บให้เองคืนถัดไป */
+var SWEEP_DAYS = 120;
+
+function _oidMs_(s){ var m = String(s||'').match(/(\d{10,})/); return m ? Number(m[1]) : 0; }
+function _shopKey_(code, name){
+  var c = String(code||'').trim().replace(/\.0$/,'');
+  return c ? 'C:'+c : 'N:'+String(name||'').trim().replace(/\s+/g,'').toLowerCase();
+}
+
+function sweepSupersededRows_(apply){
+  var out = { ok:true, apply:!!apply, tabs:[], supabase:[], shops:{} };
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var cutoff = Date.now() - SWEEP_DAYS*24*60*60*1000;
+  var lock = null;
+  if (apply){
+    try { lock = LockService.getScriptLock(); } catch(e){ lock = null; }
+    if (!lock || !lock.tryLock(30000)) return { ok:false, error:'busy — มีออเดอร์กำลังเขียนอยู่ ลองใหม่อีกครั้ง' };
+  }
+  var killIds = [];
+  try {
+    [ORDER_SHEET_NAME, SPECIAL_ORDER_SHEET_NAME].forEach(function(tab){
+      var sh = ss.getSheetByName(tab); if(!sh) return;
+      var last = sh.getLastRow(); if(last < 2) return;
+      var W = sh.getLastColumn();
+      var H = sh.getRange(1,1,1,W).getValues()[0].map(function(h){ return String(h).replace(/\s+/g,''); });
+      function c(n){ return H.indexOf(String(n).replace(/\s+/g,'')); }
+      var cShop=c('ชื่อร้าน'), cCode=c('รหัสร้าน'), cBc=c('Barcode'), cOid=c('orderId'),
+          cSt=c('สถานะอนุมัติ'), cLid=c('lineId'), cPick=c('สถานะจัด');
+      if (cBc<0 || cOid<0 || cSt<0){ out.tabs.push({tab:tab, error:'ไม่เจอคอลัมน์ Barcode/orderId/สถานะอนุมัติ'}); return; }
+      var V = sh.getRange(2,1,last-1,W).getValues();
+
+      /* จับกลุ่มด้วย บาร์โค้ด → แล้วค่อยเทียบร้านทีละคู่ (รหัสร้านอาจเพิ่งถูก back-fill ทีหลัง) */
+      var byBc = {};
+      for (var i=0;i<V.length;i++){
+        var bc = String(V[i][cBc]||'').trim(); if(!bc) continue;
+        var oid = String(V[i][cOid]||'').trim(); var ms = _oidMs_(oid); if(ms && ms < cutoff) continue;
+        (byBc[bc] = byBc[bc] || []).push({
+          r:i+2, st:String(V[i][cSt]||'').trim(), oid:oid, ms:ms,
+          key:_shopKey_(cCode>=0?V[i][cCode]:'', cShop>=0?V[i][cShop]:''),
+          nm2:String(cShop>=0?V[i][cShop]:'').trim().replace(/\s+/g,'').toLowerCase(),
+          lid:String(cLid>=0?V[i][cLid]:'').trim(),
+          pick:String(cPick>=0?V[i][cPick]:'').trim(),
+          shop:String(cShop>=0?V[i][cShop]:'').trim()
+        });
+      }
+      var hit = [];
+      Object.keys(byBc).forEach(function(bc){
+        var g = byBc[bc];
+        var pend = g.filter(function(x){ return x.st==='รออนุมัติ'; });
+        if(!pend.length) return;
+        g.forEach(function(x){
+          if (x.st !== 'ไม่อนุมัติ') return;
+          if (/จัดแล้ว/.test(x.pick)) return;                       // Picker แตะแล้ว ห้ามยุ่ง
+          var newer = pend.some(function(p){
+            if (p.oid === x.oid) return false;                      // บิลเดียวกัน ไม่นับ
+            if (!(p.ms && x.ms && p.ms > x.ms)) return false;       // ต้องเป็นบิลที่ใหม่กว่าจริง
+            return p.key === x.key || (p.nm2 && p.nm2 === x.nm2);   // ร้านเดียวกัน (รหัส หรือ ชื่อ)
+          });
+          if (newer){ hit.push(x); out.shops[x.shop] = (out.shops[x.shop]||0) + 1; }
+        });
+      });
+
+      if (apply && hit.length){
+        hit.forEach(function(x){
+          sh.getRange(x.r, 1, 1, W).clearContent();                 // ล้างเนื้อหา ไม่ลบแถว
+          if (x.lid) killIds.push(x.lid);
+        });
+      } else {
+        hit.forEach(function(x){ if(x.lid) killIds.push(x.lid); });
+      }
+      out.tabs.push({ tab:tab, found:hit.length, cleared:(apply?hit.length:0),
+                      sample:hit.slice(0,8).map(function(x){ return x.shop+' · '+x.oid+' · แถว '+x.r; }) });
+    });
+    if (apply) SpreadsheetApp.flush();
+  } finally { try{ if(lock) lock.releaseLock(); }catch(e){} }
+
+  /* Supabase: ลบตาม lineId เป็นก้อน ๆ (คอลัมน์ไทยไม่เกี่ยว lineId เป็น ascii) */
+  if (apply && killIds.length){
+    if (SUPABASE_URL && SUPABASE_URL.indexOf('PASTE')<0 && SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE')<0){
+      var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
+      ['roo_sales','roo_special_sales'].forEach(function(tb){
+        var okN=0, errN=0;
+        for (var s=0; s<killIds.length; s+=100){
+          var part = killIds.slice(s, s+100).map(function(x){ return '"'+x+'"'; }).join(',');
+          try{
+            var rr = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/' + tb + '?lineId=in.(' + encodeURIComponent(part) + ')',
+                     { method:'delete', headers:HW, muteHttpExceptions:true });
+            if (rr.getResponseCode() < 300) okN++; else errN++;
+          }catch(e){ errN++; }
+        }
+        out.supabase.push({ table:tb, batchOk:okN, batchErr:errN, ids:killIds.length });
+      });
+    } else out.supabase.push({ error:'ยังไม่ได้ตั้งค่า Supabase' });
+  }
+  out.total = out.tabs.reduce(function(a,x){ return a + (x.found||0); }, 0);
+  Logger.log('[sweepSuperseded] ' + JSON.stringify({apply:!!apply, total:out.total, tabs:out.tabs}));
+  return out;
+}
+
+function _sweepMsg_(r){
+  var m = 'รวม ' + (r.total||0) + ' แถว\n\n';
+  (r.tabs||[]).forEach(function(x){ m += (x.tab||'') + ' : ' + (x.error || (x.found + ' แถว')) + '\n'; });
+  var sh = r.shops||{}, ks = Object.keys(sh).sort(function(a,b){ return sh[b]-sh[a]; });
+  if (ks.length){
+    m += '\nแยกตามร้าน (' + ks.length + ' ร้าน)\n';
+    ks.slice(0,15).forEach(function(k){ m += '  ' + k + ' : ' + sh[k] + '\n'; });
+    if (ks.length > 15) m += '  … อีก ' + (ks.length-15) + ' ร้าน\n';
+  }
+  return m;
+}
+function menuSweepPreview(){
+  var r = sweepSupersededRows_(false);
+  SpreadsheetApp.getUi().alert('👀 แถว "ไม่อนุมัติ" ที่ถูกบิลใหม่แทนที่แล้ว\n(ยังไม่ได้ล้างอะไร)\n\n' + _sweepMsg_(r));
+}
+function menuSweepFix(){
+  var ui = SpreadsheetApp.getUi();
+  var p = sweepSupersededRows_(false);
+  if(!p.total){ ui.alert('ไม่มีแถวที่ต้องล้าง 👍'); return; }
+  var go = ui.alert('จะล้างเนื้อหาแถวพวกนี้ (ไม่ลบแถว) + ลบใน Supabase\n\n' + _sweepMsg_(p) + '\nยืนยันไหม?', ui.ButtonSet.YES_NO);
+  if (go !== ui.Button.YES) return;
+  var r = sweepSupersededRows_(true);
+  if(!r.ok){ ui.alert('❌ ' + (r.error||'')); return; }
+  var m = '✅ ล้างแล้ว ' + (r.total||0) + ' แถว\n\n';
+  (r.supabase||[]).forEach(function(x){ m += 'Supabase ' + (x.table||'') + ' : ' + (x.error || ('ok '+x.batchOk+' / err '+x.batchErr)) + '\n'; });
+  m += '\nแถวว่างที่เหลือ ตัวกวาดแถวว่างตี 3 จะเก็บให้เองคืนนี้';
+  ui.alert(m);
+}
+/* trigger กลางคืน — ตี 3 ครึ่ง (หลังตัวกวาดแถวว่างตี 3 ไม่ให้เลขแถวขยับชนกัน) */
+function sweepSupersededNightly(){ try{ sweepSupersededRows_(true); }catch(e){ Logger.log('[sweepSuperseded] '+e); } }
+function setupSweepNightly(){
+  ScriptApp.getProjectTriggers().forEach(function(t){
+    if (t.getHandlerFunction() === 'sweepSupersededNightly') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sweepSupersededNightly').timeBased().everyDays(1).atHour(3).nearMinute(40)
+    .inTimezone('Asia/Bangkok').create();
+  try{ SpreadsheetApp.getUi().alert('ตั้งให้กวาดอัตโนมัติทุกคืน ~03.40 น. แล้ว'); }catch(e){}
+}
+
 function menuDelPending(){
   var ui = SpreadsheetApp.getUi();
   var a = ui.prompt('🗑️ ลบแถว "รออนุมัติ" ของบิล', 'ใส่ orderId (เช่น ORD1787455863408)', ui.ButtonSet.OK_CANCEL);
@@ -6905,6 +7064,10 @@ function onOpenMenu(){
       /* 🧽 v2.49 — ลบแถวว่างสนิท (บีบชีท) */
       .addItem('👀 ดูก่อน: แถวว่างในชีทออเดอร์', 'menuBlankPreview')
       .addItem('🧽 ลบแถวว่าง (บีบชีท)', 'menuBlankFix')
+      /* 🧹 v2.59 — แถว ไม่อนุมัติ ที่ถูกบิลใหม่แทนที่ไปแล้ว (ออเดอร์ค้างซ้ำ) */
+      .addItem('👀 ดูก่อน: แถวที่ถูกบิลใหม่แทนที่', 'menuSweepPreview')
+      .addItem('🧹 ล้างแถวที่ถูกแทนที่แล้ว', 'menuSweepFix')
+      .addItem('⏰ ตั้งกวาดอัตโนมัติทุกคืน', 'setupSweepNightly')
       .addItem('👀 ดูก่อน: แถวเบิ้ลใน Supabase (สแกนเอง)', 'menuPreviewDupLines')
       .addItem('🩹 ล้างแถวเบิ้ลใน Supabase (สแกนเอง)', 'menuFixDupLines')
       .addItem('1️⃣ ล้างแถวเบิ้ลใน Supabase (ลิสต์เก่า)', 'menuFixDupBills')
