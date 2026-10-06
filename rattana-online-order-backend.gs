@@ -570,6 +570,10 @@ function doGet(e) {
     var rp = getPendingFor(p.shop, p.special, p.branch, p.code);   // branch = แยกสาขา (v1.68) · code = แยกร้านชื่อซ้ำของลูกค้าทั่วไป (v1.69)
     return p.callback ? jsonp(p.callback, rp) : json(rp);
   }
+  if (p.action === 'perf') {                             /* ⏱ v2.60: เวลาแต่ละช่วงของการยืนยันออเดอร์/ตะกร้า (ไม่มีข้อมูลร้าน) */
+    var pf; try { pf = perfStats_(); } catch(e){ pf = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, pf) : json(pf);
+  }
   if (p.action === 'getOrderStatus') {                   // เช็คว่า orderId นี้ถูกเขียน "อนุมัติ" ลงหลังบ้านแล้วยัง (ใช้ยืนยันการส่งออเดอร์)
     var os = getOrderStatus(p.orderId, p.special);   // special=1 → เช็คชีท "Order ร้านส่ง" (verify ร้านส่ง)
     return p.callback ? jsonp(p.callback, os) : json(os);
@@ -592,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.59-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.60-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2092,9 +2096,21 @@ function writeOrderToSheet(d, opts) {
        จำว่าชิ้นไหนยังไม่ขึ้นชีทและดันขึ้นใหม่เอง + เก็บใน IndexedDB แล้ว (v4.37) */
   var _isConfirm = !!(opts.assignBill || opts.stampDate);
   var _waits = _isConfirm ? [20000, 25000, 25000] : [22000];
+  /* ⚡ v2.60 — "กดยืนยัน" ได้คิวก่อน "ตะกร้า" (Surat 06/10: "กดส่งออเดอร์นานมาก ทั้งที่ไม่กี่รายการ")
+     ล็อกของ Apps Script ไม่เข้าคิวตามลำดับ — บิลจริงที่ลูกค้ายืนรอ ต้องแย่งกับตะกร้าของทุกร้านที่กด +/- อยู่
+     ตอนนี้: บิลจริงที่รอล็อกอยู่ ปักธงไว้ → ตะกร้าที่มาทีหลังถอยทันที (ไม่ยืนรอ 22 วิ กินที่ใน execution ด้วย)
+     ตะกร้าไม่หาย: แอปจำชิ้นที่ยังไม่ขึ้นชีท (_kTouch) แล้วดันขึ้นใหม่รอบหน้าเอง + บิลยืนยันส่งของครบทั้งใบอยู่แล้ว */
+  var _pc = null; try { _pc = CacheService.getScriptCache(); } catch (_eC) {}
+  if (!_isConfirm && _pc) {
+    try { var _cw = Number(_pc.get('cfm_wait') || 0); if (_cw && _cw > Date.now()) { _PERF_.yield = 1; return { ok:false, error:'busy - ให้คิวบิลที่กำลังยืนยันก่อน', sh:null }; } } catch (_eW) {}
+  }
+  if (_isConfirm && _pc) { try { _pc.put('cfm_wait', String(Date.now() + 60000), 90); } catch (_eW2) {} }
+  var _lt0 = Date.now();
   for (var _lk = 0; _lk < _waits.length && !gotLock; _lk++) {
     try { lock.waitLock(_waits[_lk]); gotLock = true; } catch (_eLk) {}
   }
+  _PERF_.lockMs = Date.now() - _lt0;
+  if (_isConfirm && _pc) { try { _pc.remove('cfm_wait'); } catch (_eW3) {} }
   /* 🛑 v1.89: ล็อกไม่ได้ = "ไม่เขียนเลย" — เดิมเขียนต่อแบบไม่มีล็อก = ต้นตอแถวผี/เขียนหลุดแถวทุกเคส
      (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
      confirm: แอปเห็นไม่สำเร็จ ลูกค้ากดยืนยันซ้ำ · เด้ง Discord กัน "ออเดอร์หายเงียบ" */
@@ -2449,7 +2465,43 @@ function orderSignature(d) {
   return its.join('|');
 }
 
+/* ⏱ v2.60 — ตัวจับเวลาออเดอร์ (ดูได้ที่ /exec?action=perf) — เก็บใน CacheService 60 รายการล่าสุด 6 ชม.
+   ไม่มีข้อมูลร้าน/เบอร์ เก็บแค่ท้ายเลขบิล + เวลาแต่ละช่วง (ms) → รู้ว่าช้าที่ "รอคิว" / "เขียนชีท" / "ส่งไลน์" / "Supabase" */
+var _PERF_ = {};
+var PERF_CACHE_KEY = 'perf_ord_v1';
+function _perfSave_(rec){
+  try {
+    var c = CacheService.getScriptCache(), a = [], key = PERF_CACHE_KEY + '_' + (rec.k || 'x');   /* แยกกองออเดอร์/ตะกร้า — ตะกร้าถี่กว่ามาก ไม่ให้เบียดออเดอร์ตกกอง */
+    try { a = JSON.parse(c.get(key) || '[]') || []; } catch (e) { a = []; }
+    a.push(rec); if (a.length > 60) a = a.slice(-60);
+    c.put(key, JSON.stringify(a), 21600);
+  } catch (e) {}
+}
+function perfStats_(){
+  var a = [];
+  try { var _c = CacheService.getScriptCache();
+        ['order', 'draft'].forEach(function(k){ a = a.concat(JSON.parse(_c.get(PERF_CACHE_KEY + '_' + k) || '[]') || []); }); } catch (e) {}
+  function med(k, kind){ var v = a.filter(function(r){ return r.k === kind && typeof r[k] === 'number'; }).map(function(r){ return r[k]; }).sort(function(x, y){ return x - y; });
+    if (!v.length) return null; return { n:v.length, p50:v[Math.floor(v.length / 2)], p90:v[Math.min(v.length - 1, Math.floor(v.length * 0.9))], max:v[v.length - 1] }; }
+  var sum = {};
+  ['order', 'draft'].forEach(function(kind){ sum[kind] = {}; ['lock', 'write', 'push', 'mirror', 'tail', 'total'].forEach(function(k){ var m = med(k, kind); if (m) sum[kind][k] = m; }); });
+  return { ok:true, ver:'v2.60', n:a.length, summary:sum,
+           orders:a.filter(function(r){ return r.k === 'order'; }).slice(-25).reverse(),
+           drafts:a.filter(function(r){ return r.k === 'draft'; }).slice(-15).reverse() };
+}
 function handleOrder(d) {
+  var _pt0 = Date.now(); _PERF_ = {};
+  try { return handleOrderCore_(d); }
+  finally {
+    try {
+      _PERF_.k = 'order'; _PERF_.at = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM HH:mm:ss');
+      _PERF_.oid = String(d && d.orderId || '').slice(-5); _PERF_.n = ((d && d.items) || []).length; _PERF_.sp = d && d.special ? 1 : 0;
+      _PERF_.lock = _PERF_.lockMs; delete _PERF_.lockMs; _PERF_.total = Date.now() - _pt0;
+      _perfSave_(_PERF_);
+    } catch (_e) {}
+  }
+}
+function handleOrderCore_(d) {
   var special = !!d.special;
   if (special) { resolveSpecialSalesman_(d); try{ captureSpecialUid_(d.uid, d.phone); }catch(e){} }  // ร้านส่ง: เซลล์จริง + เก็บ User ID
   else { applySalesmanFormat(d); fillRouteShip_(d); } // ปกติ: ชื่อ +" (ROO)", รหัส PM→RO + เติมชื่อรูท/วันส่งจาก Customer
@@ -2517,8 +2569,11 @@ function handleOrder(d) {
       }
     }
   } catch (_eLs) {}
+  var _pw0 = Date.now();
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, updateShop:true, stampDate:true, assignBill:true}) : writeOrderToSheet(d, {stampDate:true, assignBill:true});   // v1.27: ออกเลขบิลเฉพาะตอน "กดยืนยัน" (draft ไม่ออก)
+  _PERF_.write = Date.now() - _pw0 - (_PERF_.lockMs || 0); _PERF_.ok = r.ok ? 1 : 0;   /* ⏱ v2.60 */
   if (!r.ok) return r;
+  var _pp0 = Date.now();
   /* 🔔 v1.80 — กันแจ้งเตือนเบิ้ล: push ได้ครั้งเดียวต่อ (ร้าน + เนื้อบิล + เลขบิล)
      ตัวกันซ้ำเดิม (lastorder_) จงใจปล่อยให้ "เขียนซ้ำ" ได้ตอนรอบแรกยังเขียนไม่เสร็จ (update-in-place ปลอดภัย)
      แต่ LINE/Discord ไม่ใช่ update-in-place -> executions ที่วิ่งซ้อนกัน (ลูกค้ากดยืนยันรัว ๆ / กดใหม่หลังเห็น
@@ -2539,6 +2594,7 @@ function handleOrder(d) {
     try { pushLineOrder(d, r.sh); } catch (e) {}      // ส่งสรุปเข้าไลน์ลูกค้า (ทุก User ID ของร้าน)
     try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
   } else { Logger.log('[handleOrder] push skipped (ส่งสรุปบิลนี้ไปแล้ว): ' + (d.orderId||'')); }
+  _PERF_.push = Date.now() - _pp0; var _pm0 = Date.now();   /* ⏱ v2.60 */
   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ)
   // ⭐ v1.42: สำหรับ "ร้านส่ง" นี่คือจุดเดียวที่ข้อมูลขึ้น Supabase (draft ลงแค่ชีท)
   try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}
@@ -2556,6 +2612,7 @@ function handleOrder(d) {
       if (_pl.outcome === 'fail' || _pl.outcome === 'late') _plNotify_([_pl]);
     }
   } catch (_eV) { try { Logger.log('[pickLine] confirm ' + _eV); } catch (_) {} }
+  _PERF_.mirror = Date.now() - _pm0; var _pt1 = Date.now();   /* ⏱ v2.60 */
   // ยืนยันแล้ว = แถวกลายเป็น "อนุมัติ" → เครื่องอื่น getPending ไม่เจอ "รออนุมัติ" → เคลียร์ตะกร้าเอง (ไม่ต้องแตะแท็บตะกร้า)
   /* 🏪 v2.02 — บิลนี้เข้ามาแบบ "ลูกค้าทั่วไป" แต่ uid อยู่ในชีทร้านทำราคาพิเศษ
      = ลูกค้ายังใช้แอปตัวเก่า (ก่อน v4.46 ที่แก้เรื่องหัวคอลัมน์ 'User ID ') -> ย้ายให้เองเลย
@@ -2572,6 +2629,7 @@ function handleOrder(d) {
     }
   } catch (eMv) { try { Logger.log('[autoMoveSpecial] ' + eMv); } catch (_) {} }
   try { handleMissed_(d); } catch (e) { try { Logger.log('[missed] ' + e); } catch(_){} }   /* 🧾 v2.24 */
+  _PERF_.tail = Date.now() - _pt1;   /* ⏱ v2.60 */
   return { ok:true, message:'order saved', count:r.count };
 }
 
@@ -3043,6 +3101,15 @@ function handleResyncOrder(d){
 
 /* ───────── ซิงค์ตะกร้าแบบ real-time (ใส่=รออนุมัติ / ลบ=ไม่อนุมัติ) → เขียนชีท+Supabase (ไม่ส่ง LINE/ไม่ล้างตะกร้า) ───────── */
 function handleSyncOrder(d) {
+  var _pt0 = Date.now(); _PERF_ = {};   /* ⏱ v2.60: จับเวลาตะกร้าด้วย — ดูว่าตะกร้ารอคิวนานแค่ไหน */
+  try { return handleSyncOrderCore_(d); }
+  finally {
+    try { _PERF_.k = 'draft'; _PERF_.at = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM HH:mm:ss');
+          _PERF_.n = ((d && d.items) || []).length; _PERF_.lock = _PERF_.lockMs; delete _PERF_.lockMs;
+          _PERF_.total = Date.now() - _pt0; _perfSave_(_PERF_); } catch (_e) {}
+  }
+}
+function handleSyncOrderCore_(d) {
   if (!d.orderId) return { ok:false, error:'no orderId' };
   var special = !!d.special;
   if (special) { resolveSpecialSalesman_(d); }       // ร้านส่ง: เซลล์จริงจาก Customer (draft ลงชื่อ default)
@@ -3786,9 +3853,16 @@ function ensureMissSheet_(ss){
           .setFontWeight('bold').setBackground('#0d1b3e').setFontColor('#ffffff');
       }
     } catch(e){}
-    _intFixHead_(sh, MISS_HEAD); _missDV_(sh);
-    try { sh.getRange(2,2,Math.max(1,sh.getMaxRows()-1),5).setNumberFormat('@'); } catch(e){}   /* v2.25 */
-    try { sh.setColumnWidth(12,430); } catch(e){}
+    _intFixHead_(sh, MISS_HEAD);
+    /* ⚡ v2.60: จัดรูปแบบทั้งคอลัมน์ (dropdown/ข้อความ/ความกว้าง) ทำ 30 นาทีครั้ง — เดิมทำทุกบิลที่มีของหลุด
+       = เขียนทับทั้งคอลัมน์ทุกครั้งที่ลูกค้ากดยืนยัน (แถวใหม่ได้ dropdown ของตัวเองใน handleMissed_ อยู่แล้ว) */
+    var _mfc = null; try { _mfc = CacheService.getScriptCache(); } catch(e){}
+    if (!_mfc || !_mfc.get('miss_fmt_ok')) {
+      _missDV_(sh);
+      try { sh.getRange(2,2,Math.max(1,sh.getMaxRows()-1),5).setNumberFormat('@'); } catch(e){}   /* v2.25 */
+      try { sh.setColumnWidth(12,430); } catch(e){}
+      try { if (_mfc) _mfc.put('miss_fmt_ok', '1', 1800); } catch(e){}
+    }
     return sh;
   }
   sh = ss.insertSheet(MISS_SHEET_NAME);
@@ -3846,7 +3920,9 @@ function handleMissed_(d){
       sh.getRange(at,1,1,MISS_HEAD.length).setValues([row]);
     } else {
       sh.appendRow(row);
-      _missDV_(sh);
+      /* ⚡ v2.60: dropdown สถานะเฉพาะแถวที่เพิ่ง append (เดิมตั้งทั้งคอลัมน์ใหม่ทุกครั้ง) */
+      try { sh.getRange(sh.getLastRow(), MISS_STCOL).setDataValidation(
+              SpreadsheetApp.newDataValidation().requireValueInList(MISS_STATUS, true).setAllowInvalid(true).build()); } catch(e){}
     }
     try { sh.getRange((at>0?at:sh.getLastRow()),12).setWrap(true); } catch(e){}
     try { _missSumUpdate_(ss, d, list); } catch(e){ Logger.log('[missSum] ' + e); }   /* 📊 v2.27 แบบ C */
@@ -3859,8 +3935,14 @@ function handleMissed_(d){
    ร้านเดิมหลุดตัวเดิมซ้ำ = ทับบรรทัดเดิม (ไม่นับซ้ำ ไม่บวกยอดซ้ำ) */
 function ensureMissSum_(ss){
   var sh = ss.getSheetByName(MISSSUM_NAME);
-  if (sh) { _intFixHead_(sh, MISSSUM_HEAD); _missSumDV_(sh);
-            try { sh.getRange(2,5,Math.max(1,sh.getMaxRows()-1),1).setNumberFormat('#,##0'); } catch(e){}
+  if (sh) { _intFixHead_(sh, MISSSUM_HEAD);
+            /* ⚡ v2.60: จัดรูปแบบทั้งคอลัมน์ 30 นาทีครั้ง (เดิมทุกบิล) — ดูเหตุผลที่ ensureMissSheet_ */
+            var _msc = null; try { _msc = CacheService.getScriptCache(); } catch(e){}
+            if (!_msc || !_msc.get('misssum_fmt_ok')) {
+              _missSumDV_(sh);
+              try { sh.getRange(2,5,Math.max(1,sh.getMaxRows()-1),1).setNumberFormat('#,##0'); } catch(e){}
+              try { if (_msc) _msc.put('misssum_fmt_ok', '1', 1800); } catch(e){}
+            }
             return sh; }
   sh = ss.insertSheet(MISSSUM_NAME);
   sh.getRange(1,1,1,MISSSUM_HEAD.length).setValues([MISSSUM_HEAD])
@@ -6843,12 +6925,14 @@ function _mvPhoneByUid_(uid){
     var cPh = c('เบอร์'), cU = c('User ID'), cU2 = c('User ID เพิ่ม');
     if (cPh < 0 || cU < 0) return '';
     var last = sh.getLastRow(); if (last < 2) return '';
-    var data = sh.getRange(2, 1, last - 1, H.length).getValues();
-    for (var i2 = 0; i2 < data.length; i2++){
-      var u1 = String(data[i2][cU] || '').trim();
-      var u2 = cU2 >= 0 ? String(data[i2][cU2] || '') : '';
+    /* ⚡ v2.60: อ่านแค่ 2 คอลัมน์ User ID (เดิมอ่านทั้งชีททุกครั้งที่ลูกค้าทั่วไปกดยืนยัน) · ผลเหมือนเดิม */
+    var d1 = sh.getRange(2, cU + 1, last - 1, 1).getValues();
+    var d2 = cU2 >= 0 ? sh.getRange(2, cU2 + 1, last - 1, 1).getValues() : null;
+    for (var i2 = 0; i2 < d1.length; i2++){
+      var u1 = String(d1[i2][0] || '').trim();
+      var u2 = d2 ? String(d2[i2][0] || '') : '';
       if (u1 === uid || (u2 && u2.indexOf(uid) >= 0))
-        return String(data[i2][cPh] || '').replace(/\D/g, '');
+        return String(sh.getRange(i2 + 2, cPh + 1).getValue() || '').replace(/\D/g, '');
     }
   } catch (e) { try { Logger.log('[mvPhoneByUid] ' + e); } catch (_) {} }
   return '';
@@ -7539,11 +7623,13 @@ function allUidsForShop(phone, fallbackUid){
       var pC=H.indexOf('เบอร์โทรศัพท์'), uC=H.indexOf('User ID'), eC=H.indexOf('User ID เพิ่ม');
       var last=sh.getLastRow();
       if(pC>=0 && last>=2){
-        var vals=sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
-        for(var i=0;i<vals.length;i++){
-          if(String(vals[i][pC]).replace(/\D/g,'')===phone){
-            if(uC>=0){ var u=String(vals[i][uC]||'').trim(); if(u) recips[u]=1; }
-            if(eC>=0){ String(vals[i][eC]||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s) recips[s]=1; }); }
+        /* ⚡ v2.60: อ่านเฉพาะคอลัมน์เบอร์ แล้วค่อยหยิบ User ID ของแถวที่ตรง — เดิมอ่านทั้งชีท 25 คอลัมน์ทุกครั้งที่กดยืนยัน
+           ผลเหมือนเดิมทุกอย่าง (แถวแรกที่เบอร์ตรง + break) */
+        var pv=sh.getRange(2,pC+1,last-1,1).getValues();
+        for(var i=0;i<pv.length;i++){
+          if(String(pv[i][0]).replace(/\D/g,'')===phone){
+            if(uC>=0){ var u=String(sh.getRange(i+2,uC+1).getValue()||'').trim(); if(u) recips[u]=1; }
+            if(eC>=0){ String(sh.getRange(i+2,eC+1).getValue()||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s) recips[s]=1; }); }
             break;
           }
         }
@@ -7559,11 +7645,11 @@ function allUidsForShop(phone, fallbackUid){
       var pP=HP.indexOf('เบอร์'), uP=HP.indexOf('User ID'), eP=HP.indexOf('User ID เพิ่ม');   // v1.74: ร้านส่งก็มีไลน์ได้หลายคน
       var lastP=shp.getLastRow();
       if(pP>=0 && uP>=0 && lastP>=2){
-        var valsP=shp.getRange(2,1,lastP-1,shp.getLastColumn()).getValues();
-        for(var k=0;k<valsP.length;k++){
-          if(String(valsP[k][pP]).replace(/\D/g,'')===phone){
-            var up=String(valsP[k][uP]||'').trim(); if(up) recips[up]=1;
-            if(eP>=0) String(valsP[k][eP]||'').split(/[,\n;]+/).forEach(function(x){ x=x.trim(); if(x) recips[x]=1; });   // v1.74
+        var pvP=shp.getRange(2,pP+1,lastP-1,1).getValues();   /* ⚡ v2.60: อ่านคอลัมน์เบอร์ก่อน (ร้านส่งตรงได้หลายแถว — เก็บครบทุกแถวเหมือนเดิม) */
+        for(var k=0;k<pvP.length;k++){
+          if(String(pvP[k][0]).replace(/\D/g,'')===phone){
+            var up=String(shp.getRange(k+2,uP+1).getValue()||'').trim(); if(up) recips[up]=1;
+            if(eP>=0) String(shp.getRange(k+2,eP+1).getValue()||'').split(/[,\n;]+/).forEach(function(x){ x=x.trim(); if(x) recips[x]=1; });   // v1.74
           }
         }
       }
