@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.60-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.61-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2606,7 +2606,12 @@ function handleOrderCore_(d) {
      (สแกน 15/09: 10 บิล/สัปดาห์) และถ้าจำนวนบังเอิญเท่ากัน = ของหายเงียบ
      เคสจริง 14/09 ต้นหอมเตี๋ยว ORD1787649534233: เด้ง "ชีท 4 แต่ roo_sales มี 8" ไม่บอกว่าขาดอะไร → เช้า 15/09 Picker ออกใบจัด 3 จาก 4 (ข้าวฉัตร 40กก. ฿725)
      ตอนนี้เทียบ "รายบรรทัด" ในรอบบิลที่มีในชีท → ไม่ครบ sync ซ้ำ → ยังไม่ครบ = เด้งพร้อมชื่อสินค้า (ตัวเฝ้ายามลองซ่อมต่อทุก 15 นาที) */
-  try {
+  /* ⚡ v2.61 (Surat 07/10: "ออเดอร์โหลดนานอีกแล้ว") — ย้ายการตรวจรายบรรทัดออกจากคำขอที่ลูกค้ารอ
+     ตัวจับเวลา v2.60 วัดจริง: ยืนยัน 1 บิล = 24 วิ แต่เขียนชีทแค่ 2.4 วิ · ตรวจใบจัด+mirror ~6 วิ
+     ตัวเฝ้ายาม pickLineWatch (ทุก 15 นาที) ตรวจ+ซ่อมบิลย้อนหลัง PL_DAYS ด้วยฟังก์ชันเดียวกันอยู่แล้ว
+     → บิลที่ mirror หลุดจะถูกจับได้ภายใน 15 นาที (เดิมทันที) ก่อน Picker ออกใบจัดรอบเช้าเสมอ
+     ถอยกลับ = ตั้ง PL_INLINE = true */
+  if (PL_INLINE) try {
     if (SUPA_ALL) {
       var _pl = _pickLineEnsure_(r.sh, special ? 'roo_special_sales' : 'roo_sales', d.orderId);
       if (_pl.outcome === 'fail' || _pl.outcome === 'late') _plNotify_([_pl]);
@@ -2628,7 +2633,7 @@ function handleOrderCore_(d) {
       }
     }
   } catch (eMv) { try { Logger.log('[autoMoveSpecial] ' + eMv); } catch (_) {} }
-  try { handleMissed_(d); } catch (e) { try { Logger.log('[missed] ' + e); } catch(_){} }   /* 🧾 v2.24 */
+  try { _missQueue_(d); } catch (e) { try { Logger.log('[missed] ' + e); } catch(_){} }   /* 🧾 v2.24 · ⚡ v2.61 เข้าคิว ไม่ให้ลูกค้ารอ */
   _PERF_.tail = Date.now() - _pt1;   /* ⏱ v2.60 */
   return { ok:true, message:'order saved', count:r.count };
 }
@@ -3882,6 +3887,28 @@ function _missDV_(sh){
     sh.getRange(2,MISS_STCOL,Math.max(1, sh.getMaxRows()-1),1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(MISS_STATUS, true).setAllowInvalid(true).build());
   } catch(e){}
+}
+/* ⚡ v2.61 — คิว "ของที่หลุด" : ตอนกดยืนยันแค่จดลง ScriptProperties (~50 ms) แล้วตัวล้างทุก 15 นาที (clearOrderDedup) เขียนชีทให้
+   เดิมเขียนชีทแท็บของหลุด+แท็บสรุปในคำขอที่ลูกค้ารอ ~5 วิ ทุกบิลที่มีของหลุด · ข้อมูลเหมือนเดิมทุกช่อง (ช้าไปไม่เกิน 15 นาที)
+   ค่าละไม่เกิน 9KB: เก็บเฉพาะช่องที่ handleMissed_ ใช้ + ของหลุดสูงสุด 5 ตัว */
+var PL_INLINE = false;   /* ⚡ v2.61: true = กลับไปตรวจใบจัดรายบรรทัดในคำขอยืนยันเหมือนเดิม */
+function _missQueue_(d){
+  if (!d || !(d.missed || []).length) return;
+  var o = { orderId:d.orderId, customerName:d.customerName, shopCode:d.shopCode, phone:d.phone, salemanName:d.salemanName,
+            salemanCode:d.salemanCode, warehouse:d.warehouse, total:d.total, missedAll:d.missedAll,
+            missed:(d.missed || []).slice(0, 5).map(function(it){ return it ? { name:it.name, barcode:it.barcode, baht:it.baht, last:it.last } : null; }) };
+  try { PropertiesService.getScriptProperties().setProperty('missq_' + String(d.orderId || Date.now()), JSON.stringify(o)); }
+  catch (e) { handleMissed_(d); }   /* จดคิวไม่ได้ (properties เต็ม) = เขียนตรงแบบเดิม ไม่ให้ข้อมูลหาย */
+}
+function _missDrain_(){
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), n = 0;
+  Object.keys(all).sort().forEach(function(k){
+    if (k.indexOf('missq_') !== 0) return;
+    try { handleMissed_(JSON.parse(all[k])); n++; } catch (e) { Logger.log('[missDrain] ' + k + ' ' + e); }
+    try { props.deleteProperty(k); } catch (e) {}
+  });
+  if (n) Logger.log('[missDrain] เขียนของหลุด ' + n + ' บิล');
+  return n;
 }
 /* d.missed = [{name,barcode,baht,last}] (แอปส่งมาแล้ว 5 ตัว) · d.missedAll = มีทั้งหมดกี่รายการ */
 function handleMissed_(d){
@@ -8927,6 +8954,7 @@ function clearOrderDedup(){
   _dropHeadTab_();   /* 🏬 v2.43 */
   try { _idCardOnce_(); } catch(e){ Logger.log('[idcardOnce] ' + e); }   /* 🆔 v2.48: ซ่อมคอลัมน์เลขบัตรให้เป็นข้อความ ครั้งเดียวจบ */
   try { _compactBlankNightly_(); } catch(e){ Logger.log('[blankNightly] ' + e); }   /* 🧽 v2.49: ตี 3 ลบแถวว่างสนิท */
+  try { _missDrain_(); } catch(e){ Logger.log('[missDrain] ' + e); }   /* ⚡ v2.61: เขียนคิว "ของที่หลุด" ที่ค้างจากการยืนยัน */
   histPrefetchPeriodic_();   /* 💸 v2.45: หลังวันที่ 5 เติมแคชเคยซื้อทั้งงวดให้เอง */
   try { freeScriptProps(true); } catch (e) { Logger.log('freeScriptProps: ' + e); }   /* 🧹 v2.42 */
   var props=PropertiesService.getScriptProperties();
