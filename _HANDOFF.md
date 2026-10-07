@@ -2895,3 +2895,10 @@ git add rattana-online-order.html && git commit -m "..." && git push origin main
 - ใหม่: `_rooPullAll` select 28 คอลัมน์ (`ROO_COLS`) + `สถานะอนุมัติ=eq.อนุมัติ` ฝั่ง server + แคชแถวจัดแล้วใน IndexedDB `pkr` key `roo_cache|<tbl>` (ใช้ได้วันเดียวกัน+หน้าต่างเดียวกัน) · รอบแคชดึง ยังไม่จัด + จัดแล้ววันนี้ + id>maxId · `sbForceReload` ล้างแคชด้วย · ปิด = `ROO_CACHE_ON=false`
 - ผล: รอบแรกของวัน ~10 MB · กดซ้ำ ~0.8 MB · ทดสอบแถว/ฟิลด์ตรงกับดึงเต็ม 100%
 - ยังไม่ได้ดู: แอป ROO / Roo Orders dashboard ที่ใช้โปรเจกต์เดียวกัน
+
+## Pre-order Picker v5.04 (07/10/2026) — ออนไลน์ + ใบขอเบิก เข้าจัดรวม · Export ที่เดียว
+- LIVE `98765ee5` · Surat: "deploy เลย"
+- 🛒 แท็บออนไลน์: อ่านแท็บ imp ของชีท 1XZWxsMr… (Shopee/TikTok/Amaze/Thai Mart · ข้าม Lazada) · ราคาแอป · ไฟล์ดิบเทียบหาแถวที่ set แมพไม่ได้ → 🔎 เลือกเอง · ส่งเข้า Supabase `online_sales` (ปุ่มเดียว) · billId ONL-<ช่องทาง>-<เลขออเดอร์> · เล่ม BO01 (TTW101)
+- 📋 แท็บใบขอเบิก: ชีท 12plco7 แท็บ วางใบ (หัวเลื่อน 1 ช่อง) · 1 บิล/เส้นทาง/วัน REQ-yymmdd-W?-C4 · ช่องทาง โอนย้าย · **บิลเสมือน (ยังไม่มีตาราง Supabase) = สถานะ export จำในเครื่องเดียว**
+- Export หน้าใบจอง: ชีทคนจัด + คอลัมน์ช่องทาง · W4 จัดไม่เกิน floor(สต็อก W4) — ขายขาด → "เอาเศษมารวม" (ลัง W4 ไม่พอ) · โอนขาด → ตัดจากชีท โอนย้าย W4-C4 · ชีทโอนย้าย bplus 15 คอลัมน์ (เลขที่เอกสารว่าง)
+- ⚠️ online_sales ยังมีชุดทดสอบ 16 บิล (วัน 06/10 · 15 บิลเข้า bplus แล้ว) → `delete from public.online_sales where "billId" like 'ONL-%';` ก่อนใช้จริง
