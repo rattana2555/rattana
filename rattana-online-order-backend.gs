@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.61-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.62-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -7641,7 +7641,9 @@ function cumulativeFor(sh, uid){
 function allUidsForShop(phone, fallbackUid){
   var recips = {};
   if(fallbackUid){ var f=String(fallbackUid).trim(); if(f) recips[f]=1; }
-  phone = String(phone||'').replace(/\D/g,'');
+  /* 📵 v2.62: เทียบเบอร์แบบตัด 0 นำหน้าทั้งสองฝั่ง — เบอร์ในแท็บ "สรุปไลน์ไม่ออก" ถูกชีทแปลงเป็นตัวเลข (0924165053 → 924165053)
+     เมนูยิงซ้ำจึงหาร้านไม่เจอเลยสักใบ (เคสจริง 07/10 สี่กุมาร/น้ำริน/รมณ/กาแฟคุณต๋อย มี User ID แล้วแต่ยังค้าง) */
+  phone = String(phone||'').replace(/\D/g,'').replace(/^0+/,'');
   if(phone){ try{
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     var sh = getSheetByGid(ss, REG_SHEET_GID);
@@ -7654,7 +7656,7 @@ function allUidsForShop(phone, fallbackUid){
            ผลเหมือนเดิมทุกอย่าง (แถวแรกที่เบอร์ตรง + break) */
         var pv=sh.getRange(2,pC+1,last-1,1).getValues();
         for(var i=0;i<pv.length;i++){
-          if(String(pv[i][0]).replace(/\D/g,'')===phone){
+          if(String(pv[i][0]).replace(/\D/g,'').replace(/^0+/,'')===phone){
             if(uC>=0){ var u=String(sh.getRange(i+2,uC+1).getValue()||'').trim(); if(u) recips[u]=1; }
             if(eC>=0){ String(sh.getRange(i+2,eC+1).getValue()||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s) recips[s]=1; }); }
             break;
@@ -7674,7 +7676,7 @@ function allUidsForShop(phone, fallbackUid){
       if(pP>=0 && uP>=0 && lastP>=2){
         var pvP=shp.getRange(2,pP+1,lastP-1,1).getValues();   /* ⚡ v2.60: อ่านคอลัมน์เบอร์ก่อน (ร้านส่งตรงได้หลายแถว — เก็บครบทุกแถวเหมือนเดิม) */
         for(var k=0;k<pvP.length;k++){
-          if(String(pvP[k][0]).replace(/\D/g,'')===phone){
+          if(String(pvP[k][0]).replace(/\D/g,'').replace(/^0+/,'')===phone){
             var up=String(shp.getRange(k+2,uP+1).getValue()||'').trim(); if(up) recips[up]=1;
             if(eP>=0) String(shp.getRange(k+2,eP+1).getValue()||'').split(/[,\n;]+/).forEach(function(x){ x=x.trim(); if(x) recips[x]=1; });   // v1.74
           }
@@ -7721,7 +7723,10 @@ function rePushOrder(orderId){
 }
 /* ▶ ⭐ v1.62 — ไล่ยิงสรุปไลน์ที่ค้างในแท็บ "สรุปไลน์ไม่ออก" ทั้งหมด (กดซ้ำได้ ไม่ยิงใบที่ส่งแล้ว)
    ใช้หลังแอดมินเติม User ID ให้ร้านแล้ว — ใบไหนยังไม่มี User ID ก็ค้างไว้เหมือนเดิม ไม่หาย */
-function retryPushFails(){
+function retryPushFails(maxDays){
+  /* 📤 v2.62: maxDays = ส่งซ้ำเฉพาะบิลที่อายุไม่เกินกี่วัน (ตัวอัตโนมัติใช้ 3 · เมนูไม่ส่ง = ทุกใบเหมือนเดิม) */
+  var _cut = maxDays ? (new Date().getTime() - maxDays * 86400000) : 0;
+  function _rowTime(v){ if (v instanceof Date) return v.getTime(); var m = String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(+m[3], +m[2]-1, +m[1]).getTime() : 0; }
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var sh = pushFailSheet_(ss);
   var last = sh.getLastRow();
@@ -7730,6 +7735,7 @@ function retryPushFails(){
   var sent=0, still=0, L=[];
   for(var i=0;i<V.length;i++){
     if(String(V[i][8]||'').indexOf('ส่งแล้ว')===0) continue;                       // ใบที่ส่งไปแล้ว ข้าม
+    if(_cut && _rowTime(V[i][0]) < _cut) continue;                                   // 📤 v2.62: ตัวอัตโนมัติไม่ยิงบิลเก่า (ลูกค้างง)
     var oid=String(V[i][2]||'').trim(), name=String(V[i][3]||'').trim(),
         code=String(V[i][4]||'').trim(), ph=String(V[i][5]||'').trim();
     if(!oid) continue;
@@ -8954,7 +8960,11 @@ function clearOrderDedup(){
   _dropHeadTab_();   /* 🏬 v2.43 */
   try { _idCardOnce_(); } catch(e){ Logger.log('[idcardOnce] ' + e); }   /* 🆔 v2.48: ซ่อมคอลัมน์เลขบัตรให้เป็นข้อความ ครั้งเดียวจบ */
   try { _compactBlankNightly_(); } catch(e){ Logger.log('[blankNightly] ' + e); }   /* 🧽 v2.49: ตี 3 ลบแถวว่างสนิท */
-  try { _missDrain_(); } catch(e){ Logger.log('[missDrain] ' + e); }   /* ⚡ v2.61: เขียนคิว "ของที่หลุด" ที่ค้างจากการยืนยัน */
+  try { _missDrain_(); } catch(e){ Logger.log('[missDrain] ' + e); }
+  /* 📤 v2.62 (Surat 07/10: "ลูกค้าไม่มีสรุปออเดอร์กลับไป ในทะเบียนก็มี User ID")
+     ร้านสมัครใหม่ผ่านเบราว์เซอร์ = ตอนสั่งยังไม่มี User ID → สรุปไปลง "สรุปไลน์ไม่ออก" แล้วค้างตลอด (ต้องรอแอดมินกดเมนู)
+     ตอนนี้: ทุก 15 นาที ไล่ดูบิลค้างอายุ ≤3 วัน — ร้านไหนมี User ID แล้ว ยิงสรุปให้เองแล้วติดสถานะ "ส่งแล้ว" */
+  try { var _rp = retryPushFails(3); if (/ส่งสำเร็จรอบนี้ : [1-9]/.test(_rp)) Logger.log('[autoRetryPush] ' + String(_rp).slice(0, 500)); } catch(e){ Logger.log('[autoRetryPush] ' + e); }   /* ⚡ v2.61: เขียนคิว "ของที่หลุด" ที่ค้างจากการยืนยัน */
   histPrefetchPeriodic_();   /* 💸 v2.45: หลังวันที่ 5 เติมแคชเคยซื้อทั้งงวดให้เอง */
   try { freeScriptProps(true); } catch (e) { Logger.log('freeScriptProps: ' + e); }   /* 🧹 v2.42 */
   var props=PropertiesService.getScriptProperties();
