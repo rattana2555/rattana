@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.62-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.63-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2489,6 +2489,58 @@ function perfStats_(){
            orders:a.filter(function(r){ return r.k === 'order'; }).slice(-25).reverse(),
            drafts:a.filter(function(r){ return r.k === 'draft'; }).slice(-15).reverse() };
 }
+/* 🧹 v2.63 (Surat 09/10: "ออเดอร์คอนเฟิร์มไปแล้ว แต่สินค้ายังอยู่ในตะกร้า แถมเกินกว่าตอนคอนเฟิร์ม เหมือนตะกร้าเบิ้ล")
+   เคสจริง: บจก.เจ้ลั้ง โชห่วย สาขาวัดคู้ มี "บิลร่าง 2 ใบ" — ORD1791087311181 (04/10, 162 แถว ไม่เคยยืนยัน) + ORD1791382618154 (07/10)
+   getPending โชว์บิลร่างใบใหม่สุดของร้าน → ยืนยันใบใหม่เสร็จ ใบเก่าที่ค้างอยู่ก็โผล่ขึ้นมาเป็นตะกร้าแทน = ของซ้ำ 71 รายการ ฿600,173
+   ตะกร้าเป็น "ใบเดียวต่อร้าน+สาขา" อยู่แล้ว (ทุกเครื่องใช้เลขบิลร่างเดียวกันผ่าน getPending) → บิลร่างที่ "เก่ากว่าใบที่เพิ่งยืนยัน" = ใบกำพร้า
+   ตอนนี้: ยืนยันเสร็จ → แถว "รออนุมัติ" ของร้าน+สาขาเดียวกันในบิลร่างที่เก่ากว่า เปลี่ยนเป็น "ไม่อนุมัติ" (ไม่ลบแถว · ตัวกวาดตี 3.40 เก็บต่อ)
+   ร้านส่งจับด้วย "ชื่อร้าน (ทุกตัวตนในบิล) + สาขาในหมายเหตุ" · ลูกค้าทั่วไปจับด้วย "รหัสร้าน" (ว่าง = ชื่อร้าน) + สาขา */
+function _closeSupersededDrafts_(sh, d, special){
+  var oid = String(d.orderId || '').trim(), oidN = Number(oid.replace(/^ORD/, '')) || 0;
+  if (!sh || !oidN) return null;
+  var br = (String(d.note || '').match(/สาขา\s*(\S+)/) || [])[1] || '';
+  var names = {}; names[String(d.customerName || '').trim()] = 1;
+  (d.items || []).forEach(function(it){ if (it && it.shopName) names[String(it.shopName).trim()] = 1; });
+  delete names[''];
+  var code = String(d.shopCode || '').trim().replace(/\.0+$/, '');
+  var H = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  function c(n){ for (var i = 0; i < H.length; i++){ if (normHead(H[i]) === normHead(n)) return i; } return -1; }
+  var cO = c('orderId'), cS = c('สถานะอนุมัติ'), cN = c('ชื่อร้าน'), cC = c('รหัสร้าน'), cR = c('หมายเหตุ');
+  if (cO < 0 || cS < 0 || cN < 0) return null;
+  var last = sh.getLastRow(); if (last < 2) return null;
+  var w = Math.max(cO, cS, cN, cC, cR) + 1;
+  var lk = LockService.getScriptLock(); if (!lk.tryLock(8000)) return { skipped:'busy' };   /* ล็อกเดียวกับตัวเขียนออเดอร์ (กันเลขแถวขยับ) */
+  try {
+    var v = sh.getRange(2, 1, last - 1, w).getValues(), hit = [], oids = {};
+    for (var i = 0; i < v.length; i++){
+      var ro = String(v[i][cO] || '').trim();
+      if (!ro || ro === oid || String(v[i][cS] || '').trim() !== 'รออนุมัติ') continue;
+      var rn = Number(ro.replace(/^ORD/, '')) || 0; if (!rn || rn >= oidN) continue;          /* เฉพาะบิลร่างที่เก่ากว่า */
+      var rbr = (String(cR >= 0 ? v[i][cR] : '').match(/สาขา\s*(\S+)/) || [])[1] || '';
+      if (rbr !== br) continue;                                                                  /* คนละสาขา = คนละตะกร้า */
+      var same;
+      if (special) same = !!names[String(v[i][cN] || '').trim()];
+      else {
+        var rc = cC >= 0 ? String(v[i][cC] || '').trim().replace(/\.0+$/, '') : '';
+        same = (code && rc) ? (rc === code) : !!names[String(v[i][cN] || '').trim()];
+      }
+      if (!same) continue;
+      hit.push(i + 2); oids[ro] = 1;
+    }
+    hit.forEach(function(row){ sh.getRange(row, cS + 1).setValue('ไม่อนุมัติ'); });
+    if (!hit.length) return null;
+    /* Supabase: บิลร่างลูกค้าทั่วไปบางใบถูก mirror ไว้ → ปิดตามให้ตรงชีท (ร้านส่งไม่มี draft ใน Supabase = 0 แถว) */
+    try {
+      if (SUPABASE_URL && SUPABASE_URL.indexOf('PASTE') < 0 && SUPABASE_KEY && SUPABASE_KEY.indexOf('PASTE') < 0) {
+        var q = '?orderId=in.(' + Object.keys(oids).map(encodeURIComponent).join(',') + ')&%22' + encodeURIComponent('สถานะอนุมัติ') + '%22=eq.' + encodeURIComponent('รออนุมัติ');
+        UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/' + (special ? 'roo_special_sales' : 'roo_sales') + q, { method:'patch', contentType:'application/json',
+          headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY, Prefer:'return=minimal' },
+          payload: JSON.stringify({ 'สถานะอนุมัติ':'ไม่อนุมัติ' }), muteHttpExceptions:true });
+      }
+    } catch (eSp) {}
+    return { closed:hit.length, orderIds:Object.keys(oids), branch:br };
+  } finally { try { lk.releaseLock(); } catch (e) {} }
+}
 function handleOrder(d) {
   var _pt0 = Date.now(); _PERF_ = {};
   try { return handleOrderCore_(d); }
@@ -2595,6 +2647,7 @@ function handleOrderCore_(d) {
     try { pushDiscordOrder(d); } catch (e) {}         // แจ้งเตือนแอดมิน (ORDER ROO) เข้า Discord
   } else { Logger.log('[handleOrder] push skipped (ส่งสรุปบิลนี้ไปแล้ว): ' + (d.orderId||'')); }
   _PERF_.push = Date.now() - _pp0; var _pm0 = Date.now();   /* ⏱ v2.60 */
+  try { var _sup = _closeSupersededDrafts_(r.sh, d, special); if (_sup) Logger.log('[supersede] ' + JSON.stringify(_sup).slice(0, 300)); } catch (_eS) { try { Logger.log('[supersede] ' + _eS); } catch (_) {} }   /* 🧹 v2.63 */
   // ยืนยัน → mirror ทั้งบิลจากชีทขึ้น Supabase ทุกสถานะ (รวมของที่ลูกค้าลบ=ไม่อนุมัติ)
   // ⭐ v1.42: สำหรับ "ร้านส่ง" นี่คือจุดเดียวที่ข้อมูลขึ้น Supabase (draft ลงแค่ชีท)
   try { if(SUPA_ALL) syncOrderIdToSupabase(r.sh, null, d.orderId, special ? 'roo_special_sales' : 'roo_sales'); else if(!special) pushOrderToSupabase(d, 'roo_sales'); } catch (e) {}
