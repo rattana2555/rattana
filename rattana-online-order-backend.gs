@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.63-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.64-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2129,9 +2129,9 @@ function writeOrderToSheet(d, opts) {
     /* ⭐ v1.56: คอลัมน์ "ที่มา" = การ์ดแนะนำที่ทำให้สินค้าชิ้นนี้เข้าตะกร้า (เคยซื้อ / ขายดีในพื้นที่ / ว่าง=ลูกค้าหาเอง)
        ไม่มีก็เติมหัวคอลัมน์ต่อท้ายให้เอง — ใช้วัดว่าการ์ดแนะนำทำให้เกิดยอดจริงแค่ไหน */
     fixOrderHeader_(sh);                       // ⭐ v1.67: หัวเพี้ยน = ข้อมูลลงผิดช่องเงียบ ๆ → ซ่อมก่อนเสมอ
-    var headers = ensureCols_(sh, ['ที่มา']);
+    var headers = ensureCols_(sh, ['ที่มา', 'แยกบิล']);   /* 🧾 v2.64: + แยกบิล (ลูกค้าติ๊กในตะกร้า · ว่าง = Picker รวมบิลร้านเดียวกันตอน Export) */
     function col(name){ for (var i=0;i<headers.length;i++){ if (normHead(headers[i])===normHead(name)) return i; } return -1; }
-    var srcCol=col('ที่มา');
+    var srcCol=col('ที่มา'), splitCol=col('แยกบิล');
     var oidCol=col('orderId'), bcCol=col('Barcode'), typeCol=col('รูปแบบ'), unitCol=col('หน่วย');
     var qtyCol=col('จำนวน'), priceCol=col('ราคา'), totalCol=col('ยอดเงินรวม'), statusCol=col('สถานะอนุมัติ');
     var shopCol=col('ชื่อร้าน'), codeCol=col('รหัสร้าน');   // ร้านส่ง: อัปเดตตัวตน (ใบกำกับ) ตอนกดส่ง
@@ -2242,6 +2242,7 @@ function writeOrderToSheet(d, opts) {
         put(ex.i, priceCol, it.price || 0);
         put(ex.i, totalCol, it.total || 0);
         if (st === 'อนุมัติ' && d._billId && billCol >= 0) put(ex.i, billCol, _billIdFor_(d, it));   // v1.27: เฉพาะชิ้นที่ยืนยันรอบนี้ ได้เลขบิลรอบนี้ · v1.59: +เลขกลุ่มบิล
+        if (st === 'อนุมัติ' && d._billId && splitCol >= 0) put(ex.i, splitCol, d.splitBill ? 'แยกบิล' : '');   // 🧾 v2.64: ตามที่ลูกค้าติ๊กตอนยืนยันรอบนี้
         if (d.deliver) put(ex.i, deliverCol, d.deliver);   // sync วิธีรับสินค้าให้ทั้งบิลตรงกัน
         if (d.note)    put(ex.i, noteCol, _noteTxt_(d.note));   // sync หมายเหตุ (ตอน confirm) ลงแถว draft ที่ note ยังว่าง · v2.29 กันตัวเลขล้วนโดนกลืน
         /* ⭐ v1.56: เติม "ที่มา" ให้แถวเดิมเฉพาะตอนยังว่าง (ไม่ทับป้ายการ์ดแนะนำที่บันทึกไว้แล้ว)
@@ -2435,6 +2436,7 @@ function buildOrderRow_(headers, d, it) {
     'billId': _billIdFor_(d, it),   // v1.27: ยืนยันแล้ว=เลขบิลรอบนั้น (ORD...-n) · ยังไม่ยืนยัน=orderId เดิม · v1.59: ร้านที่แยกกลุ่มบิล +'-กลุ่ม'
     'โปรที่ใช้': it.promo || '',
     'ที่มา': it.src || '',                 // ⭐ v1.56: การ์ดแนะนำที่ทำให้ชิ้นนี้เข้าตะกร้า (ว่าง = ลูกค้าหาเอง)
+    'แยกบิล': (d.splitBill && String(it.status || d.status || '') === 'อนุมัติ') ? 'แยกบิล' : '',   // 🧾 v2.64
     'หมายเหตุ': _noteTxt_(d.note),   /* v2.29: ตัวเลขล้วนต้องเก็บเป็นข้อความ */
     'รูปแบบการจัดส่ง': d.deliver || '',    // ส่งถึงร้านลูกค้า / รับสินค้าเองที่รัตนไพบูลย์ (คอลัมน์ AJ)
     'ชื่อรูท': (_li ? _li.route   : (d.route   || '')),   // คอลัมน์ AK — จาก Customer · v1.37: ตามตัวตนของบรรทัด
@@ -3252,6 +3254,20 @@ function onOrderEdit(e) {
    ตัวนี้เป็น delete-then-insert ซึ่ง "ไม่ปลอดภัยเมื่อวิ่งซ้อน": ถ้า 2 คำขอของบิลเดียวกันมาพร้อมกัน
    ทั้งคู่จะอ่านของเดิมได้ว่าง -> ลบ 0 แถว -> insert คนละรอบ = แถวเบิ้ล 2 เท่า
    (เคสจริง 20/08 วัดคู้ ORD1787197900840 : ชีท 109 แถว -> Supabase 218 แถว ยอดเงินเบิ้ล) */
+/* 🧾 v2.64 — ตาราง Supabase มีคอลัมน์นี้หรือยัง (ถาม 1 แถว limit=0 · จำผล: มี = 6 ชม. · ไม่มี/ถามไม่ได้ = 10 นาที แล้วถามใหม่)
+   ใช้กันคอลัมน์ใหม่ที่ชีทมีแล้วแต่ยังไม่ได้ ALTER TABLE — PostgREST ปฏิเสธทั้งก้อนถ้ามีคอลัมน์ที่ไม่รู้จัก */
+function _supaHasCol_(table, colName){
+  var key = 'supacol_' + table + '_' + Utilities.base64EncodeWebSafe(colName).replace(/=/g,''), c = null;
+  try { c = CacheService.getScriptCache(); var v = c.get(key); if (v === '1') return true; if (v === '0') return false; } catch(_e){}
+  var ok = false;
+  try {
+    var r = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/' + table + '?select=' + encodeURIComponent('"' + colName + '"') + '&limit=0',
+      { method:'get', headers:{ apikey:SUPABASE_KEY, Authorization:'Bearer ' + SUPABASE_KEY }, muteHttpExceptions:true });
+    ok = r.getResponseCode() === 200;
+  } catch(_e2){ ok = false; }
+  try { if (c) c.put(key, ok ? '1' : '0', ok ? 21600 : 600); } catch(_e3){}
+  return ok;
+}
 function syncOrderIdToSupabase(sh, headers, orderId, table) {
   var _lk = null;
   /* 🚦 v1.90: mirror ใช้ "คิวของตัวเอง" (DocumentLock) — เดิมแชร์ ScriptLock ตัวเดียวกับการเขียนชีท
@@ -3275,6 +3291,7 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   var last = sh.getLastRow(); if (last < 2) return;
   // คอลัมน์ที่ส่งขึ้น Supabase = ชื่อหัวชีท (ตรงกับชื่อคอลัมน์ในตาราง roo_sales หัวไทย)
   var COLS = ['วัน','เวลา','email','ชื่อ-สกุล','รหัสเซลล์','คลัง','ชื่อร้าน','รหัสร้าน','รูปแบบ','Barcode','ชื่อสินค้า','ยกเลิก','จำนวน','หน่วย','ราคา','ยอดเงินรวม','orderId','หมายเหตุ','คลังส่ง','วันกำหนดส่ง','สถานะอนุมัติ','ผู้อนุมัติ','เวลาอนุมัติ','เหตุผลที่ขอ','ส่วนต่างราคา','ราคาแนะนำ','ราคาขอขาย','โปรที่ใช้','lineId','ข้อมูลไม่ครบ','billId','สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด','รูปแบบการจัดส่ง'];
+  if (_supaHasCol_(table, 'แยกบิล')) COLS.push('แยกบิล');   /* 🧾 v2.64: ส่งเฉพาะเมื่อตารางมีคอลัมน์แล้ว — ส่งคอลัมน์ที่ไม่มี = insert ล้มทั้งบิล */
   var NUM = {'จำนวน':1,'ราคา':1,'ยอดเงินรวม':1,'ส่วนต่างราคา':1,'ราคาแนะนำ':1,'ราคาขอขาย':1};
   var DATEC = {'วัน':1,'วันสั่งจัด':1};   // v1.36: ถอด 'วันกำหนดส่ง' ออก — ตอนนี้เก็บ "กลุ่มบิล 1-4" ไม่ใช่วันที่
   var TIMEC = {'เวลา':1,'เวลาอนุมัติ':1,'เวลาสั่งจัด':1};
