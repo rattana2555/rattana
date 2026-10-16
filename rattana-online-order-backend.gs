@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.64-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.65-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -8416,14 +8416,17 @@ function pushLineOrder(d, sh){
     /* 💳 v2.47: การ์ดถึงลูกค้าแล้ว → ส่งสำเนาการ์ดใบเดียวกันให้ระบบแชท RTN (rtn-chat-forward.js)
        เฉพาะใบที่เป็น Flex จริง (บิล >20 รายการส่งเป็นข้อความ ไม่มีการ์ด = ไม่ต้องส่ง)
        ยังไม่ตั้งลิงก์/รหัสในเมนู = ฟังก์ชันคืนค่าทันที ไม่มีอะไรวิ่งออกนอกระบบ */
-    if(code===200){ _okN++; if(!textPages){ try{ sendCardToRTN_(uid, msg.messages[0], res.getContentText()); }catch(e){} } return; }
+    if(code===200){ _okN++;
+      if(!textPages){ try{ sendCardToRTN_(uid, msg.messages[0], res.getContentText()); }catch(e){} }
+      else { try{ sendTextToRTN_(uid, textPages, res.getContentText()); }catch(e){} }   /* 💬 v2.65: บิล >20 รายการ (ข้อความ) ส่งสำเนาเข้า One Chat ด้วย */
+      return; }
     // Flex ล้ม (บิลใหญ่/เกินลิมิต) หรือปลายทางไม่รับ (403 = ยังไม่ได้แอด OA / บล็อก) → ลองข้อความธรรมดา
     Logger.log('❌ pushLineOrder Flex '+code+' order='+(d.orderId||'')+' uid='+String(uid).slice(0,12)+' : '+res.getContentText().slice(0,300));
     var txt='🧾 รับออเดอร์เรียบร้อยค่ะ\nเลขที่ '+(d.orderId||'-')+'\nร้าน '+(d.customerName||'-')+'\nยอดเงินรวม '+numFmt(d.total)+' บาท ('+items.length+' รายการ)\nขอบคุณที่อุดหนุนนะคะ 🙏💛';
     var res2 = UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN },
       payload: JSON.stringify({ to:uid, messages:[ { type:'text', text:txt } ] }), muteHttpExceptions:true });
     /* ⭐ v1.71: เดิมยิงข้อความสำรองแล้ว **ไม่ดูผลเลย** → 403 ก็เงียบ */
-    if(res2.getResponseCode()===200){ _okN++; return; }
+    if(res2.getResponseCode()===200){ _okN++; try{ sendTextToRTN_(uid, [txt], res2.getContentText()); }catch(e){} return; }   /* 💬 v2.65 */
     _lastErr = 'LINE ตอบ '+res2.getResponseCode()+
                (res2.getResponseCode()===403 ? ' — ลูกค้ายังไม่ได้แอด LINE OA หรือบล็อกอยู่' : (' : '+res2.getContentText().slice(0,120)));
   });
@@ -8618,11 +8621,13 @@ function pushLineRemind_(uid){
         action:{ type:'uri', label:'🛒 เปิดแอป กดยืนยันออเดอร์', uri:LIFF } } ]}
   };
   var msg = { to:uid, messages:[ { type:'flex', altText:'🛍️ ลืมกดยืนยันออเดอร์รึเปล่าคะ? มีสินค้าค้างในตะกร้านะคะ', contents:bubble } ] };
-  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+  var _rr = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
     method:'post', contentType:'application/json',
     headers:{ Authorization:'Bearer '+LINE_TOKEN },
     payload: JSON.stringify(msg), muteHttpExceptions:true
   });
+  /* 💬 v2.65: การ์ดเตือนลืมยืนยัน → ส่งสำเนาเข้า One Chat ด้วย (เฉพาะที่ LINE ตอบ 200 · ไม่ได้ตั้งค่า = ไม่ส่ง) */
+  try{ if(_rr && _rr.getResponseCode()===200) sendCardToRTN_(uid, msg.messages[0], _rr.getContentText()); }catch(e){}
 }
 
 /* ───────── เชื่อม LINE User ID เข้ากับลูกค้าที่ลงทะเบียนด้วยเบอร์แล้ว ─────────
