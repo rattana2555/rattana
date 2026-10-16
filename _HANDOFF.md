@@ -2961,3 +2961,9 @@ git add rattana-online-order.html && git commit -m "..." && git push origin main
 - ชีท Promotion คอลัมน์ `ผู้อนุมัติ` (Z) ไม่ว่าง = ตัดออกจาก `PROMOS` ตอน applyData (ไม่โชว์/ไม่แถม/ไม่เป็นดีล) · ว่าง = ขึ้นปกติ · ไม่มีคอลัมน์ = ใช้ทุกโปร
 - วันขึ้น: 85 โปร → แอป 80 (ตัด ดีโด้ 100 ลัง + เลิฟซ่า 70 ลัง 4 แถว) · Picker/Sales App ไม่กระทบ
 - ⚠️ บทเรียน: ห้าม `git commit -a` ใน repo deploy — มีไฟล์ค้างของ session อื่น (Pre-order-picker-LAB.html) · เคยเผลอติดแล้วแก้คืน
+
+## 💬 2026-10-16 — .gs v2.65 (@216) One Chat + Picker v5.31 คืนสถานะบิล ROO (LIVE)
+- **.gs v2.65:** `sendTextToRTN_` (rtn-chat-forward) ส่งสำเนาข้อความธรรมดาเข้า One Chat (ลิงก์/รหัสเดียวกับการ์ด · body {to,text,messageId,sentAt,senderName:'ระบบ ROO'} · หลายก้อน = {cards:[…]}) จาก ① สรุปบิล >20 รายการ ② ข้อความสำรองเมื่อการ์ดล้ม · + `pushLineRemind_` ส่งสำเนาการ์ดเตือนลืมยืนยัน (sendCardToRTN_) · เฉพาะ LINE ตอบ 200
+- **Picker v5.31:** ปุ่มคืนสถานะบิล ROO ไม่เคยใช้ได้ — .gs `unmarkDoneSb` ตอบ ok แต่ `roo:0` (จับ orderId ที่ไม่มีท่อน -1) → `restoreBill/restoreSelected` เรียก `unmarkDoneRoo` เพิ่ม (roo tables: `or=(orderId.in,billId.in)`)
+- เคส บจก.พุทธาธร ORD1792042374241-1 (W1 · ROW109): Export โดย paramapron.10 15/10 13:25 (บิลเดียวในรอบนั้น) แต่ไม่มีใน DS_DC ทุกคลัง = ไม่เคยเปิดบิล → คืนสถานะแล้ว (PATCH roo_sales 1 แถว) · ช่องสถานะจัดในชีท order แถว 7899 ยังค้างข้อความเก่า (แสดงผลเท่านั้น)
+- ⚠️ Doc.xlsx (ตัวตรวจเข้าระบบ) มีแต่ W4 → ตรวจบิล W1 ไม่ได้ · W4 13/10 เจอ 43498-1 ลุงอ๋า (ท่าผา) Export แล้วไม่อยู่ใน bplus
