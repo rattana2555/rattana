@@ -596,7 +596,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.65-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.66-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -3336,12 +3336,12 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
   var HW = { apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, Prefer:'return=minimal' };
 
   // อ่านของเดิมไว้ใช้ 2 อย่าง: (1) คงค่าที่ Pre-order-picker มาร์ค (2) กู้คืนถ้า insert ล้ม
-  var prev = [];
+  var prev = [], _prevOk = false;   /* 🔁 v2.66: อ่านของเดิมสำเร็จไหม — ไม่สำเร็จ = ไม่รู้ว่าแถวไหนจัดแล้ว ห้ามล้างสถานะจัด */
   try {
     /* ⭐ v1.45: ใส่ limit ชัดเจน — ไม่ระบุ PostgREST คืนสูงสุด 1000 แถวเงียบ ๆ
        บิลที่โตเกิน 1000 แถวจะมองไม่เห็นของเดิมครบ → ลบไม่หมด/เบิ้ลซ้ำ */
     var pg = UrlFetchApp.fetch(base + '?orderId=eq.' + encodeURIComponent(_oid) + '&limit=5000', { method:'get', headers:H, muteHttpExceptions:true });
-    if (pg.getResponseCode()===200) prev = JSON.parse(pg.getContentText()||'[]');
+    if (pg.getResponseCode()===200) { prev = JSON.parse(pg.getContentText()||'[]'); _prevOk = Array.isArray(prev); }
   } catch(_eP){}
   // ⭐ v1.21: กัน re-mirror ทับ "สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด" ที่ picker เขียนลง Supabase (แต่ไม่ได้เขียนลงชีท)
   var _PICK = ['สถานะจัด','แอดมินจัด','วันสั่งจัด','เวลาสั่งจัด'];
@@ -3436,6 +3436,20 @@ function _syncOrderIdToSupabase_(sh, headers, orderId, table) {
         var ci2 = idx[pk]; if (ci2 == null || ci2 < 0) return;
         (_wb[ci2] || (_wb[ci2] = {}))[rowNo[_iRow]] = v;
       });
+    });
+  });
+  /* 🔁 v2.66 (Surat 16/10: "ทำไม ROO คืนค่าบิลไม่ได้" → เลือกแบบที่ 1 "ยึด Supabase อย่างเดียว")
+     สถานะจัด/แอดมินจัด/วันสั่งจัด/เวลาสั่งจัด = Supabase เป็นตัวจริง · ชีทเป็นแค่สำเนาให้คนดู
+     เดิม: แถวที่ไม่ล็อก (Supabase ไม่ได้บอกว่าจัดแล้ว) ถูก insert ด้วยค่าจาก "ชีท" → บิลที่กดคืนสถานะแล้ว
+           แต่ชีทยังค้าง "จัดแล้ว" (v1.32 เขียนสำเนาลงชีท) จะเด้งกลับเป็นจัดแล้วทันทีที่ออเดอร์ถูกซิงก์ซ้ำ
+     ตอนนี้: แถวที่ไม่ล็อก = ไม่จัด → ส่งขึ้น Supabase เป็นว่าง + ล้างสำเนาที่ค้างในชีทให้ตรงกัน */
+  if (_prevOk) rows.forEach(function(o, i){   /* อ่าน Supabase ไม่ได้ = ทำแบบเดิม (เชื่อชีท) กันสถานะจัดหายทั้งบิล */
+    if (_lockSkip[i]) return;
+    _PICK.forEach(function(pk){
+      if (o[pk] == null || o[pk] === '') return;
+      o[pk] = null;
+      var ci3 = idx[pk]; if (ci3 == null || ci3 < 0) return;
+      (_wb[ci3] || (_wb[ci3] = {}))[rowNo[i]] = '';
     });
   });
   for (var _wc in _wb) {
