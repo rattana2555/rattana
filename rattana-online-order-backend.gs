@@ -499,6 +499,7 @@ function doPost(e) {
     if (data.action === 'fixWhAll') return json(fixWhAll_(!!data.apply, Number(data.days)||0));  /* 🚚 v2.32: ไล่ซ่อมคลังส่งทั้งชีทให้ตรงชีท Customer */
     if (data.action === 'archiveOld') return json(archiveOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));  /* 📦 v2.33 */
     if (data.action === 'purgeOld')   return json(purgeOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));    /* 🧹 v2.33 */
+    if (data.action === 'trimTail')   return json(trimTailRows_(!!data.apply));   /* ✂️ v2.67: ตัดแถวว่างท้ายแท็บ (เดิมมีแต่ในเมนู) · apply=false = ดูก่อน */
     if (data.action === 'auditPickLines') return json(auditPickLines_(Number(data.days)||PL_DAYS, !!data.apply));   /* 🧾 v2.37: ตรวจใบจัดครบทุกบรรทัด (ดูอย่างเดียว เว้นแต่ apply:true) */
     if (data.action === 'setupPickLineWatch') return json(setupPickLineWatch());   /* 🧾 v2.37: ติดตั้งตัวเฝ้ายามทุก 15 นาที */
     if (data.action === 'pickLineStatus') return json(pickLineStatus_());          /* 🩺 v2.38: ตัวเฝ้ายามยังวิ่งอยู่ไหม */
@@ -586,6 +587,10 @@ function doGet(e) {
     var gb = getBoughtCodesFor(p.code);
     return p.callback ? jsonp(p.callback, gb) : json(gb);
   }
+  if (p.action === 'sheetSize') {                         /* 🧮 v2.67: ขนาดไฟล์ทุกแท็บ (อ่านอย่างเดียว · เดิมมีแต่ในเมนู) */
+    var _sz; try { _sz = sheetSizeReport_(); } catch(e){ _sz = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _sz) : json(_sz);
+  }
   if (p.action === 'blankRows') {                         /* 🧽 v2.49: ดูจำนวนแถวว่าง (ไม่ลบ) */
     var _bk; try { _bk = compactBlankRows_(false); } catch(e){ _bk = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _bk) : json(_bk);
@@ -596,7 +601,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.66-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.67-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
