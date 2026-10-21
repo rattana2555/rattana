@@ -1,5 +1,7 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.68: 📅 เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (Surat 21/10) — remindOrderRound + เมนู 🔌 ตั้งค่าแอป → 📅/🧪/⏰
+ *          สวิตช์ แท็บ ตั้งค่าแอป แถว "เตือนถึงรอบสั่ง" (ค่าเริ่ม = ปิด) · trigger ต้องกด ⏰ เองถึงจะเริ่ม
  *   v2.59: 🧹 กวาดแถว "ไม่อนุมัติ" ที่ถูกบิลใหม่แทนที่ไปแล้ว (Surat: "ออเดอร์ค้างซ้ำอีกแล้ว")
  *          เมนู 🛠️ ซ่อมข้อมูล → 👀 ดูก่อน / 🧹 ล้าง / ⏰ ตั้งกวาดอัตโนมัติ
  *   v2.58: 💛 คอลัมน์ "กำลังใจ" ท้ายแท็บบริจาค (Surat 03/10) — ลงแถวแรกของใบ + เข้า Discord
@@ -4554,6 +4556,7 @@ var SETTING_ROWS = [
   ['ปรับราคา','ปิด','','แถบ ▲▼ ปรับราคาบนการ์ดสินค้า + แท็บ 💹 ปรับราคา (ย้อนหลัง 7 วัน)',''],
   ['สินค้าแนะนำ','ปิด','1','โซน "ยังไม่มีที่ร้าน" + ปุ่ม ♡ สนใจ (ของคลัง C4 ที่ร้าน W1/W2/W3 ยังสั่งไม่ได้) · ช่อง "ค่า" = เกณฑ์ขายเฉลี่ย 60 วัน (1 = ~497 ตัว · 3 = ~160 ตัว)',''],
   ['ลบแถวว่างอัตโนมัติ','เปิด','','ตี 3 ทุกคืน ลบ "แถวว่างสนิท" ในแท็บ order / Order ร้านส่ง (แถวที่มีข้อมูลไม่แตะ · เว้นท้ายชีท 20 แถว · มีออเดอร์วิ่งอยู่ = ไม่ลบ) · ปิด = ไม่ลบเอง กดจากเมนูแทน',''],
+  ['เตือนถึงรอบสั่ง','ปิด','8','📅 v2.68 ไลน์เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (ร้านปกติ+ธง ROO+ร้านทำราคาพิเศษ ที่มี User ID · ข้ามร้านที่สั่งแล้ววันนี้) · ช่อง "ค่า" = ชั่วโมงที่ส่ง (ตั้งตอนกดเมนู ⏰)',''],
   ['เตือนของที่ยังไม่ได้สั่ง','เปิด','5','แนบท้ายสรุปออเดอร์ในไลน์: "ของที่ร้านเคยสั่ง แต่รอบนี้ยังไม่ได้สั่ง" · ช่อง "ค่า" = โชว์กี่รายการ (ว่าง = 5)','']
 ];
 
@@ -7253,6 +7256,11 @@ function onOpenMenu(){
       .addItem('💳 ตั้งลิงก์ส่งการ์ดสรุปออเดอร์ (ระบบแชท RTN)', 'setupRtnCard')   /* 💳 v2.47 — วางลิงก์+รหัสลับ · พิมพ์ off = ปิด */
       .addItem('🎁 สร้าง/ตรวจแท็บ "โปรแถม ROO" (ซื้อครบ N บาท แถม)', 'setupRooGiftSheet')
       .addSeparator()
+      /* 📅 v2.68 — เตือนถึงรอบสั่ง (เช้าวันจด) */
+      .addItem('📅 ดูรายชื่อเตือนถึงรอบสั่ง (ไม่ส่งจริง)', 'menuRouteRemindPreview')
+      .addItem('🧪 ส่งการ์ดเตือนรอบสั่งทดสอบ (ไลน์ฉัน)', 'menuRouteRemindTest')
+      .addItem('⏰ ตั้งเวลาเตือนถึงรอบสั่งทุกเช้า', 'setupRouteRemindTrigger')
+      .addSeparator()
       .addItem('💝 สร้าง/ตรวจแท็บบริจาค (สินค้า + รายการ)', 'setupDonateSheets')
       .addItem('💝 ตั้งลิงก์ Discord ห้องบริจาค', 'setupDonateDiscord')
       .addItem('💝 ตั้งค่า Supabase บริจาค', 'setupDonateSupabase')
@@ -8649,6 +8657,217 @@ function pushLineRemind_(uid){
   try{ if(_rr && _rr.getResponseCode()===200) sendCardToRTN_(uid, msg.messages[0], _rr.getContentText()); }catch(e){}
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   📅 v2.68 — เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (Surat 21/10 · การ์ดแบบ B)
+   ใครได้: ① แท็บลงทะเบียน สถานะ ยืนยัน + วันจด = วันนี้
+           ② แท็บ Customer ธง ROO + ชื่อรูท = วันนี้ (User ID จากลงทะเบียนด้วยรหัสร้าน → ไม่เจอ = แท็บผู้ติดตามด้วยชื่อร้าน)
+           ③ แท็บร้านทำราคาพิเศษ ทุกร้านที่มี User ID (วัน = ชื่อรูท ของรหัสร้านนั้นในแท็บ Customer)
+   ข้าม: ร้านที่มีบิล "อนุมัติ" วันนี้แล้ว (order + Order ร้านส่ง · เทียบรหัสร้าน/ชื่อร้าน)
+   1 เครื่องได้ 1 ใบ/วัน (กันรันซ้ำด้วย ScriptProperties route_remind_YYYYMMDD = เวลาที่รันจบ)
+   ปิดได้ที่แท็บ ตั้งค่าแอป แถว "เตือนถึงรอบสั่ง" · ดูก่อน/ทดสอบ = เมนู 🔌 ตั้งค่าแอป → 📅 …
+   ═══════════════════════════════════════════════════════════════════ */
+function _rrCode_(v){ return String(v == null ? '' : v).trim().replace(/\.0$/, ''); }
+function _rrName_(v){ return String(v == null ? '' : v).replace(/\s+/g, ''); }
+function _rrDays_(v){
+  return String(v || '').split(/[,\/\s]+/).map(normDay_).filter(function(d){
+    return ['จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์','อาทิตย์'].indexOf(d) >= 0; });
+}
+function _rrUids_(){
+  var out = [];
+  for (var i = 0; i < arguments.length; i++)
+    String(arguments[i] || '').split(/[,\n;\s]+/).forEach(function(u){
+      u = u.trim(); if (/^U[0-9a-f]{32}$/.test(u) && out.indexOf(u) < 0) out.push(u); });
+  return out;
+}
+function _rrTable_(sh){
+  if (!sh || sh.getLastRow() < 2) return { H:[], rows:[], c:function(){ return -1; } };
+  var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  var H = v[0].map(function(h){ return String(h).trim(); });
+  return { H:H, rows:v.slice(1), c:function(n){ return H.indexOf(n); } };
+}
+/* ร้านที่สั่ง (อนุมัติ) วันนี้แล้ว → {code:{}, name:{}} */
+function _rrOrderedToday_(ss){
+  var res = { code:{}, name:{} }, today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  [ss.getSheetByName(ORDER_SHEET_NAME), specialOrderSheet_(ss)].forEach(function(sh){
+    var t = _rrTable_(sh), dC = t.c('วัน'), sC = t.c('สถานะอนุมัติ'), nC = t.c('ชื่อร้าน'), kC = t.c('รหัสร้าน');
+    if (dC < 0 || sC < 0) return;
+    t.rows.forEach(function(r){
+      if (String(r[sC]).trim() !== 'อนุมัติ') return;
+      var d = r[dC] instanceof Date ? Utilities.formatDate(r[dC], 'Asia/Bangkok', 'yyyy-MM-dd') : '';
+      if (!d) { var m = String(r[dC]).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) d = m[3] + '-' + ('0'+m[2]).slice(-2) + '-' + ('0'+m[1]).slice(-2); }
+      if (d !== today) return;
+      if (kC >= 0 && _rrCode_(r[kC])) res.code[_rrCode_(r[kC])] = 1;
+      if (nC >= 0 && _rrName_(r[nC])) res.name[_rrName_(r[nC])] = 1;
+    });
+  });
+  return res;
+}
+/* รายชื่อที่จะเตือนวันนี้ → { day, list:[{uid,shop,code,ship,grp}], skipped:[{shop,why}] } */
+function routeRemindTargets_(day){
+  day = day || thaiWeekday_();
+  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+  var reg = _rrTable_(getSheetByGid(ss, REG_SHEET_GID));
+  var cus = _rrTable_(ss.getSheetByName('Customer') || getSheetByGid(ss, CUSTOMER_SHEET_GID));
+  var spc = _rrTable_(getSheetByGid(ss, SPECIAL_SHEET_GID));
+  var fol = _rrTable_(ss.getSheetByName(FOLLOWERS_SHEET_NAME));
+  var ordered = _rrOrderedToday_(ss);
+
+  var rN = reg.c('ชื่อ / ร้านค้า'), rK = reg.c('รหัสร้าน'), rS = reg.c('สถานะ'), rU = reg.c('User ID'), rU2 = reg.c('User ID เพิ่ม'),
+      rD = reg.c('วันจด'), rShip = reg.c('วันส่ง');
+  var cN = cus.c('ชื่อร้านค้า'), cK = cus.c('รหัส บีพลัส'), cR = cus.c('ชื่อรูท'), cShip = cus.c('วันส่ง'), cRoo = cus.c('ROO');
+  var regUidByCode = {};
+  reg.rows.forEach(function(r){
+    var k = _rrCode_(r[rK]); if (!k) return;
+    var u = _rrUids_(r[rU], rU2 >= 0 ? r[rU2] : '');
+    if (u.length) regUidByCode[k] = (regUidByCode[k] || []).concat(u);
+  });
+  var cusByCode = {};
+  cus.rows.forEach(function(r){ var k = _rrCode_(r[cK]); if (k && !cusByCode[k]) cusByCode[k] = r; });
+  var folByName = {}, fS = fol.c('สถานะ'), fShop = fol.c('ชื่อร้าน'), fU = fol.c('User ID');
+  fol.rows.forEach(function(r){
+    if (fS >= 0 && String(r[fS]).trim() !== 'เป็นเพื่อน') return;
+    var n = _rrName_(fShop >= 0 ? r[fShop] : ''); if (!n) return;
+    folByName[n] = (folByName[n] || []).concat(_rrUids_(r[fU]));
+  });
+
+  var list = [], seen = {}, skipped = [];
+  function add(uids, shop, code, ship, grp){
+    if (ordered.code[code] || ordered.name[_rrName_(shop)]) { skipped.push({ shop:shop, why:'สั่งแล้ววันนี้' }); return; }
+    uids.forEach(function(u){
+      if (seen[u]) return; seen[u] = 1;
+      list.push({ uid:u, shop:String(shop).trim(), code:code, ship:normDay_(String(ship || '').split(/[,\/]/)[0]), grp:grp });
+    });
+  }
+  /* ③ ร้านทำราคาพิเศษ ก่อน (ชื่อร้าน/สาขาในแท็บนี้ตรงกับที่ร้านส่งเห็นในแอป) */
+  var sK = spc.c('รหัสร้าน'), sN = spc.c('ชื่อร้าน'), sU = spc.c('User ID'), sU2 = spc.c('User ID เพิ่ม');
+  spc.rows.forEach(function(r){
+    var u = _rrUids_(r[sU], sU2 >= 0 ? r[sU2] : ''); if (!u.length) return;
+    var c = cusByCode[_rrCode_(r[sK])];
+    if (!c || _rrDays_(c[cR]).indexOf(day) < 0) return;
+    add(u, r[sN], _rrCode_(r[sK]), c[cShip], 'ร้านส่ง');
+  });
+  /* ① แท็บลงทะเบียน */
+  reg.rows.forEach(function(r){
+    if (rS >= 0 && String(r[rS]).trim() !== 'ยืนยัน') return;
+    if (_rrDays_(r[rD]).indexOf(day) < 0) return;
+    var u = _rrUids_(r[rU], rU2 >= 0 ? r[rU2] : ''); if (!u.length) return;
+    add(u, r[rN], _rrCode_(r[rK]), r[rShip], 'ปกติ');
+  });
+  /* ② ธง ROO ในแท็บ Customer */
+  if (cRoo >= 0) cus.rows.forEach(function(r){
+    if (String(r[cRoo]).trim() !== 'ROO' || _rrDays_(r[cR]).indexOf(day) < 0) return;
+    var k = _rrCode_(r[cK]);
+    var u = regUidByCode[k] || folByName[_rrName_(r[cN])] || [];
+    if (!u.length) { skipped.push({ shop:r[cN], why:'ไม่มี User ID' }); return; }
+    add(u, r[cN], k, r[cShip], 'ROO');
+  });
+  return { day:day, list:list, skipped:skipped };
+}
+function buildRouteRemindMsg_(shop, ship){
+  var LIFF = 'https://liff.line.me/2010518208-qWNksPcn';
+  var body = [
+    { type:'text', text:'น้องสินค้ารออยู่เลยค่ะ 💕', size:'sm', weight:'bold', color:'#2b6fd0', wrap:true },
+    { type:'text', text:'คุณลูกค้า ' + (shop || ''), size:'sm', weight:'bold', color:'#3a4663', wrap:true },
+    { type:'text', text:'วันนี้เป็นรอบสั่งของร้าน อย่าลืมสั่งนะคะ' + (ship ? ' จะได้ของทันรอบส่ง วัน' + ship + ' 🚚' : ' 🚚'), size:'sm', color:'#3a4663', wrap:true },
+    { type:'text', text:'มีโปรใหม่ ๆ รออยู่ในแอปด้วยน้า ✨', size:'xs', color:'#8a94ad', wrap:true }
+  ];
+  return { type:'flex', altText:'🛒 ถึงรอบสั่งของแล้วน้า~ อย่าลืมสั่งนะคะ', contents:{ type:'bubble',
+    header:{ type:'box', layout:'vertical', backgroundColor:'#2b6fd0', paddingAll:'16px', contents:[
+      { type:'text', text:'🛒 ถึงรอบสั่งของแล้วน้า~', weight:'bold', size:'md', color:'#ffffff', wrap:true } ]},
+    body:{ type:'box', layout:'vertical', spacing:'md', paddingAll:'18px', contents:body },
+    footer:{ type:'box', layout:'vertical', paddingAll:'12px', contents:[
+      { type:'button', style:'primary', color:'#2b6fd0', height:'sm', action:{ type:'uri', label:'🛒 เปิดแอปสั่งสินค้า', uri:LIFF } } ]}
+  }};
+}
+function pushRouteRemind_(uid, shop, ship){
+  var msg = buildRouteRemindMsg_(shop, ship);
+  var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+    method:'post', contentType:'application/json', headers:{ Authorization:'Bearer ' + LINE_TOKEN },
+    payload:JSON.stringify({ to:uid, messages:[msg] }), muteHttpExceptions:true });
+  var code = res.getResponseCode();
+  try { if (code === 200) sendCardToRTN_(uid, msg, res.getContentText()); } catch(e){}
+  return code;
+}
+/* ⏰ ตัวที่ trigger เรียกทุกเช้า */
+function remindOrderRound(){
+  if (!settingOn_('เตือนถึงรอบสั่ง', false)) return 'ปิดอยู่';
+  if (!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE') === 0) return 'ไม่มี LINE_TOKEN';
+  var props = PropertiesService.getScriptProperties();
+  var key = 'route_remind_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd');
+  if (props.getProperty(key)) return 'วันนี้ส่งไปแล้ว';
+  var lock = LockService.getUserLock(); if (!lock.tryLock(5000)) return 'มีตัวอื่นรันอยู่';
+  try {
+    if (props.getProperty(key)) return 'วันนี้ส่งไปแล้ว';
+    props.setProperty(key, 'running');      /* ตั้งก่อนยิง: ถ้าล้มกลางทาง ห้ามรันซ้ำแล้วร้านแรก ๆ ได้ 2 ใบ */
+    var t = routeRemindTargets_(), ok = 0, fail = 0;
+    t.list.forEach(function(x){ try { (pushRouteRemind_(x.uid, x.shop, x.ship) === 200) ? ok++ : fail++; } catch(e){ fail++; } });
+    props.setProperty(key, JSON.stringify({ at:new Date().toISOString(), day:t.day, ok:ok, fail:fail, skip:t.skipped.length }));
+    Logger.log('[remindOrderRound] ' + t.day + ' ส่ง ' + ok + ' · ล้ม ' + fail + ' · ข้าม ' + t.skipped.length);
+    return { day:t.day, ok:ok, fail:fail };
+  } finally { lock.releaseLock(); }
+}
+function menuRouteRemindPreview(){
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('📅 ดูรายชื่อเตือนถึงรอบสั่ง', 'ดูของวันไหน? (เว้นว่าง = วันนี้ · พิมพ์ จันทร์/อังคาร/…)', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var t = routeRemindTargets_(normDay_(r.getResponseText()) || '');
+  var g = {}; t.list.forEach(function(x){ g[x.grp] = (g[x.grp] || 0) + 1; });
+  var shops = {}; t.list.forEach(function(x){ shops[x.shop] = 1; });
+  var noUid = t.skipped.filter(function(s){ return s.why === 'ไม่มี User ID'; }).map(function(s){ return s.shop; });
+  var done = t.skipped.filter(function(s){ return s.why === 'สั่งแล้ววันนี้'; }).map(function(s){ return s.shop; });
+  ui.alert('📅 วัน' + t.day + ' (ไม่ได้ส่งจริง)',
+    'จะส่ง ' + t.list.length + ' เครื่อง · ' + Object.keys(shops).length + ' ร้าน\n'
+    + Object.keys(g).map(function(k){ return '  ' + k + ' ' + g[k]; }).join('\n')
+    + '\n\nข้าม (สั่งแล้ววันนี้) ' + done.length + (done.length ? ': ' + done.slice(0, 15).join(', ') : '')
+    + '\nร้าน ROO ไม่มี User ID ' + noUid.length + (noUid.length ? ': ' + noUid.slice(0, 20).join(', ') : '')
+    + '\n\nสวิตช์ "เตือนถึงรอบสั่ง" = ' + (settingOn_('เตือนถึงรอบสั่ง', false) ? 'เปิด' : 'ปิด'), ui.ButtonSet.OK);
+}
+function menuRouteRemindTest(){
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('🧪 ส่งการ์ดทดสอบ', 'ใส่ User ID ไลน์ของคุณ (Uxxxx…) หรือเบอร์/รหัสร้านในแท็บลงทะเบียน\nส่งเข้าไลน์นั้นเครื่องเดียว — ไม่แตะลูกค้าคนอื่น', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var q = String(r.getResponseText() || '').trim(), uid = '', shop = 'ร้านทดสอบ', ship = 'พุธ';
+  if (/^U[0-9a-f]{32}$/.test(q)) uid = q;
+  else {
+    var t = _rrTable_(getSheetByGid(SpreadsheetApp.openById(REG_SPREADSHEET_ID), REG_SHEET_GID));
+    var qd = q.replace(/\D/g, '');
+    for (var i = 0; i < t.rows.length && !uid; i++) {
+      var row = t.rows[i];
+      if (qd && (String(row[t.c('เบอร์โทรศัพท์')]).replace(/\D/g, '') === qd || _rrCode_(row[t.c('รหัสร้าน')]) === qd)) {
+        uid = _rrUids_(row[t.c('User ID')])[0] || '';
+        shop = String(row[t.c('ชื่อ / ร้านค้า')]).trim() || shop; ship = normDay_(row[t.c('วันส่ง')]) || ship;
+      }
+    }
+  }
+  if (!uid) { ui.alert('ไม่เจอ User ID จาก "' + q + '"'); return; }
+  var code = pushRouteRemind_(uid, shop, ship);
+  ui.alert(code === 200 ? '✅ ส่งแล้ว — เปิดไลน์ดูได้เลย' : '❌ LINE ตอบ ' + code + (code === 403 ? ' (ยังไม่ได้แอด OA หรือบล็อกอยู่)' : ''));
+}
+/* 📅 v2.68: เปิดใช้งานครั้งเดียว (ขึ้นจริง 21/10) — ตั้งแถวสวิตช์ = เปิด + ตั้ง trigger 08:00
+   วิ่งจาก trigger syncFollowerShops (โค้ด HEAD ไม่ต้อง redeploy /exec) · ทำแล้วจำไว้ใน ScriptProperties ไม่ทำซ้ำ
+   ⚠️ ภายหลังแอดมินปิดสวิตช์เองได้ตามปกติ — ตัวนี้ไม่เปิดกลับให้ */
+function _routeRemindBoot_(){
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('rr_boot_v268')) return;
+  var sh = ensureSettingSheet_();
+  var v = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 2).getValues();
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]).trim() === 'เตือนถึงรอบสั่ง') {
+    sh.getRange(i + 2, 2).setValue('เปิด');
+    sh.getRange(i + 2, 5).setValue(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm'));
+  }
+  _SETC = { ts:0, map:{} };
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'remindOrderRound') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('remindOrderRound').timeBased().everyDays(1).atHour(8).inTimezone('Asia/Bangkok').create();
+  props.setProperty('rr_boot_v268', new Date().toISOString());
+}
+function setupRouteRemindTrigger(){
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'remindOrderRound') ScriptApp.deleteTrigger(t); });
+  var h = 8; try { settingOn_('เตือนถึงรอบสั่ง', false); var v = Number(_SETC.val['เตือนถึงรอบสั่ง']); if (v >= 5 && v <= 20) h = v; } catch(e){}
+  ScriptApp.newTrigger('remindOrderRound').timeBased().everyDays(1).atHour(h).inTimezone('Asia/Bangkok').create();
+  try { ensureSettingSheet_(); SpreadsheetApp.getUi().alert('⏰ ตั้งเวลาเตือนถึงรอบสั่ง ' + h + ':00 ทุกวันแล้ว\nจะส่งจริงก็ต่อเมื่อแถว "เตือนถึงรอบสั่ง" ในแท็บ ตั้งค่าแอป = เปิด'); } catch(e){}
+  return 'ok ' + h;
+}
+
 /* ───────── เชื่อม LINE User ID เข้ากับลูกค้าที่ลงทะเบียนด้วยเบอร์แล้ว ─────────
    ร้านเดียวกัน (เบอร์เดียวกัน) มีหลายไลน์ได้:
    - uid ตัวแรก → เก็บที่คอลัมน์ 'User ID' (ไม่เคยทับ)
@@ -8930,6 +9149,7 @@ function buildUidToShopMap_(){
 
 // เติม "ชื่อร้าน" คอลัมน์ J ให้ทุกแถวในแท็บผู้ติดตาม (ไม่มี "_" ท้ายชื่อ → เรียกจาก trigger / Run มือได้)
 function syncFollowerShops(){
+  try { _routeRemindBoot_(); } catch(_eB){}   /* 📅 v2.68: เปิดใช้เตือนถึงรอบสั่งครั้งเดียว (Surat 21/10 "ขึ้นจริง") */
   /* v1.94: ① ใช้คิวเบื้องหลัง ② สร้าง map (อ่านชีทลงทะเบียนหลายพันแถว) *ก่อน* จับล็อก
      ③ คิวไม่ว่าง = ข้ามรอบนี้ไปเลย (อีก 10 นาทีมาใหม่) — ห้ามยืนรอจนไปขวางออเดอร์ */
   var _map0 = null;
