@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.69: ⏰ เตือนถึงรอบสั่ง เช็คทุก 5 นาที → ส่ง 08:00–08:05 (รายวันเดิม Google สุ่มในชั่วโมง) + ส่งต่อรอบหน้าถ้าเกิน 4.5 นาที
  *   v2.68: 📅 เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (Surat 21/10) — remindOrderRound + เมนู 🔌 ตั้งค่าแอป → 📅/🧪/⏰
  *          สวิตช์ แท็บ ตั้งค่าแอป แถว "เตือนถึงรอบสั่ง" (ค่าเริ่ม = ปิด) · trigger ต้องกด ⏰ เองถึงจะเริ่ม
  *   v2.59: 🧹 กวาดแถว "ไม่อนุมัติ" ที่ถูกบิลใหม่แทนที่ไปแล้ว (Surat: "ออเดอร์ค้างซ้ำอีกแล้ว")
@@ -8783,22 +8784,47 @@ function pushRouteRemind_(uid, shop, ship){
   try { if (code === 200) sendCardToRTN_(uid, msg, res.getContentText()); } catch(e){}
   return code;
 }
-/* ⏰ ตัวที่ trigger เรียกทุกเช้า */
+/* ⏰ v2.69: trigger เรียกทุก 5 นาที (ตั้งรายวันแล้ว Google สุ่มเวลาในชั่วโมงนั้น — 22/10 ส่งจริง 08:49)
+   ถึงชั่วโมงที่ตั้ง (ช่อง "ค่า" ของแถว เตือนถึงรอบสั่ง · ว่าง = 8) แล้ววันนี้ยังส่งไม่ครบ → ส่ง
+   ส่งได้ไม่เกิน ~4.5 นาที/รอบ (Apps Script ตัดที่ 6 นาที) · ที่เหลือรอบถัดไปส่งต่อ
+   จำ uid ที่ส่งแล้วใน ScriptProperties rr_sent_YYYYMMDD → ไม่มีใครได้ 2 ใบ
+   ส่งครบ = route_remind_YYYYMMDD เป็น JSON สรุป (มีแล้ว = จบของวันนั้น) */
 function remindOrderRound(){
   if (!settingOn_('เตือนถึงรอบสั่ง', false)) return 'ปิดอยู่';
   if (!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE') === 0) return 'ไม่มี LINE_TOKEN';
+  var h = 8; try { var hv = Number(_SETC.val['เตือนถึงรอบสั่ง']); if (hv >= 5 && hv <= 20) h = hv; } catch(e){}
+  if (Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'H')) < h) return 'ยังไม่ถึงเวลา';
   var props = PropertiesService.getScriptProperties();
-  var key = 'route_remind_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd');
-  if (props.getProperty(key)) return 'วันนี้ส่งไปแล้ว';
+  var ymd = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd');
+  var key = 'route_remind_' + ymd, sentKey = 'rr_sent_' + ymd;
+  if (String(props.getProperty(key) || '').charAt(0) === '{') return 'วันนี้ส่งครบแล้ว';
   var lock = LockService.getUserLock(); if (!lock.tryLock(5000)) return 'มีตัวอื่นรันอยู่';
   try {
-    if (props.getProperty(key)) return 'วันนี้ส่งไปแล้ว';
-    props.setProperty(key, 'running');      /* ตั้งก่อนยิง: ถ้าล้มกลางทาง ห้ามรันซ้ำแล้วร้านแรก ๆ ได้ 2 ใบ */
-    var t = routeRemindTargets_(), ok = 0, fail = 0;
-    t.list.forEach(function(x){ try { (pushRouteRemind_(x.uid, x.shop, x.ship) === 200) ? ok++ : fail++; } catch(e){ fail++; } });
-    props.setProperty(key, JSON.stringify({ at:new Date().toISOString(), day:t.day, ok:ok, fail:fail, skip:t.skipped.length }));
-    Logger.log('[remindOrderRound] ' + t.day + ' ส่ง ' + ok + ' · ล้ม ' + fail + ' · ข้าม ' + t.skipped.length);
-    return { day:t.day, ok:ok, fail:fail };
+    if (String(props.getProperty(key) || '').charAt(0) === '{') return 'วันนี้ส่งครบแล้ว';
+    props.setProperty(key, 'running');
+    var sent = {}; try { (JSON.parse(props.getProperty(sentKey) || '[]')).forEach(function(u){ sent[u] = 1; }); } catch(e){}
+    var t = routeRemindTargets_(), t0 = Date.now(), ok = 0, fail = 0, n = 0, more = false;
+    function save(){ try { props.setProperty(sentKey, JSON.stringify(Object.keys(sent))); } catch(e){} }
+    for (var i = 0; i < t.list.length; i++) {
+      var x = t.list[i]; if (sent[x.uid]) continue;
+      if (Date.now() - t0 > 270000) { more = true; break; }
+      try { (pushRouteRemind_(x.uid, x.shop, x.ship) === 200) ? ok++ : fail++; } catch(e){ fail++; }
+      sent[x.uid] = 1;                      /* ล้มก็นับว่าทำแล้ว — 403 (บล็อก OA) ยิงซ้ำก็ไม่ผ่าน */
+      if (++n % 10 === 0) save();
+    }
+    save();
+    if (!more) {
+      var prev = {}; try { prev = JSON.parse(props.getProperty('rr_tally_' + ymd) || '{}'); } catch(e){}
+      props.setProperty(key, JSON.stringify({ at:new Date().toISOString(), day:t.day, ok:(prev.ok||0)+ok, fail:(prev.fail||0)+fail, skip:t.skipped.length, sent:Object.keys(sent).length }));
+      try { props.deleteProperty('rr_tally_' + ymd); } catch(e){}
+      /* ล้างรายชื่อ/ตัวนับของวันเก่า กัน ScriptProperties เต็ม */
+      try { var all = props.getProperties(); for (var k in all) if (/^(rr_sent_|rr_tally_|route_remind_)\d{8}$/.test(k) && k.slice(-8) < Utilities.formatDate(new Date(Date.now() - 7*864e5), 'Asia/Bangkok', 'yyyyMMdd')) props.deleteProperty(k); } catch(e){}
+    } else {
+      var pv = {}; try { pv = JSON.parse(props.getProperty('rr_tally_' + ymd) || '{}'); } catch(e){}
+      props.setProperty('rr_tally_' + ymd, JSON.stringify({ ok:(pv.ok||0)+ok, fail:(pv.fail||0)+fail }));
+    }
+    Logger.log('[remindOrderRound] ' + t.day + ' รอบนี้ส่ง ' + ok + ' · ล้ม ' + fail + (more ? ' · ยังเหลือ ส่งต่อรอบหน้า' : ' · ครบแล้ว'));
+    return { day:t.day, ok:ok, fail:fail, more:more };
   } finally { lock.releaseLock(); }
 }
 function menuRouteRemindPreview(){
@@ -8855,11 +8881,19 @@ function _routeRemindBoot_(){
   ScriptApp.newTrigger('remindOrderRound').timeBased().everyDays(1).atHour(8).inTimezone('Asia/Bangkok').create();
   props.setProperty('rr_boot_v268', new Date().toISOString());
 }
+/* ⏰ v2.69: เปลี่ยน trigger รายวัน (สุ่มเวลาในชั่วโมง) → ทุก 5 นาที · ทำครั้งเดียว · ไม่แตะสวิตช์ */
+function _routeRemindBoot269_(){
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('rr_boot_v269')) return;
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'remindOrderRound') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('remindOrderRound').timeBased().everyMinutes(5).create();
+  props.setProperty('rr_boot_v269', new Date().toISOString());
+}
 function setupRouteRemindTrigger(){
   ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'remindOrderRound') ScriptApp.deleteTrigger(t); });
   var h = 8; try { settingOn_('เตือนถึงรอบสั่ง', false); var v = Number(_SETC.val['เตือนถึงรอบสั่ง']); if (v >= 5 && v <= 20) h = v; } catch(e){}
-  ScriptApp.newTrigger('remindOrderRound').timeBased().everyDays(1).atHour(h).inTimezone('Asia/Bangkok').create();
-  try { ensureSettingSheet_(); SpreadsheetApp.getUi().alert('⏰ ตั้งเวลาเตือนถึงรอบสั่ง ' + h + ':00 ทุกวันแล้ว\nจะส่งจริงก็ต่อเมื่อแถว "เตือนถึงรอบสั่ง" ในแท็บ ตั้งค่าแอป = เปิด'); } catch(e){}
+  ScriptApp.newTrigger('remindOrderRound').timeBased().everyMinutes(5).create();   /* v2.69: เช็คทุก 5 นาที · ชั่วโมงส่งอ่านจากช่อง ค่า ตอนรัน */
+  try { ensureSettingSheet_(); SpreadsheetApp.getUi().alert('⏰ ตั้งเวลาเตือนถึงรอบสั่ง ' + h + ':00–' + h + ':05 ทุกวันแล้ว\nจะส่งจริงก็ต่อเมื่อแถว "เตือนถึงรอบสั่ง" ในแท็บ ตั้งค่าแอป = เปิด'); } catch(e){}
   return 'ok ' + h;
 }
 
@@ -9144,7 +9178,8 @@ function buildUidToShopMap_(){
 
 // เติม "ชื่อร้าน" คอลัมน์ J ให้ทุกแถวในแท็บผู้ติดตาม (ไม่มี "_" ท้ายชื่อ → เรียกจาก trigger / Run มือได้)
 function syncFollowerShops(){
-  try { _routeRemindBoot_(); } catch(_eB){}   /* 📅 v2.68: เปิดใช้เตือนถึงรอบสั่งครั้งเดียว (Surat 21/10 "ขึ้นจริง") */
+  try { _routeRemindBoot_(); } catch(_eB){}   /* 📅 v2.68: เปิดใช้ครั้งเดียว (Surat 21/10) */
+  try { _routeRemindBoot269_(); } catch(_eB2){}   /* ⏰ v2.69: เปลี่ยนเป็นทุก 5 นาที (ครั้งเดียว) */
   /* v1.94: ① ใช้คิวเบื้องหลัง ② สร้าง map (อ่านชีทลงทะเบียนหลายพันแถว) *ก่อน* จับล็อก
      ③ คิวไม่ว่าง = ข้ามรอบนี้ไปเลย (อีก 10 นาทีมาใหม่) — ห้ามยืนรอจนไปขวางออเดอร์ */
   var _map0 = null;
