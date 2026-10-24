@@ -3007,3 +3007,12 @@ git add rattana-online-order.html && git commit -m "..." && git push origin main
 - โค้ดเดโมเก็บใน branch **`roo-billgift-demo`** (local repo rattanaphaiboon-app · ยังไม่ push) commit `0a758567` + `68266556` · ฐาน = v5.11
 - แถว Gummy ในแท็บ โปรแถม ROO ไม่มีผล (แอป live ไม่อ่านแท็บนี้) · ของแถม = `PM99693293000` (มีสต็อกแค่ W1)
 - ทางเลือกที่เคยเสนอถ้าจะกลับมาทำ: ลิงก์สมัครฝังรหัสร้าน (`?shop=`) แม่นสุด
+
+## 🛍️ 2026-10-24 — ROO v5.12 popup "ก่อนยืนยัน" แทนกล่องเคยซื้อ/ขายดีบนหน้าตะกร้า (LIVE `57a2aa34`)
+- Surat: "ไม่อยากให้ขึ้นก่อนตะกร้าสินค้า อยากให้ขึ้นตอนกดยืนยันเป็น popup · เก็บข้อมูลการกดเหมือนเดิมแต่เพิ่ม popup"
+- `#cartHistory`/`#districtReco` ย้ายเข้า `#recoModal` (bottom sheet iOS · การ์ดแนวนอน · ลูกศร ‹ › + "ดู a–b จาก n" (`recoDecorate` + MutationObserver) · แถบเลื่อนทองแบบ .feat-scroll)
+- `submitOrder(force, skipReco)` — กดยืนยันจากตะกร้า **ทุกครั้ง** ขึ้น popup (ถ้ามีการ์ด) จนกว่าจะกดยืนยันใน popup (`recoPopupGo` → `submitOrder(false,true)`) · near-promo ยังทำงานต่อ
+- ข้อมูลยังไม่โหลด/ไม่มีอะไรแนะนำ = ไม่ขึ้น popup ส่งเลย (ไม่รอเน็ต · วัดบน live: เปิด popup 15 ms)
+- ใส่จาก popup → `ที่มา` = `เคยซื้อ,popup` / `ขายดีในพื้นที่,popup` → **รายงานที่เทียบ ที่มา ต้องใช้ "มีคำ" ไม่ใช่ "เท่ากับ"**
+- ใส่เสร็จ (ปิด productModal) → กลับมาที่ popup เอง (`_recoReturn` ใน closeModal)
+- ⚠️ เดโมโปรกล่อง Gummy ใน branch `roo-billgift-demo` ก็ใช้เลข v5.12 — ถ้าเอากลับมาต้องเปลี่ยนเลข
