@@ -598,13 +598,20 @@ function doGet(e) {
     var _bk; try { _bk = compactBlankRows_(false); } catch(e){ _bk = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _bk) : json(_bk);
   }
+  if (p.action === 'pushDiag') {                          // 📨 v2.70: ร้านนี้สรุปไลน์จะไปกี่คน (คืนแค่จำนวน ไม่คืน uid)
+    var _pd = { ok:true, ver:'v2.70' };
+    try { var _d = { phone:p.phone||'', uid:'', shopCode:p.code||'', customerName:p.name||'' };
+      _pd.byPhone = allUidsForShop(_d.phone, '').length; _pd.byCode = uidsByShopCodeName_(_d.shopCode, _d.customerName).length;
+      _pd.total = pushRecipients_(_d).length; } catch(e){ _pd = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _pd) : json(_pd);
+  }
   if (p.action === 'idcardDiag') {                        // 🆔 v2.48: ตรวจคอลัมน์ ภ.พ.20/เลขบัตร — คืนแค่ "จำนวน/เลขแถว" ไม่มีเลขบัตรจริงออกไป
     var _idg; try { _idg = idCardScan_(false);
       _idg.once = PropertiesService.getScriptProperties().getProperty('idcard_fix_v1') || '';   // สรุปตอนซ่อมอัตโนมัติ (ถ้าเคยรันแล้ว)
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.67-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.70-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -7757,7 +7764,7 @@ function allUidsForShop(phone, fallbackUid){
           if(String(pv[i][0]).replace(/\D/g,'').replace(/^0+/,'')===phone){
             if(uC>=0){ var u=String(sh.getRange(i+2,uC+1).getValue()||'').trim(); if(u) recips[u]=1; }
             if(eC>=0){ String(sh.getRange(i+2,eC+1).getValue()||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s) recips[s]=1; }); }
-            break;
+            /* 📨 v2.70: ไม่ break แล้ว — ร้านที่จดเบอร์เดียวกันไว้หลายแถว ต้องได้ทุก User ID */
           }
         }
       }
@@ -8168,12 +8175,13 @@ function uidsByShopCodeName_(code, name){
     var shp=getSheetByGid(ss, SPECIAL_SHEET_GID);
     if(shp){
       var HP=shp.getRange(1,1,1,shp.getLastColumn()).getValues()[0].map(function(h){return String(h).trim();});
-      var pC=HP.indexOf('รหัสร้าน'), pN=HP.indexOf('ชื่อร้าน'), pU=HP.indexOf('User ID'), lp=shp.getLastRow();
+      var pC=HP.indexOf('รหัสร้าน'), pN=HP.indexOf('ชื่อร้าน'), pU=HP.indexOf('User ID'), pE=HP.indexOf('User ID เพิ่ม'), lp=shp.getLastRow();   /* 📨 v2.70: + User ID เพิ่ม */
       if(pU>=0 && lp>=2){ var vp=shp.getRange(2,1,lp-1,shp.getLastColumn()).getValues();
         for(var i=0;i<vp.length;i++){
           var mc = pC>=0 && code && String(vp[i][pC]).replace(/\D/g,'')===code;
           var mn = pN>=0 && name && String(vp[i][pN]).trim()===name;
-          if(mc||mn){ var u=String(vp[i][pU]||'').trim(); if(u) recips[u]=1; }
+          if(mc||mn){ var u=String(vp[i][pU]||'').trim(); if(u) recips[u]=1;
+            if(pE>=0) String(vp[i][pE]||'').split(/[,\n;]+/).forEach(function(x){ x=x.trim(); if(x) recips[x]=1; }); }
         } }
     }
     // 2) ชีทลงทะเบียน (รหัสร้าน / ชื่อ-ร้านค้า → User ID + User ID เพิ่ม)
@@ -8329,10 +8337,37 @@ function logPushFail_(d, reason){
   sh.getRange(sh.getLastRow(),10).setWrap(true);
   Logger.log('⚠️ [สรุปไลน์ไม่ออก] '+oid+' '+((d&&d.customerName)||'')+' — '+reason);
 }
+/* 📨 v2.70 (Surat 31/10: "ร้านไหนมี user ต้องส่งสรุปให้หมด อย่าให้ขาด")
+ *   เดิม: หาผู้รับด้วย "เบอร์" ก่อน → เจอแค่ 1 คนก็หยุด ไม่ไปดู "รหัสร้าน" ต่อ
+ *     = คนกดสั่งเปิดผ่านไลน์ (d.uid) หรือเบอร์ที่ล็อกอินไม่ตรงกับเบอร์ที่จดไว้ → ไลน์ของร้านที่ผูกด้วยรหัสร้านไม่ได้รับ
+ *     + ทางรหัสร้านของชีทร้านส่งไม่อ่าน "User ID เพิ่ม" · ชีทลงทะเบียนเบอร์ซ้ำหลายแถวเอาแค่แถวแรก
+ *   ใหม่: รวมทุกทางเสมอ (uid คนสั่ง + เบอร์ + รหัสร้าน/ชื่อร้าน · ด่านกันส่งผิดร้าน/ผิดสาขาเดิมยังอยู่ครบ)
+ *     + ยิงพังกลางทาง (exception) ไม่เงียบแล้ว → ลงแท็บ "สรุปไลน์ไม่ออก"
+ *     + ทุกใบลงแท็บ "ประวัติส่งสรุปไลน์" ว่าส่งถึงใครบ้าง (ผลรายคน) ไว้ตรวจเวลาลูกค้าบอกไม่ได้รับ */
 function pushLineOrder(d, sh){
   if(!LINE_TOKEN || LINE_TOKEN.indexOf('PASTE')===0) return;   // ยังไม่ตั้ง token
-  var recipients = allUidsForShop(d.phone, d.uid);            // ส่งทุกไลน์ของร้าน (เบอร์เดียวกัน)
-  if(!recipients.length) recipients = uidsByShopCodeName_(d.shopCode, d.customerName);   // ⭐ ออเดอร์ไม่แนบเบอร์/uid → หา uid จาก "รหัสร้าน/ชื่อร้าน" แทน (กันสรุปไม่ไปแบบเคสร่ำรวย)
+  var _res=[];
+  try{ return pushLineOrderCore_(d, sh, _res); }
+  catch(e){ Logger.log('[pushLineOrder] '+e); try{ logPushFail_(d, 'ระบบยิงไลน์ล้มกลางทาง: '+String((e&&e.message)||e).slice(0,150)); }catch(_){} }
+  finally{ try{ logPushHistory_(d, _res); }catch(_h){ Logger.log('[logPushHistory_] '+_h); } }
+}
+function pushRecipients_(d){
+  var m={};
+  allUidsForShop(d.phone, d.uid).forEach(function(u){ m[u]=1; });                    // uid คนสั่ง + ทุกแถวที่เบอร์ตรง (ลงทะเบียน + ร้านส่ง)
+  uidsByShopCodeName_(d.shopCode, d.customerName).forEach(function(u){ m[u]=1; });   // + ทุกแถวที่รหัสร้าน/ชื่อร้านตรง
+  return Object.keys(m).filter(function(u){ return /^U[0-9a-f]{32}$/i.test(u); });  // ตัดค่าขยะในช่อง (LINE ตอบ 400 อยู่ดี)
+}
+var PUSH_LOG_TAB='ประวัติส่งสรุปไลน์';
+function logPushHistory_(d, res){
+  var ss=SpreadsheetApp.openById(REG_SPREADSHEET_ID), sh=ss.getSheetByName(PUSH_LOG_TAB);
+  if(!sh){ sh=ss.insertSheet(PUSH_LOG_TAB); sh.appendRow(['วันเวลา','orderId','ชื่อร้าน','รหัสร้าน','เบอร์','uid คนสั่ง','จำนวนไลน์ของร้าน','ส่งถึง','ไม่ถึง','รายละเอียด (uid · ผล)']); sh.setFrozenRows(1); sh.getRange(1,1,1,10).setFontWeight('bold'); }
+  var ok=res.filter(function(x){ return x.ok; }).length;
+  sh.appendRow([ Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd HH:mm:ss'), String(d.orderId||''), String(d.customerName||''), "'"+String(d.shopCode||''),
+    "'"+String(d.phone||''), String(d.uid||''), res.length, ok, res.length-ok,
+    res.map(function(x){ return x.uid+' · '+(x.ok?'✅':'❌ '+x.err); }).join('\n') || '(ไม่มี User ID)' ]);
+}
+function pushLineOrderCore_(d, sh, _res){
+  var recipients = pushRecipients_(d);                        // 📨 v2.70: รวมทุกทาง ไม่หยุดที่ทางแรก
   /* ⭐⭐ v1.62 (Surat 2026-08-15: "ลูกค้าสั่งมาไม่มีสรุปออเดอร์ไป ... นอยนะ")
    * เดิม `return` เฉย ๆ = **เงียบสนิท** ไม่มีใครรู้ว่าลูกค้าไม่ได้รับสรุป จนกว่าลูกค้าจะทักมาถาม
    * วัดจริง ส.ค. 2026: บิล ROO 427 ใบ → **8 ใบไม่มีผู้รับเลย** (ร้านช.แกงเขียวหวานแม่กลอง โดน 3 ครั้ง!)
@@ -8444,7 +8479,7 @@ function pushLineOrder(d, sh){
     /* 💳 v2.47: การ์ดถึงลูกค้าแล้ว → ส่งสำเนาการ์ดใบเดียวกันให้ระบบแชท RTN (rtn-chat-forward.js)
        เฉพาะใบที่เป็น Flex จริง (บิล >20 รายการส่งเป็นข้อความ ไม่มีการ์ด = ไม่ต้องส่ง)
        ยังไม่ตั้งลิงก์/รหัสในเมนู = ฟังก์ชันคืนค่าทันที ไม่มีอะไรวิ่งออกนอกระบบ */
-    if(code===200){ _okN++;
+    if(code===200){ _okN++; _res.push({uid:uid, ok:true});
       if(!textPages){ try{ sendCardToRTN_(uid, msg.messages[0], res.getContentText()); }catch(e){} }
       else { try{ sendTextToRTN_(uid, textPages, res.getContentText()); }catch(e){} }   /* 💬 v2.65: บิล >20 รายการ (ข้อความ) ส่งสำเนาเข้า One Chat ด้วย */
       return; }
@@ -8454,9 +8489,10 @@ function pushLineOrder(d, sh){
     var res2 = UrlFetchApp.fetch(PUSH_URL, { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN },
       payload: JSON.stringify({ to:uid, messages:[ { type:'text', text:txt } ] }), muteHttpExceptions:true });
     /* ⭐ v1.71: เดิมยิงข้อความสำรองแล้ว **ไม่ดูผลเลย** → 403 ก็เงียบ */
-    if(res2.getResponseCode()===200){ _okN++; try{ sendTextToRTN_(uid, [txt], res2.getContentText()); }catch(e){} return; }   /* 💬 v2.65 */
+    if(res2.getResponseCode()===200){ _okN++; _res.push({uid:uid, ok:true}); try{ sendTextToRTN_(uid, [txt], res2.getContentText()); }catch(e){} return; }   /* 💬 v2.65 */
     _lastErr = 'LINE ตอบ '+res2.getResponseCode()+
                (res2.getResponseCode()===403 ? ' — ลูกค้ายังไม่ได้แอด LINE OA หรือบล็อกอยู่' : (' : '+res2.getContentText().slice(0,120)));
+    _res.push({uid:uid, ok:false, err:String(res2.getResponseCode())+(res2.getResponseCode()===403?' ยังไม่ได้แอด OA/บล็อก':'')});
   });
   /* ⭐ v1.71: มี uid แต่ "ไม่ถึงลูกค้าสักปลายทาง" → ลงสมุดคุมเหมือนเคสไม่มี uid
      เคสจริง (Surat 20/08): ลูกค้ายังไม่เป็นเพื่อนตอนสั่ง สรุปยิงไปแล้วแต่ไม่เห็น — เดิมเงียบสนิท
