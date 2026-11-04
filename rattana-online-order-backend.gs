@@ -499,6 +499,7 @@ function doPost(e) {
     if (data.action === 'regDelRows') return json(regDeleteRows_(data));   /* 🗑️ v2.09: ลบแถวลงทะเบียนซ้ำ (เบอร์+วันต้องตรง) */
     if (data.action === 'restoreRows') return json(restorePendingRows_(data));
     if (data.action === 'fixWh') return json(fixWhForOrders_(String(data.orderIds||'')));   /* 🚚 v2.03: เติมคลัง/คลังส่งให้บิลที่ระบุ */
+    if (data.action === 'fixRooCode') return json({ ok:true, ver:'v2.71', msg:_fixRooSalesCode_(!data.apply) });   /* 🔁 v2.71 apply:false = ดูก่อน */
     if (data.action === 'fixWhAll') return json(fixWhAll_(!!data.apply, Number(data.days)||0));  /* 🚚 v2.32: ไล่ซ่อมคลังส่งทั้งชีทให้ตรงชีท Customer */
     if (data.action === 'archiveOld') return json(archiveOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));  /* 📦 v2.33 */
     if (data.action === 'purgeOld')   return json(purgeOld_(String(data.cutoff||''), String(data.tab||''), !!data.apply));    /* 🧹 v2.33 */
@@ -599,7 +600,7 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, _bk) : json(_bk);
   }
   if (p.action === 'pushDiag') {                          // 📨 v2.70: ร้านนี้สรุปไลน์จะไปกี่คน (คืนแค่จำนวน ไม่คืน uid)
-    var _pd = { ok:true, ver:'v2.70' };
+    var _pd = { ok:true, ver:'v2.71' };
     try { var _d = { phone:p.phone||'', uid:'', shopCode:p.code||'', customerName:p.name||'' };
       _pd.byPhone = allUidsForShop(_d.phone, '').length; _pd.byCode = uidsByShopCodeName_(_d.shopCode, _d.customerName).length;
       _pd.total = pushRecipients_(_d).length; } catch(e){ _pd = { ok:false, error:String(e) }; }
@@ -611,7 +612,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.70-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.71-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1601,6 +1602,26 @@ function rooCodeRule_(code){
   var c = String(code||'').trim();
   return c ? c.replace(/^HSW/,'ROH').replace(/^PM/,'RO') : '';
 }
+/* 🔁 v2.71 (Surat 04/11: "ทำไมรหัสเซลล์ไม่เป็น ROH" — ร้านเฮียแว่น สามพราน HSW402 + "คุณ วารี สุขแสงจันทร์" 7 แถว)
+   ตัวกันสุดท้าย: ทุกแถวที่จะลงชีท/แก้แถวตะกร้าเดิม ถ้ารหัสเซลล์ยังไม่ขึ้นต้น RO → แปลงเป็นตัวตน ROO
+     ① Data Center มีรหัส RO ของเซลล์คนนี้ → ใช้ (rCode + rName) · ② ไม่มี → กฎ HSW→ROH / PM→RO + ชื่อ "(ROO)"
+     ③ แปลงไม่ได้ (TLW/GP/…) = คงเดิม ไม่เดา · SALES_ALWAYS_ROO=false = ปิดตัวกันนี้
+   memo ต่อการรัน — dcSalesmanFor_ อ่านทั้งแท็บ Data Center ทุกครั้ง */
+var _RSF_MEMO_ = {};
+function rooSalesFix_(name, code){
+  var n = String(name||'').trim(), c = String(code||'').trim();
+  if (!SALES_ALWAYS_ROO || !c || /^RO/i.test(c)) return { name:n, code:c, changed:false };
+  var k = n + '|' + c;
+  if (_RSF_MEMO_[k]) return _RSF_MEMO_[k];
+  var e = null; try { if (n) e = dcSalesmanFor_(n); } catch (err) {}
+  var out;
+  if (e && e.rCode) out = { name: stripHonorific_(e.rName || rooNameOf_(n)), code: e.rCode, changed:true };
+  else {
+    var c2 = rooCodeRule_(c);
+    out = /^RO/i.test(c2) ? { name: rooNameOf_(n), code: c2, changed:true } : { name:n, code:c, changed:false };
+  }
+  return (_RSF_MEMO_[k] = out);
+}
 function rooNameOf_(name){
   var n = stripHonorific_(String(name||'').trim());
   if (!n) return '';
@@ -2253,6 +2274,11 @@ function writeOrderToSheet(d, opts) {
       if (ex) {
         // อัปเดตในแถวเดิม — แตะเฉพาะช่องที่เปลี่ยนได้ (สถานะ/จำนวน/ราคา/ยอด)
         put(ex.i, statusCol, st);
+        if (salCCol >= 0) {   /* 🔁 v2.71: แถวตะกร้าเก่าที่ลงรหัสเซลล์ปกติไว้ (HSW/PMW) — ยืนยันแล้วชื่อ/รหัสติดมาด้วย → แปลงเป็น ROO */
+          var _cc0 = String(block[ex.i][salCCol]||'').trim();
+          if (_cc0 && !/^RO/i.test(_cc0)) { var _f0 = rooSalesFix_(salNCol >= 0 ? block[ex.i][salNCol] : '', _cc0);
+            if (_f0.changed) { put(ex.i, salCCol, _f0.code); if (salNCol >= 0) put(ex.i, salNCol, _f0.name); } }
+        }
         put(ex.i, qtyCol,   it.qty || 0);
         put(ex.i, priceCol, it.price || 0);
         put(ex.i, totalCol, it.total || 0);
@@ -2433,6 +2459,7 @@ function buildOrderRow_(headers, d, it) {
   var _li = it.shopCode ? specialLineIdentity_(d, it.shopCode, it.shopName) : null;
   var _sN = stripHonorific_(_li ? _li.salemanName : (d.salemanName || ''));   // v1.66: ตัด "คุณ" ออกก่อนลงชีท
   var _sC = _li ? _li.salemanCode : (d.salemanCode || '');
+  { var _fx = rooSalesFix_(_sN, _sC); if (_fx.changed){ _sN = _fx.name; _sC = _fx.code; } }   // 🔁 v2.71
   var _wh = _li ? _li.wh          : (d.warehouse  || '');
   var v = {
     'วัน': Utilities.formatDate(now,'Asia/Bangkok','dd/MM/yyyy'),
@@ -7329,8 +7356,8 @@ function onOpenMenu(){
       .addItem('🏪 ย้ายบิลไป "Order ร้านส่ง" + คิดราคา Step (ใส่เลขบิล)', 'menuMoveToSpecial')
       .addSeparator()
       /* ⭐ v1.64: ออเดอร์เก่าที่ชื่อมี (ROO) แต่รหัสเป็น TLW/GP (ผิดช่องทาง+ผิดเล่มบิล) */
-      .addItem('👀 ดูก่อน: รหัสเซลล์ ROO ที่ผิด', 'menuPreviewFixRooCode')
-      .addItem('👤 ซ่อมรหัสเซลล์ ROO (TLW/GP → ROW)', 'menuFixRooCode')
+      .addItem('👀 ดูก่อน: รหัสเซลล์ที่ยังไม่ใช่ RO', 'menuPreviewFixRooCode')
+      .addItem('👤 ซ่อมรหัสเซลล์ → RO (HSW→ROH · PM→RO · ชื่อ (ROO))', 'menuFixRooCode')
       .addItem('✂️ ตัด "คุณ" ออกจากชื่อเซลล์ (แถวเก่า)', 'menuFixStrip')
       .addSeparator()
       /* ⭐ v1.67: หัวคอลัมน์เพี้ยน → ชื่อเซลล์ไปโผล่ช่อง "วัน" และช่อง "ชื่อ-สกุล" ว่าง */
@@ -7939,28 +7966,27 @@ function _fixRooSalesCode_(dryRun){
     var iN = c('ชื่อ-สกุล'), iC = c('รหัสเซลล์'), iO = c('orderId');
     if(iN < 0 || iC < 0) return;
     var V = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
-    var set = {};
+    var set = {}, setN = {};
     for(var r=0;r<V.length;r++){
       var nm2 = String(V[r][iN]||'').trim(), code = String(V[r][iC]||'').trim();
-      if(!nm2 || nm2.indexOf('(ROO)') < 0) continue;          // เฉพาะออเดอร์ช่องทาง ROO
+      /* 🔁 v2.71: เดิมแก้เฉพาะชื่อที่มี "(ROO)" → แถวที่ลงชื่อปกติ ("คุณ วารี …" + HSW402) ไม่ถูกแตะเลย
+         ตอนนี้ = ทุกแถวที่รหัสไม่ขึ้นต้น RO (ทั้ง 2 แท็บเป็นออเดอร์ ROO ทั้งหมด) · แปลงด้วย rooSalesFix_ ตัวเดียวกับตอนเขียน */
+      if(!code) continue;
       total++;
       if(/^RO/i.test(code)) continue;                          // ถูกอยู่แล้ว
-      if(!(nm2 in cache)){
-        var e = null; try{ e = dcSalesmanFor_(nm2); }catch(err){}
-        cache[nm2] = (e && e.rCode) ? e.rCode : '';
-      }
-      var rc = cache[nm2];
-      if(!rc){ miss[nm2+' ('+code+')'] = (miss[nm2+' ('+code+')']||0)+1; continue; }   // ไม่เจอใน Data Center = ไม่เดา
+      var fx = rooSalesFix_(nm2, code);
+      if(!fx.changed){ miss[nm2+' ('+code+')'] = (miss[nm2+' ('+code+')']||0)+1; continue; }   // แปลงไม่ได้ = ไม่เดา
+      var rc = fx.code; setN[r] = fx.name;
       set[r] = rc; chg++;
       moves[code+' \u2192 '+rc] = (moves[code+' \u2192 '+rc]||0)+1;
-      if(iO>=0) oids[String(V[r][iO]||'').trim()] = 1;
+      if(iO>=0) oids[String(V[r][iO]||'').trim()] = (nm===SPECIAL_ORDER_SHEET_NAME ? 'sp' : 'o');   // v2.71: จำแท็บไว้ sync ให้ถูกตาราง
     }
-    if(!dryRun && chg) _writeCells_(sh, iC, set, true);
+    if(!dryRun && Object.keys(set).length){ _writeCells_(sh, iC, set, true); _writeCells_(sh, iN, setN, false); }
   });
   if(!dryRun && chg){
     SpreadsheetApp.flush();
     for(var oid in oids){ if(!oid) continue;
-      try{ syncOrderIdToSupabase(ss.getSheetByName(ORDER_SHEET_NAME), null, oid, 'roo_sales'); }catch(e){ Logger.log('  \u26a0\ufe0f sync '+oid+' : '+e); }
+      try{ var _t = oids[oid]; syncOrderIdToSupabase(_t==='sp' ? specialOrderSheet_(ss) : ss.getSheetByName(ORDER_SHEET_NAME), null, oid, _t==='sp' ? 'roo_special_sales' : 'roo_sales'); }catch(e){ Logger.log('  \u26a0\ufe0f sync '+oid+' : '+e); }
     }
   }
   var L = [];
