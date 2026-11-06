@@ -9207,6 +9207,8 @@ function testBlock(){
    ทำงานอัตโนมัติเมื่อ: มีคนแอดใหม่ / ลงทะเบียน / และ trigger ทุก 10 นาที (setupFollowerSyncTrigger)
    ═══════════════════════════════════════════════════════════════════ */
 var FOLLOWER_SHOP_COL = 10;   // คอลัมน์ J
+var FOLLOWER_CODE_COL = 11;   // คอลัมน์ K — 🆔 v2.73 (Surat 06/11): รหัสร้าน จากแถวเดียวกับที่ได้ชื่อร้าน
+function _folCode_(v){ return String(v==null?'':v).trim().replace(/\.0+$/,''); }
 
 // map: uid → ชื่อร้าน (รวม User ID + User ID เพิ่ม จากชีทลงทะเบียน)
 function buildUidToShopMap_(){
@@ -9216,12 +9218,13 @@ function buildUidToShopMap_(){
     var sh = getSheetByGid(ss, REG_SHEET_GID);
     if(!sh) return map;
     var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
-    var nameC = H.indexOf('ชื่อ / ร้านค้า'), uidC = H.indexOf('User ID'), extraC = H.indexOf('User ID เพิ่ม');
+    var nameC = H.indexOf('ชื่อ / ร้านค้า'), uidC = H.indexOf('User ID'), extraC = H.indexOf('User ID เพิ่ม'), codeC = H.indexOf('รหัสร้าน');
     if(nameC<0 || uidC<0) return map;
     var last = sh.getLastRow(); if(last<2) return map;
     var vals = sh.getRange(2,1,last-1,sh.getLastColumn()).getValues();
     for(var i=0;i<vals.length;i++){
-      var shop = String(vals[i][nameC]||'').trim(); if(!shop) continue;
+      var nm = String(vals[i][nameC]||'').trim(); if(!nm) continue;
+      var shop = { n:nm, k: codeC>=0 ? _folCode_(vals[i][codeC]) : '' };
       var u = String(vals[i][uidC]||'').trim(); if(u && !map[u]) map[u]=shop;
       if(extraC>=0){
         String(vals[i][extraC]||'').split(/[,\n;]+/).forEach(function(s){ s=s.trim(); if(s && !map[s]) map[s]=shop; });
@@ -9234,7 +9237,7 @@ function buildUidToShopMap_(){
     var shp = getSheetByGid(ssp, SPECIAL_SHEET_GID);
     if(shp){
       var SH = shp.getRange(1,1,1,shp.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
-      var nC = SH.indexOf('ชื่อร้าน'), uC = SH.indexOf('User ID'), invC = SH.indexOf('ใบกำกับ');
+      var nC = SH.indexOf('ชื่อร้าน'), uC = SH.indexOf('User ID'), invC = SH.indexOf('ใบกำกับ'), kC = SH.indexOf('รหัสร้าน');
       var slast = shp.getLastRow();
       if(nC>=0 && uC>=0 && slast>=2){
         var sv = shp.getRange(2,1,slast-1,shp.getLastColumn()).getValues();
@@ -9243,7 +9246,7 @@ function buildUidToShopMap_(){
             var isN = invC>=0 && String(sv[s][invC]||'').trim().toUpperCase()==='N';
             if((pass===0)===isN) continue;
             var su = String(sv[s][uC]||'').trim(), sn = String(sv[s][nC]||'').trim();
-            if(su && sn && !map[su]) map[su]=sn;
+            if(su && sn && !map[su]) map[su]={ n:sn, k: kC>=0 ? _folCode_(sv[s][kC]) : '' };
           }
         }
       }
@@ -9265,20 +9268,26 @@ function syncFollowerShops(){
   try{
     var sh = getFollowersSheet_();
     var last = sh.getLastRow(); if(last<2) return;
-    if(String(sh.getRange(1,FOLLOWER_SHOP_COL).getValue()||'').trim()!=='ชื่อร้าน')
-      sh.getRange(1,FOLLOWER_SHOP_COL).setValue('ชื่อร้าน');     // ใส่หัวคอลัมน์ J ถ้ายังไม่มี
+    var hd = sh.getRange(1,FOLLOWER_SHOP_COL,1,2).getValues()[0];
+    if(String(hd[0]||'').trim()!=='ชื่อร้าน') sh.getRange(1,FOLLOWER_SHOP_COL).setValue('ชื่อร้าน');     // ใส่หัวคอลัมน์ J ถ้ายังไม่มี
+    if(String(hd[1]||'').trim()!=='รหัสร้าน'){
+      sh.getRange(1,FOLLOWER_CODE_COL).setValue('รหัสร้าน');                                    // 🆔 v2.73 หัวคอลัมน์ K
+      sh.getRange(1,FOLLOWER_CODE_COL,sh.getMaxRows(),1).setNumberFormat('@');                  // เก็บเป็นข้อความ 0 นำหน้าไม่หาย
+    }
     var map  = _map0;
     var uids = sh.getRange(2,1,last-1,1).getValues();
-    var cur  = sh.getRange(2,FOLLOWER_SHOP_COL,last-1,1).getValues();
+    var cur  = sh.getRange(2,FOLLOWER_SHOP_COL,last-1,2).getValues();
     var out  = [], changed = false;
     for(var i=0;i<uids.length;i++){
       var uid  = String(uids[i][0]||'').trim();
-      var shop = map[uid] || '';
-      var val  = shop ? shop : String(cur[i][0]||'');          // เจอ→ทับด้วยชื่อร้านจริง, ไม่เจอ→คงค่าเดิม
-      out.push([val]);
-      if(val!==String(cur[i][0]||'')) changed=true;
+      var shop = map[uid] || null;
+      var c0 = String(cur[i][0]||''), c1raw = String(cur[i][1]==null?'':cur[i][1]), c1 = _folCode_(c1raw);
+      var val  = shop ? shop.n : c0;                            // เจอ→ทับด้วยชื่อร้านจริง, ไม่เจอ→คงค่าเดิม
+      var code = (shop && shop.k) ? shop.k : c1;                // 🆔 v2.73 รหัสร้าน: เจอ→ทับ, ไม่เจอ/ว่าง→คงค่าเดิม
+      out.push([val, code]);
+      if(val!==c0 || code!==c1raw) changed=true;
     }
-    if(changed) sh.getRange(2,FOLLOWER_SHOP_COL,out.length,1).setValues(out);
+    if(changed) sh.getRange(2,FOLLOWER_SHOP_COL,out.length,2).setValues(out);
   } finally { try{ lock.releaseLock(); }catch(e){} }
 }
 
