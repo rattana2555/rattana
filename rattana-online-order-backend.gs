@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.72: 🧟 ซิงก์ตะกร้าเข้าบิลที่ยืนยันไปแล้ว (>15 นาที) = ไม่เขียน (เจ้ลั้ง แพรกหนามแดง 06/11: เครื่องเก่าดันบิล 29/10 กลับมา 89 แถว)
  *   v2.69: ⏰ เตือนถึงรอบสั่ง เช็คทุก 5 นาที → ส่ง 08:00–08:05 (รายวันเดิม Google สุ่มในชั่วโมง) + ส่งต่อรอบหน้าถ้าเกิน 4.5 นาที
  *   v2.68: 📅 เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (Surat 21/10) — remindOrderRound + เมนู 🔌 ตั้งค่าแอป → 📅/🧪/⏰
  *          สวิตช์ แท็บ ตั้งค่าแอป แถว "เตือนถึงรอบสั่ง" (ค่าเริ่ม = ปิด) · trigger ต้องกด ⏰ เองถึงจะเริ่ม
@@ -612,7 +613,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.71-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.72-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2184,6 +2185,7 @@ function writeOrderToSheet(d, opts) {
     //   *freeze เฉพาะ "อนุมัติ"* — "ไม่อนุมัติ" ไม่ freeze (สั่งสินค้าตัวเดิมซ้ำ = append แถวใหม่ได้ ตามที่ต้องการ)
     //   → partial-checkout: บิลที่ยืนยันบางส่วน (มีทั้งอนุมัติ+รออนุมัติ) ยัง sync/แก้ draft ต่อได้ (ไม่ block ทั้งบิลเหมือน skipIfConfirmed เดิม)
     var live = {}, frozen = {}, block = [], blockTop = 0;
+    var _closedOld = false;   /* 🧟 v2.72: บิลนี้มีแถว "อนุมัติ" ที่ยืนยันไปเกิน 15 นาทีแล้ว */
     /* 🔁 v2.31: ของที่ร้านนี้ "เพิ่งยืนยันไปใน 2 ชม." (บิลอื่น) — ใช้เฉพาะตอนซิงก์ตะกร้า */
     var _shopDone = null;
     if (opts.skipIfConfirmed) {
@@ -2217,12 +2219,23 @@ function writeOrderToSheet(d, opts) {
           if (st === 'อนุมัติ') {
             var _ap = _rowStamp_(rv[dateCol], rv[timeCol]);
             if (!_ap || (new Date().getTime() - _ap) < 15 * 60 * 1000) frozen[k] = 1;
+            else _closedOld = true;   /* 🧟 v2.72 */
             continue;
           }
           if (st === 'ไม่อนุมัติ') continue;   // จบแล้ว — ข้าม ไม่จับคู่ ไม่แตะ (สั่งซ้ำ = append แถวใหม่)
           live[k] = { i: bi };
         }
       }
+    }
+    /* 🧟 v2.72 (Surat 06/11: "ซ้ำอีกแล้ว เป็นอยู่แต่ร้านนี้ เบื่อละ" — เจ้ลั้ง แพรกหนามแดง)
+       เครื่องไลน์ที่ไม่ได้เปิดตั้งแต่ 29/10 ยังจำเลขบิล ORD1793177750951 (ยืนยัน+จัดไปแล้ว) กับตะกร้าชุดนั้นไว้
+       06/11 08.40 แตะตะกร้า → ซิงก์ตะกร้าทั้งใบเข้าบิลเก่า = แถวรออนุมัติ 89 แถว ซ้ำกับบิล 29/10 แทบทั้งใบ
+       เดิม frozen กันได้แค่ 15 นาทีหลังยืนยัน (v2.07) เพราะสมัยนั้นบิลใช้เลขเดิมยาว ๆ
+       แต่ตั้งแต่แอป v4.62/v4.80 "ยืนยันแล้ว = ปิดเลขบิลนั้นเสมอ" ของที่เหลือไปเลขใหม่ → บิลที่ยืนยันแล้วไม่มีทางรับตะกร้าใหม่ได้อีก
+       → ซิงก์ตะกร้า (draft) เข้าบิลที่ยืนยันไปเกิน 15 นาที = ไม่เขียนอะไรเลย (ตอนกดยืนยันจริงไม่ผ่านด่านนี้) */
+    if (opts.skipIfConfirmed && _closedOld) {
+      try { Logger.log('[syncOrder] ปัดตะกร้าเข้าบิลที่ยืนยันแล้ว ' + (d.orderId||'') + ' (' + (d.customerName||'') + ') ' + (d.items||[]).length + ' รายการ'); } catch(_eZ) {}
+      return { ok:true, closed:true, count:0, sh:sh };
     }
 
     /* ⭐ v1.27: เลขบิลต่อ "การกดยืนยัน 1 ครั้ง" = orderId + "-ครั้งที่"  (ORD...-1, -2, -3)
@@ -3220,6 +3233,7 @@ function handleSyncOrderCore_(d) {
   var r = special ? writeOrderToSheet(d, {sheetName:SPECIAL_ORDER_SHEET_NAME, skipIfConfirmed:true})
                   : writeOrderToSheet(d, {skipIfConfirmed:true});
   if (!r.ok) return r;
+  if (r.closed) return { ok:true, message:'order closed - draft ignored', closed:true, count:0 };   /* 🧟 v2.72 */
   /* ⭐ v1.42 — ร้านส่ง (Order ร้านส่ง): draft ลง "ชีทอย่างเดียว" ไม่แตะ Supabase
      ลูกค้าร้านส่งบางรายสั่งทีละ 200+ รายการแล้วค้างในตะกร้าหลายวัน → ขยับตะกร้าทีนึงต้องลบ+เขียน
      Supabase ใหม่ทั้งบิล = หนัก timeout บ่อย เกิดแถวเบิ้ล + แจ้งเตือนรัว (เคสจริง ORD1786182088151)
