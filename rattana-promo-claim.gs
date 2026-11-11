@@ -1,5 +1,5 @@
 /**
- * เคลมรูปโปร — หลังบ้าน v1.2 (LIVE — bound script 1CHHhZRP…)
+ * เคลมรูปโปร — หลังบ้าน v1.3 (LIVE — bound script 1CHHhZRP…)
  * วางเป็น Apps Script ที่ผูกกับชีท "D-MAN — รูปโปร (รัตนไพบูลย์)" (ส่วนขยาย → Apps Script)
  * หน้าที่เดียว: รับผลตรวจจากแอป แล้วเขียนต่อท้ายแถวของบิลนั้นในแท็บ รูปโปร ตั้งแต่คอลัมน์ N
  *   N ผลตรวจ (อนุมัติ / ตรวจสอบก่อน) | O ผู้ตรวจ (คนกด) | P เหตุผล | Q แถมตามบิล (DS DC)
@@ -18,7 +18,7 @@ function doGet(e) {
   if (a === 'compCols') { const sh = sheet_(); return json_({ ok: true, cols: [COMP_COLS.p, COMP_COLS.b, COMP_BY].map(n => ({ name: n, col: colOf_(sh, n) })) }); }   // สร้างหัวคอลัมน์รูปชดเชยท้ายชีท (ซ้ำได้)
   if (a === 'drive') return json_({ ok: true, folder: compFolder_().getName() });   // เช็คสิทธิ์ Drive (ไม่แตะชีท)
   if (a === 'chk') return json_({ ok: true, allowed: userOk_(e.parameter.email) });   // ทดสอบสิทธิ์ (คืนแค่ true/false)
-  return json_({ ok: true, ver: '1.2' });
+  return json_({ ok: true, ver: '1.3' });
 }
 
 function doPost(e) {
@@ -30,6 +30,7 @@ function doPost(e) {
     if (!userOk_(d.email)) return json_({ ok: false, err: 'not allowed' });
     if (d.action === 'save') return json_(saveRows_(d));
     if (d.action === 'undo') return json_(undo_(d.bill));
+    if (d.action === 'addBill') return json_(addBill_(d));
     if (d.action === 'compUpload' || d.action === 'compRemove') {
       return json_(d.action === 'compUpload' ? compUpload_(d) : compRemove_(d));
     }
@@ -142,6 +143,34 @@ function compRemove_(d) {
   const cell = sh.getRange(row, colOf_(sh, COMP_COLS[d.kind]));
   cell.setValue(String(cell.getValue() || '').split(/\s+/).filter(u => u && u.indexOf(d.id) < 0).join('\n'));
   return { ok: true };   // เอาออกจากชีทอย่างเดียว ไฟล์ยังอยู่ใน Drive
+}
+
+/* ➕ เพิ่มบิลเอง (บิลที่ยังไม่มีแถวในชีท) — อัปรูปจากแอป แล้วต่อแถวใหม่ท้ายแท็บ รูปโปร
+   รูปตั้งกอง 1 รูป → รูปสินค้า+ของแถม · รูปบิลรูปแรก → รูปใบบิล · ที่เหลือ → รูป 3, รูป 4, … */
+function addBill_(d) {
+  const bill = String(d.bill || '').trim();
+  const bs = (d.b || []).filter(Boolean).slice(0, 4);
+  if (!bill || !d.p || !bs.length) return { ok: false, err: 'bad request' };
+  const sh = sheet_();
+  if (sh.getLastRow() > 1 && billRow_(sh, bill)) return { ok: false, err: 'exists' };   // มีแถวแล้ว ห้ามซ้ำ
+  const folder = compFolder_(), safe = bill.replace(/\W/g, '_');
+  const up = (b64, tag) => {
+    const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg', safe + '_add_' + tag + '_' + Date.now() + '.jpg'));
+    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return 'https://drive.google.com/file/d/' + f.getId() + '/view';
+  };
+  const now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd/M/yyyy, HH:mm:ss');
+  const name = String(d.checker || d.email).trim();
+  const vals = { 'วันเวลาบันทึก': now, 'รหัสใบคุม': d.ctrl || '', 'เลขบิล': bill, 'รหัสร้าน': d.code || '', 'ชื่อร้าน': d.shop || '', 'คลัง': d.wh || '',
+    'คนขับ': d.driver || '', 'โปร': d.promo || '', 'รูปสินค้า+ของแถม': up(d.p, 'p'), 'รูปใบบิล': up(bs[0], 'b1'),
+    'ผู้ใส่รูป': name + ' (เพิ่มเองในแอป)', 'อีเมลผู้ใส่รูป': String(d.email || '').trim(), 'เวลาใส่รูป': now };
+  bs.slice(1).forEach((b, i) => { vals['รูป ' + (i + 3)] = up(b, 'b' + (i + 2)); });
+  Object.keys(vals).forEach(h => colOf_(sh, h));   // หัวที่ยังไม่มี (เช่น รูป 6) สร้างท้ายชีท
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const row = head.map(h => (h in vals ? vals[h] : ''));
+  const r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);   // ข้อความล้วน (รหัสร้าน/เลขบิลไม่เพี้ยน)
+  return { ok: true, row: r };
 }
 
 function undo_(bill) {
