@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v2.1</title>
+<title>Rattana เคลมรูปโปร v2.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -142,13 +142,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.1</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.2</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.1</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.2</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -173,7 +173,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='2.1';
+const VERSION='2.2';
 const CFG={
   dmanId:'1QIrFceoA-NdmSJjioubr0KQzmHTqy52ZnspnlRJyybM', dmanGid:0,
   dsdcId:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0', dsdcSheet:'DS_DC',
@@ -515,8 +515,8 @@ function sgPanel(){if(!SG.length)return '<div class="note">⚠️ ยังโ�
     days.map(x=>'<tr'+(x.miss.length?' class="dr'+(DAY===x.key&&TAB==='miss'?' on':'')+'" onclick="setMissDay(\''+x.key+'\')" title="ดูรายชื่อร้านที่ยังไม่มีรูปของวันนี้"':'')+'><td><b>'+(x.date?fmtDay(x.date):'ไม่ระบุ')+'</b>'+(x.key===today?' <span class="pill p-mut">วันนี้</span>':'')+'</td>'+Cells(x,x.shops)+'</tr>').join('')+
     '</table></div><div class="dth">นับเฉพาะบิลที่เข้าเงื่อนไขโปรถ่ายรูป (ในช่วงโปร · คลังตรง · ซื้อถึงจำนวน) ตามวันที่บิล · กดแถววันที่ขาดรูป = ดูรายชื่อร้านของวันนั้น</div></div>'}
 const fmtDay=d=>d.getDate()+'/'+(d.getMonth()+1);
-/* คนส่งจากใบคุมรายการ — ตอนนี้ใช้เฉพาะ W1 (แท็บใบคุมรายการมีแค่บิล W1) */
-const driverOf=g=>g.wh==='W1'&&KUM[g.bill]?KUM[g.bill].driver:'';
+/* คนส่งจากใบคุมรายการ (เลขบิล = เลขที่เอกสาร) · W1 + W4 (W4 เริ่มมีในชีทตั้งแต่ 10/11) · ไม่มีในชีท = ว่าง */
+const driverOf=g=>KUM[g.bill]?KUM[g.bill].driver:'';
 function missRows(){return sgStat().miss}
 function renderMiss(){
   const dayRows=DAY?sgRows().filter(g=>dayKey(g.date)===DAY):[];if(DAY&&!dayRows.some(g=>!new Set(ROWS.map(r=>r.bill)).has(g.bill)))DAY='';
@@ -589,7 +589,7 @@ async function addSave(){const g=addList().find(x=>x.bill===ADD.bill);if(!g||!AD
   ADD.busy='กำลังส่งรูป '+(ADD.p.length+ADD.b.length)+' รูป…';addRender();let ok=false;
   try{const k=KUM[g.bill]||{};
     await fetch(CFG.GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'addBill',email:USER.email,checker:CHECKER,bill:g.bill,code:g.code,shop:g.shop,wh:g.wh,
-      driver:driverOf(g),ctrl:g.wh==='W1'?(k.ctrl||''):'',promo:g.promo||'',p:ADD.p[0],b:ADD.b})});
+      driver:driverOf(g),ctrl:k.ctrl||'',promo:g.promo||'',p:ADD.p[0],b:ADD.b})});
     ADD.busy='รอชีทอัปเดต…';addRender();
     for(const w of [3000,4000,6000,9000,12000]){await sleep(w);try{const D=objs(await fetchT('https://docs.google.com/spreadsheets/d/'+CFG.dmanId+'/export?format=csv&gid='+CFG.dmanGid+'&t='+Date.now(),30000));if(D.some(x=>x['เลขบิล']===g.bill)){ok=true;break}}catch(e){}}
   }catch(e){console.warn(e)}
