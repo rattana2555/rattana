@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v2.3</title>
+<title>Rattana เคลมรูปโปร v2.4</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -145,13 +145,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.3</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.4</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.3</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.4</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -176,7 +176,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='2.3';
+const VERSION='2.4';
 const CFG={
   dmanId:'1QIrFceoA-NdmSJjioubr0KQzmHTqy52ZnspnlRJyybM', dmanGid:0,
   dsdcId:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0', dsdcSheet:'DS_DC',
@@ -548,11 +548,8 @@ function renderDaily(){if(!SG.length)return '<div class="load">⚠️ ยัง�
     '<div class="note">ข้อมูลจาก <b>sale data</b> · บิลที่แถมของแถมโปรถ่ายรูป (เข้าเงื่อนไขโปร) · ตามวันที่บิล · '+thDate(pKey(DR.from))+' – '+thDate(pKey(DR.to))+' · '+drWhLabel()+'</div>'+
     '<div class="sg"><div class="sgh">📅 รายวัน</div><div class="scroll"><table><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th>ของแถม</th><th class="n">แถมรวม (ชิ้น)</th></tr>'+
     A.days.map(d=>'<tr><td><b>'+fmtDay(d.date)+'</b></td><td class="n">'+d.set.size+'</td><td class="n">'+d.bills+'</td><td style="font-size:12.5px">'+giftTxt(d.gifts)+'</td><td class="n"><b>'+d.q+'</b></td></tr>').join('')+
-    '<tr class="dtot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td style="font-size:12.5px">'+giftTxt(T.gifts)+'</td><td class="n">'+T.q+'</td></tr></table></div></div>'+
-    '<div class="sg"><div class="sgh">🏪 รายร้าน <small>แถมไปร้านละเท่าไหร่ · เรียงจากแถมมากสุด</small></div><div class="scroll"><table><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>ของแถม</th><th>บิล (วันที่ · ชิ้น)</th><th class="n">แถมรวม (ชิ้น)</th></tr>'+
-    A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td>'+esc(slmnShort(h.slmn))+'</td><td style="font-size:12.5px">'+giftTxt(h.gifts)+'</td><td style="font-size:12.5px;color:var(--mut)">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td></tr>').join('')+
-    '<tr class="dtot"><td colspan="7">รวม '+T.shops+' ร้าน · '+T.bills+' บิล</td><td class="n">'+T.q+'</td></tr></table></div></div>'}
-/* ใบพิมพ์ A4 — รายวัน + รายร้าน (ข้อมูล sale data) */
+    '<tr class="dtot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td style="font-size:12.5px">'+giftTxt(T.gifts)+'</td><td class="n">'+T.q+'</td></tr></table></div></div>'}
+/* ใบพิมพ์ A4 — สรุปรายวันอย่างเดียว (ข้อมูล sale data) */
 function drPrintHtml(){const A=drAgg(drRows()),T=A.T,now=new Date(),rng=thDate(pKey(DR.from))+(DR.from===DR.to?'':' – '+thDate(pKey(DR.to)));
   return '<!doctype html><html><head><meta charset="utf-8"><title>สรุปของแถมโปรถ่ายรูป '+esc(rng)+' '+esc(drWhLabel())+'</title>'+
   '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet"><style>'+
@@ -568,12 +565,9 @@ function drPrintHtml(){const A=drAgg(drRows()),T=A.T,now=new Date(),rng=thDate(p
   '<div class="hd"><div class="co"><b>บริษัท รัตนไพบูลย์ สมุทรสงคราม 2555 จำกัด</b>RATTANAPHAIBOON SAMUTSONGKHRAM 2555 CO., LTD.</div><div class="co" style="text-align:right">พิมพ์ '+thDate(now)+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+' น.<br>โดย '+esc(CHECKER||'')+'</div></div>'+
   '<h1>สรุปของแถมโปรถ่ายรูป (รถเร่เอเย่นต์)</h1><div class="sub">วันที่บิล <b>'+esc(rng)+'</b> · '+esc(drWhLabel())+' · ข้อมูลจาก sale data</div><div class="gold"></div>'+
   '<div class="kp"><div><b>'+T.shops+'</b><span>ร้าน</span></div><div><b>'+T.bills+'</b><span>บิล</span></div><div><b>'+T.q+'</b><span>แถมรวม (ชิ้น) · '+giftTxt(T.gifts,' · ')+'</span></div></div>'+
-  '<h2>1. สรุปรายวัน</h2><table><thead><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th>ของแถม</th><th class="n">แถมรวม (ชิ้น)</th></tr></thead><tbody>'+
+  '<h2>สรุปรายวัน</h2><table><thead><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th>ของแถม</th><th class="n">แถมรวม (ชิ้น)</th></tr></thead><tbody>'+
   A.days.map(d=>'<tr><td class="nw">'+thDate(d.date)+'</td><td class="n">'+d.set.size+'</td><td class="n">'+d.bills+'</td><td class="g">'+giftTxt(d.gifts)+'</td><td class="n"><b>'+d.q+'</b></td></tr>').join('')+
   '<tr class="tot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td class="g">'+giftTxt(T.gifts)+'</td><td class="n">'+T.q+'</td></tr></tbody></table>'+
-  '<h2>2. สรุปรายร้าน</h2><table><thead><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>ของแถม</th><th>เลขบิล (วันที่ · ชิ้น)</th><th class="n">แถมรวม</th></tr></thead><tbody>'+
-  A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td class="nw">'+esc(slmnShort(h.slmn))+'</td><td class="g">'+giftTxt(h.gifts)+'</td><td class="bl">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td></tr>').join('')+
-  '<tr class="tot"><td colspan="7">รวม '+T.shops+' ร้าน · '+T.bills+' บิล</td><td class="n">'+T.q+'</td></tr></tbody></table>'+
   '<div class="sign"><div><i></i>ผู้จัดทำ<br>วันที่ ........../........../..........</div><div><i></i>ผู้ตรวจสอบ<br>วันที่ ........../........../..........</div></div>'+
   '<div class="ft">นับเฉพาะบิลใน sale data ที่แถมของแถมโปรถ่ายรูป และซื้อถึงเงื่อนไขโปร (ช่วงโปร · คลัง · จำนวน) · จำนวนแถมไม่เกินสิทธิ์ตามโปร</div></body></html>'}
 async function drPrint(){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
