@@ -297,14 +297,14 @@ function sgBuild(giftRows,lineRows,stock){
   const free={};giftRows.forEach(r=>{const f=n(r.Free_EA);if(!(f>0))return;const d=(r.Doc_Date||'').match(/(\d+)\/(\d+)\/(\d{4})/);
     const o=free[r.Doc_No]=free[r.Doc_No]||{bill:r.Doc_No,date:d?new Date(+d[3],+d[2]-1,+d[1]):null,code:r.Customer_Code,shop:r.Customer_Name,slmn:r.Salesman_Name,wh:(r.WH||'').toUpperCase(),gifts:{}};
     o.gifts[r.Product_Name]=(o.gifts[r.Product_Name]||0)+f});
-  const out=[];Object.values(free).forEach(b=>{let qty=0;const pn=new Set();
+  const out=[];Object.values(free).forEach(b=>{let qty=0;const pn=new Set(),gq={};
     Object.entries(b.gifts).forEach(([g,f])=>{let ent=0;
       PROMOS.forEach(p=>{if(p.gift!==g||!p.need||!b.date)return;if(p.from&&b.date<p.from)return;if(p.to&&b.date>p.to)return;if(p.whs.length&&!p.whs.includes(b.wh))return;
         const items=inPromo.get(p);if(!items)return;let buy=0;
         (lines[b.bill]||[]).forEach(l=>{if(!items.has(l.Product_Name))return;buy+=p.unit==='CS'?n(l.Sales_CS):p.unit==='PA'?n(l.Sales_EA)/(qPA[l.Product_Name]||1):n(l.Sales_EA)});
         let sets=Math.floor(buy/p.need+1e-9);if(p.once)sets=Math.min(sets,1);if(sets>0){ent+=sets*p.gq;pn.add(p.name)}});
-      qty+=Math.min(f,ent)});
-    if(qty>0)out.push({bill:b.bill,date:b.date,code:b.code,shop:b.shop,slmn:b.slmn,wh:b.wh,qty,promo:[...pn].join(' / ')})});
+      const k=Math.min(f,ent);if(k>0){qty+=k;gq[g]=(gq[g]||0)+k}});
+    if(qty>0)out.push({bill:b.bill,date:b.date,code:b.code,shop:b.shop,slmn:b.slmn,wh:b.wh,qty,gifts:gq,promo:[...pn].join(' / ')})});
   return out.sort((a,b)=>(a.date-b.date)||a.bill.localeCompare(b.bill))}
 async function loadAll(){
   const b=document.getElementById('btnLoad');b.disabled=true;const st=document.getElementById('stat');
@@ -527,59 +527,55 @@ function drRows(){if(!DR.from||!DR.to)drDefault();return SG.filter(g=>{const k=d
 function drSet(k,v){if(!v)return;DR[k]=v;if(DR.from>DR.to){if(k==='from')DR.to=v;else DR.from=v}render()}
 function drQuick(q){const t=new Date(),D=n=>dayKey(new Date(t.getFullYear(),t.getMonth(),t.getDate()-n));
   if(q==='today')DR={from:D(0),to:D(0)};else if(q==='y')DR={from:D(1),to:D(1)};else if(q==='7')DR={from:D(6),to:D(0)};else drDefault();render()}
-function gState(g,photo){if(!photo.has(g.bill))return 'miss';const r=ROWS.find(x=>x.bill===g.bill),a=r&&anOf(r);return a&&a.rec?(a.rec.ok?'ok':'bad'):'wait'}
-function drAgg(list){const photo=new Set(ROWS.map(r=>r.bill)),blank=()=>({bills:0,q:0,pic:0,picQ:0,ok:0,okQ:0,bad:0,badQ:0,miss:0,missQ:0,wait:0,waitQ:0});
-  const T=blank(),days={},shops={},add=(o,s,q)=>{o.bills++;o.q+=q;if(s!=='miss'){o.pic++;o.picQ+=q}o[s]++;o[s+'Q']+=q};
-  list.forEach(g=>{const s=gState(g,photo),dk=dayKey(g.date),sk=g.code||g.shop;add(T,s,g.qty);
-    const d=days[dk]=days[dk]||Object.assign(blank(),{key:dk,date:g.date,set:new Set()});add(d,s,g.qty);d.set.add(sk);
-    const h=shops[sk]=shops[sk]||Object.assign(blank(),{code:g.code,shop:g.shop,wh:g.wh,slmn:g.slmn,bl:[]});add(h,s,g.qty);h.bl.push({bill:g.bill,date:g.date,q:g.qty,s})});
+/* รวมตามวัน / ตามร้าน · ข้อมูลจาก sale data ล้วน (ไม่ดูรูป/ผลตรวจ) */
+function drAgg(list){const days={},shops={},T={bills:0,q:0,gifts:{}},addG=(o,gs)=>{Object.entries(gs||{}).forEach(([k,v])=>o[k]=(o[k]||0)+v)};
+  list.forEach(g=>{const dk=dayKey(g.date),sk=g.code||g.shop;T.bills++;T.q+=g.qty;addG(T.gifts,g.gifts);
+    const d=days[dk]=days[dk]||{key:dk,date:g.date,set:new Set(),bills:0,q:0,gifts:{}};d.bills++;d.q+=g.qty;d.set.add(sk);addG(d.gifts,g.gifts);
+    const h=shops[sk]=shops[sk]||{code:g.code,shop:g.shop,wh:g.wh,slmn:g.slmn,bills:0,q:0,gifts:{},bl:[]};h.bills++;h.q+=g.qty;addG(h.gifts,g.gifts);h.bl.push({bill:g.bill,date:g.date,q:g.qty})});
   T.shops=Object.keys(shops).length;
   return {T,days:Object.values(days).sort((a,b)=>a.key<b.key?-1:1),shops:Object.values(shops).sort((a,b)=>b.q-a.q||String(a.shop).localeCompare(b.shop,'th'))}}
-const drSt=x=>x.ok===x.bills?['ok','✅ ครบ']:x.miss?['bad','ขาดรูป '+x.miss+' บิล']:x.bad?['warn','ตรวจสอบก่อน '+x.bad+' บิล']:['warn','รอตรวจ '+x.wait+' บิล'];
+const giftTxt=(o,sep)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' × '+v).join(sep||'<br>');
 const drWhLabel=()=>WH==='all'?'ทุกคลัง':'คลัง '+WH;
+const slmnShort=s=>String(s||'').replace(/^คุณ\s*/,'').split(/\s+/)[0];
 function renderDaily(){if(!SG.length)return '<div class="load">⚠️ ยังโหลดยอดแถมจาก sale data ไม่ได้</div>';
-  if(!DR.from)drDefault();const A=drAgg(drRows()),T=A.T,pct=T.q?Math.round(T.okQ/T.q*100):0;
+  if(!DR.from)drDefault();const A=drAgg(drRows()),T=A.T;
   const bar='<div class="drbar"><label>ตั้งแต่ <input type="date" value="'+DR.from+'" onchange="drSet(\'from\',this.value)"></label><label>ถึง <input type="date" value="'+DR.to+'" onchange="drSet(\'to\',this.value)"></label>'+
     '<button class="b-ghost" onclick="drQuick(\'today\')">วันนี้</button><button class="b-ghost" onclick="drQuick(\'y\')">เมื่อวาน</button><button class="b-ghost" onclick="drQuick(\'7\')">7 วัน</button><button class="b-ghost" onclick="drQuick(\'m\')">ทั้งเดือน</button>'+
     '<button class="b-gold" style="margin-left:auto" onclick="drPrint()" '+(T.bills?'':'disabled')+'>🖨️ พิมพ์ / บันทึก PDF</button></div>';
   if(!T.bills)return bar+'<div class="load">ไม่มีบิลที่แถมของแถมโปรถ่ายรูปในช่วงนี้</div>';
-  const N=(n,q,c)=>n?'<b style="color:var(--'+c+')">'+n+'</b> บิล <small>'+q+' ชิ้น</small>':'<span class="dz">–</span>';
-  const P=x=>{const s=drSt(x);return '<span class="pill p-'+s[0]+'">'+s[1]+'</span>'};
   const card=(v,l,c)=>'<div class="card" style="cursor:default"><b style="color:var(--'+c+')">'+v+'</b><span>'+l+'</span></div>';
-  return bar+'<div class="cards">'+card(T.shops,'ร้าน · '+T.bills+' บิล','txt')+card(T.q,'แถมทั้งหมด (ชิ้น)','navy2')+card(T.okQ,'อนุมัติแล้ว (ชิ้น)','ok')+card(T.badQ,'ตรวจสอบก่อน (ชิ้น)','warn')+card(T.waitQ,'มีรูป รอตรวจ (ชิ้น)','mut')+card(T.missQ,'ยังไม่มีรูป (ชิ้น)','bad')+'</div>'+
-    '<div class="sg"><div class="sgh">📅 รายวัน <small>'+thDate(pKey(DR.from))+' – '+thDate(pKey(DR.to))+' · '+drWhLabel()+'</small><span class="pill '+(T.ok===T.bills?'p-ok':'p-warn')+'" style="margin-left:auto">'+(T.ok===T.bills?'✅ ครบทุกวัน':'อนุมัติแล้ว '+pct+'%')+'</span></div><div class="prog"><i style="width:'+pct+'%"></i></div>'+
-    '<div class="scroll dt" style="max-height:none"><table><tr><th>วันที่บิล</th><th>ต้องถ่ายรูป</th><th class="n">แถม (ชิ้น)</th><th>มีรูปแล้ว</th><th>อนุมัติ</th><th>ตรวจสอบก่อน</th><th>ยังไม่มีรูป</th><th>สถานะ</th></tr>'+
-    A.days.map(d=>'<tr><td><b>'+fmtDay(d.date)+'</b></td><td><b>'+d.set.size+'</b> ร้าน <small>'+d.bills+' บิล</small></td><td class="n"><b>'+d.q+'</b></td><td>'+N(d.pic,d.picQ,'navy2')+'</td><td>'+N(d.ok,d.okQ,'ok')+'</td><td>'+N(d.bad,d.badQ,'warn')+'</td><td>'+N(d.miss,d.missQ,'bad')+'</td><td>'+P(d)+'</td></tr>').join('')+
-    '<tr class="dtot"><td>รวม</td><td>'+T.shops+' ร้าน <small>'+T.bills+' บิล</small></td><td class="n">'+T.q+'</td><td>'+N(T.pic,T.picQ,'navy2')+'</td><td>'+N(T.ok,T.okQ,'ok')+'</td><td>'+N(T.bad,T.badQ,'warn')+'</td><td>'+N(T.miss,T.missQ,'bad')+'</td><td>'+P(T)+'</td></tr></table></div></div>'+
-    '<div class="sg"><div class="sgh">🏪 รายร้าน <small>แถมไปร้านละเท่าไหร่ในช่วงนี้ · เรียงจากแถมมากสุด</small></div><div class="scroll"><table><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>บิล (วันที่ · ชิ้น)</th><th class="n">แถม (ชิ้น)</th><th class="n">อนุมัติ</th><th class="n">ยังไม่มีรูป</th><th>สถานะ</th></tr>'+
-    A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td>'+esc(String(h.slmn||'').replace(/^คุณ\s*/,''))+'</td><td style="font-size:12.5px;color:var(--mut)">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td><td class="n">'+(h.okQ||'–')+'</td><td class="n">'+(h.missQ?'<b style="color:var(--bad)">'+h.missQ+'</b>':'–')+'</td><td>'+P(h)+'</td></tr>').join('')+
-    '<tr class="dtot"><td colspan="6">รวม '+T.shops+' ร้าน</td><td class="n">'+T.q+'</td><td class="n">'+T.okQ+'</td><td class="n">'+T.missQ+'</td><td></td></tr></table></div></div>'}
-/* ใบพิมพ์ A4 (สรุปรายวัน + รายร้าน) — พิมพ์ผ่าน iframe → เลือก "บันทึกเป็น PDF" ได้ */
+  return bar+'<div class="cards">'+card(T.shops,'ร้าน','txt')+card(T.bills,'บิล','txt')+card(T.q,'แถมรวม (ชิ้น)','navy2')+'</div>'+
+    '<div class="note">ข้อมูลจาก <b>sale data</b> · บิลที่แถมของแถมโปรถ่ายรูป (เข้าเงื่อนไขโปร) · ตามวันที่บิล · '+thDate(pKey(DR.from))+' – '+thDate(pKey(DR.to))+' · '+drWhLabel()+'</div>'+
+    '<div class="sg"><div class="sgh">📅 รายวัน</div><div class="scroll"><table><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th>ของแถม</th><th class="n">แถมรวม (ชิ้น)</th></tr>'+
+    A.days.map(d=>'<tr><td><b>'+fmtDay(d.date)+'</b></td><td class="n">'+d.set.size+'</td><td class="n">'+d.bills+'</td><td style="font-size:12.5px">'+giftTxt(d.gifts)+'</td><td class="n"><b>'+d.q+'</b></td></tr>').join('')+
+    '<tr class="dtot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td style="font-size:12.5px">'+giftTxt(T.gifts)+'</td><td class="n">'+T.q+'</td></tr></table></div></div>'+
+    '<div class="sg"><div class="sgh">🏪 รายร้าน <small>แถมไปร้านละเท่าไหร่ · เรียงจากแถมมากสุด</small></div><div class="scroll"><table><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>ของแถม</th><th>บิล (วันที่ · ชิ้น)</th><th class="n">แถมรวม (ชิ้น)</th></tr>'+
+    A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td>'+esc(slmnShort(h.slmn))+'</td><td style="font-size:12.5px">'+giftTxt(h.gifts)+'</td><td style="font-size:12.5px;color:var(--mut)">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td></tr>').join('')+
+    '<tr class="dtot"><td colspan="7">รวม '+T.shops+' ร้าน · '+T.bills+' บิล</td><td class="n">'+T.q+'</td></tr></table></div></div>'}
+/* ใบพิมพ์ A4 — รายวัน + รายร้าน (ข้อมูล sale data) */
 function drPrintHtml(){const A=drAgg(drRows()),T=A.T,now=new Date(),rng=thDate(pKey(DR.from))+(DR.from===DR.to?'':' – '+thDate(pKey(DR.to)));
-  const st=x=>{const s=drSt(x);return '<span class="s nw '+s[0]+'">'+s[1].replace('✅ ','')+'</span>'};
-  const z=v=>v?v:'–';
   return '<!doctype html><html><head><meta charset="utf-8"><title>สรุปของแถมโปรถ่ายรูป '+esc(rng)+' '+esc(drWhLabel())+'</title>'+
   '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet"><style>'+
   '@page{size:A4 portrait;margin:12mm 10mm}*{box-sizing:border-box}body{font-family:Sarabun,Tahoma,sans-serif;font-size:11.5px;color:#1a2033;margin:0}'+
   '.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d1b3e;padding-bottom:6px}.co{font-size:12px;color:#5a6378}.co b{display:block;font-size:14px;color:#0d1b3e}'+
   'h1{font-size:18px;margin:8px 0 2px;color:#0d1b3e}.sub{color:#5a6378;font-size:12px}.gold{height:3px;background:#c9a84c;margin:3px 0 10px}'+
-  '.kp{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0 12px}.kp div{border:1px solid #d9dde6;border-radius:6px;padding:6px 8px}.kp b{display:block;font-size:17px}.kp span{font-size:10.5px;color:#5a6378}'+
+  '.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 12px}.kp div{border:1px solid #d9dde6;border-radius:6px;padding:7px 10px}.kp b{display:block;font-size:19px;color:#0d1b3e}.kp span{font-size:11px;color:#5a6378}'+
   'h2{font-size:13.5px;margin:14px 0 6px;color:#0d1b3e;border-left:4px solid #c9a84c;padding-left:7px}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}'+
   'th{background:#0d1b3e;color:#fff;font-weight:600;padding:5px 6px;text-align:left;font-size:11px}td{border-bottom:1px solid #e3e6ed;padding:4px 6px;vertical-align:top}.n{text-align:right}tr:nth-child(even) td{background:#f8f9fb}'+
-  '.tot td{background:#faf3df!important;font-weight:700;border-top:2px solid #c9a84c}.bl{font-size:10px;color:#5a6378;line-height:1.35;white-space:nowrap}.nw{white-space:nowrap}.sm{font-size:10.5px}.s{font-weight:700}.s.ok{color:#1f9d55}.s.bad{color:#d63b3b}.s.warn{color:#c27c0e}'+
+  '.tot td{background:#faf3df!important;font-weight:700;border-top:2px solid #c9a84c}.bl{font-size:10px;color:#5a6378;line-height:1.35;white-space:nowrap}.g{font-size:10.5px;line-height:1.35;white-space:nowrap}.nw{white-space:nowrap}'+
   '.sign{display:flex;justify-content:space-around;margin-top:34px;page-break-inside:avoid}.sign div{text-align:center;width:38%}.sign i{display:block;border-bottom:1px dotted #333;height:28px;margin-bottom:4px}'+
   '.ft{margin-top:10px;font-size:10px;color:#8a92a6}</style></head><body>'+
   '<div class="hd"><div class="co"><b>บริษัท รัตนไพบูลย์ สมุทรสงคราม 2555 จำกัด</b>RATTANAPHAIBOON SAMUTSONGKHRAM 2555 CO., LTD.</div><div class="co" style="text-align:right">พิมพ์ '+thDate(now)+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+' น.<br>โดย '+esc(CHECKER||'')+'</div></div>'+
-  '<h1>สรุปของแถมโปรถ่ายรูป (รถเร่เอเย่นต์)</h1><div class="sub">วันที่บิล <b>'+esc(rng)+'</b> · '+esc(drWhLabel())+' · นับเฉพาะบิลที่เข้าเงื่อนไขโปรถ่ายรูปตาม sale data</div><div class="gold"></div>'+
-  '<div class="kp"><div><b>'+T.shops+'</b><span>ร้าน · '+T.bills+' บิล</span></div><div><b>'+T.q+'</b><span>แถมทั้งหมด (ชิ้น)</span></div><div><b style="color:#1f9d55">'+T.okQ+'</b><span>อนุมัติแล้ว (ชิ้น)</span></div><div><b style="color:#c27c0e">'+T.badQ+'</b><span>ตรวจสอบก่อน (ชิ้น)</span></div><div><b>'+T.waitQ+'</b><span>มีรูป รอตรวจ (ชิ้น)</span></div><div><b style="color:#d63b3b">'+T.missQ+'</b><span>ยังไม่มีรูป (ชิ้น)</span></div></div>'+
-  '<h2>1. สรุปรายวัน</h2><table><thead><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th class="n">แถม (ชิ้น)</th><th class="n">มีรูปแล้ว</th><th class="n">อนุมัติ</th><th class="n">ตรวจสอบก่อน</th><th class="n">ยังไม่มีรูป</th><th>สถานะ</th></tr></thead><tbody>'+
-  A.days.map(d=>'<tr><td>'+thDate(d.date)+'</td><td class="n">'+d.set.size+'</td><td class="n">'+d.bills+'</td><td class="n"><b>'+d.q+'</b></td><td class="n">'+z(d.picQ)+'</td><td class="n">'+z(d.okQ)+'</td><td class="n">'+z(d.badQ)+'</td><td class="n">'+z(d.missQ)+'</td><td>'+st(d)+'</td></tr>').join('')+
-  '<tr class="tot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td class="n">'+T.q+'</td><td class="n">'+z(T.picQ)+'</td><td class="n">'+z(T.okQ)+'</td><td class="n">'+z(T.badQ)+'</td><td class="n">'+z(T.missQ)+'</td><td>'+st(T)+'</td></tr></tbody></table>'+
-  '<h2>2. สรุปรายร้าน (แถมไปทั้งหมด)</h2><table><thead><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>เลขบิล (วันที่ · ชิ้น)</th><th class="n">แถม (ชิ้น)</th><th class="n">อนุมัติ</th><th class="n">ยังไม่มีรูป</th><th>สถานะ</th></tr></thead><tbody>'+
-  A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td class="nw sm">'+esc(String(h.slmn||'').replace(/^คุณ\s*/,'').split(/\s+/)[0])+'</td><td class="bl">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td><td class="n">'+z(h.okQ)+'</td><td class="n">'+z(h.missQ)+'</td><td>'+st(h)+'</td></tr>').join('')+
-  '<tr class="tot"><td colspan="6">รวม '+T.shops+' ร้าน · '+T.bills+' บิล</td><td class="n">'+T.q+'</td><td class="n">'+T.okQ+'</td><td class="n">'+T.missQ+'</td><td></td></tr></tbody></table>'+
+  '<h1>สรุปของแถมโปรถ่ายรูป (รถเร่เอเย่นต์)</h1><div class="sub">วันที่บิล <b>'+esc(rng)+'</b> · '+esc(drWhLabel())+' · ข้อมูลจาก sale data</div><div class="gold"></div>'+
+  '<div class="kp"><div><b>'+T.shops+'</b><span>ร้าน</span></div><div><b>'+T.bills+'</b><span>บิล</span></div><div><b>'+T.q+'</b><span>แถมรวม (ชิ้น) · '+giftTxt(T.gifts,' · ')+'</span></div></div>'+
+  '<h2>1. สรุปรายวัน</h2><table><thead><tr><th>วันที่บิล</th><th class="n">ร้าน</th><th class="n">บิล</th><th>ของแถม</th><th class="n">แถมรวม (ชิ้น)</th></tr></thead><tbody>'+
+  A.days.map(d=>'<tr><td class="nw">'+thDate(d.date)+'</td><td class="n">'+d.set.size+'</td><td class="n">'+d.bills+'</td><td class="g">'+giftTxt(d.gifts)+'</td><td class="n"><b>'+d.q+'</b></td></tr>').join('')+
+  '<tr class="tot"><td>รวม</td><td class="n">'+T.shops+'</td><td class="n">'+T.bills+'</td><td class="g">'+giftTxt(T.gifts)+'</td><td class="n">'+T.q+'</td></tr></tbody></table>'+
+  '<h2>2. สรุปรายร้าน</h2><table><thead><tr><th>#</th><th>ร้าน</th><th>รหัสร้าน</th><th>คลัง</th><th>เซลล์</th><th>ของแถม</th><th>เลขบิล (วันที่ · ชิ้น)</th><th class="n">แถมรวม</th></tr></thead><tbody>'+
+  A.shops.map((h,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(h.shop)+'</b></td><td>'+esc(h.code)+'</td><td>'+esc(h.wh)+'</td><td class="nw">'+esc(slmnShort(h.slmn))+'</td><td class="g">'+giftTxt(h.gifts)+'</td><td class="bl">'+h.bl.map(b=>esc(b.bill)+' ('+fmtDay(b.date)+' · '+b.q+')').join('<br>')+'</td><td class="n"><b>'+h.q+'</b></td></tr>').join('')+
+  '<tr class="tot"><td colspan="7">รวม '+T.shops+' ร้าน · '+T.bills+' บิล</td><td class="n">'+T.q+'</td></tr></tbody></table>'+
   '<div class="sign"><div><i></i>ผู้จัดทำ<br>วันที่ ........../........../..........</div><div><i></i>ผู้ตรวจสอบ<br>วันที่ ........../........../..........</div></div>'+
-  '<div class="ft">อนุมัติ = รูปของแถมตรงกับยอดแถมในบิล · ตรวจสอบก่อน = รูปไม่ครบ/ไม่ตรง · ยังไม่มีรูป = sale data แถมแล้วแต่ยังไม่มีรูปส่งมา</div></body></html>'}
+  '<div class="ft">นับเฉพาะบิลใน sale data ที่แถมของแถมโปรถ่ายรูป และซื้อถึงเงื่อนไขโปร (ช่วงโปร · คลัง · จำนวน) · จำนวนแถมไม่เกินสิทธิ์ตามโปร</div></body></html>'}
 async function drPrint(){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
   const d=f.contentDocument;d.open();d.write(drPrintHtml());d.close();await sleep(400);try{await d.fonts.ready}catch(e){}
   const t=document.title;document.title=d.title;f.contentWindow.focus();f.contentWindow.print();document.title=t;setTimeout(()=>f.remove(),60000)}
