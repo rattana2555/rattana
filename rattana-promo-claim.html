@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v2.6</title>
+<title>Rattana เคลมรูปโปร v2.7</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -122,6 +122,10 @@ tr.free td{color:var(--ok);font-weight:600}
 .dt{margin-top:10px;max-height:300px;overflow:auto}.dt th{position:sticky;top:0;z-index:1}.dt td small{color:var(--mut)}.dt .dz{color:#c3c9d6}
 .drbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}
 .shop2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}@media(max-width:720px){.shop2{grid-template-columns:1fr}}
+.cqbox{margin-top:8px}.cqsum{font-size:13px;background:#eef6ff;border:1px solid #cfe0f5;border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.cqf{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#fffbef;border:1px solid #ecdcae;border-radius:10px;padding:10px}
+.cqh{width:100%;font-weight:700;font-size:13px;color:var(--navy)}.cq{display:flex;flex-direction:column;font-size:12px;color:var(--mut)}
+.cq input{width:74px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:14px}
 .drbar label{font-size:13.5px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:6px}
 .drbar input[type=date]{padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
 .dtot td{background:#faf6ea;font-weight:700}.dr{cursor:pointer}.dr:hover td{background:#f7f8fb}.dr.on td{background:var(--warnbg)}
@@ -146,13 +150,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.6</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.7</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.6</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.7</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -177,7 +181,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='2.6';
+const VERSION='2.7';
 const CFG={
   dmanId:'1QIrFceoA-NdmSJjioubr0KQzmHTqy52ZnspnlRJyybM', dmanGid:0,
   dsdcId:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0', dsdcSheet:'DS_DC',
@@ -239,7 +243,11 @@ function parseCsv(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length
   if(f||row.length){row.push(f);out.push(row)}return out}
 function objs(t){const a=parseCsv(t);const h=(a.shift()||[]).map(s=>s.trim());return a.filter(r=>r.some(x=>x.trim())).map(r=>{const o={};h.forEach((k,i)=>{if(k)o[k]=(r[i]||'').trim()});return o})}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const compOf=r=>({p:String(r['รูปชดเชย สินค้า']||'').split(/\s+/).map(driveId).filter(Boolean),b:String(r['รูปชดเชย บิล']||'').split(/\s+/).map(driveId).filter(Boolean)});
+const compOf=r=>({p:String(r['รูปชดเชย สินค้า']||'').split(/\s+/).map(driveId).filter(Boolean),b:String(r['รูปชดเชย บิล']||'').split(/\s+/).map(driveId).filter(Boolean),s:qtyParse(r['ชดเชย ซื้อ'],SALE),g:qtyParse(r['ชดเชย แถม'],GIFT)});
+/* จำนวนชดเชย เก็บในชีทเป็นข้อความอ่านง่าย "ChC 620:2, ChCB 490:1" · รับเฉพาะรหัสที่อยู่ในฟอร์ม */
+function qtyParse(t,keys){const o={};String(t||'').split(/[,\n·]/).forEach(x=>{const m=x.trim().match(/^(.+?)\s*[:=]\s*(\d+(?:\.\d+)?)$/);if(m&&keys.includes(m[1].trim()))o[m[1].trim()]=+m[2]});return o}
+const qtyText=o=>Object.entries(o).filter(([,v])=>v>0).map(([k,v])=>k+':'+v).join(', ');
+const qtySum=o=>Object.values(o||{}).reduce((t,v)=>t+(+v||0),0);
 const driveId=u=>((u||'').match(/\/d\/([\w-]+)/)||(u||'').match(/id=([\w-]+)/)||[])[1]||'';
 const thumb=(id,w)=>'https://lh3.googleusercontent.com/d/'+id+'=w'+(w||600);
 function dmanDate(s){const m=(s||'').match(/(\d+)\/(\d+)\/(\d{4}),?\s*(\d+):(\d+)/);return m?new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]):null}
@@ -399,6 +407,10 @@ function analyse(r){
   const names=new Set(a.giftLines.filter(l=>l.cnt).map(l=>nName(l.sku)));if(P&&P.gift)names.add(nName(P.gift));
   const G=GSUM[r.bill];a.sum=G?Object.keys(G).reduce((s,k)=>s+(names.has(k)?G[k]:0),0):null;
   a.ref=a.sum!=null?a.sum:a.got;a.refSrc=a.sum!=null?'ยอดรวมแถม':'แถมตามบิล';
+  // 🔁 ชดเชย (แอดมินกรอก) บวกเพิ่มกับของจริง: ซื้อ/แถมในฟอร์ม + ยอดแถมที่ต้องเห็นในรูป
+  const C=r.comp||{};a.compS=C.s||{};a.compG=C.g||{};a.compGQ=qtySum(a.compG);
+  Object.entries(a.compS).forEach(([k,v])=>a.sale[k]=(a.sale[k]||0)+v);Object.entries(a.compG).forEach(([k,v])=>a.gift[k]=(a.gift[k]||0)+v);
+  if(a.compGQ){a.ref+=a.compGQ;a.refSrc+=' + ชดเชย '+a.compGQ}
   const R=REC[r.bill],d=DRAFT[r.bill];
   a.rec=R||null;
   a.pc=d&&d.pc!==''&&d.pc!=null?+d.pc:null;      // ลงจำนวนแล้วแต่ยังไม่กดบันทึก
@@ -611,12 +623,25 @@ function compBlock(r){const n=compN(r),admin=!!USER;   // ทุก Role ที�
   const busy=COMP_BUSY===r.bill,tile=(k,id,lab)=>'<div>'+phHtml(lab,id)+(admin?'<button class="b-ghost cx" '+(busy?'disabled ':'')+'onclick="compRemove(\''+r.bill+'\',\''+k+'\',\''+id+'\')">🗑 เอารูปนี้ออก</button>':'')+'</div>';
   const add=admin?(busy?'<span class="pill p-mut">⏳ '+esc(COMP_MSG)+'</span>':'<button class="b-ghost" onclick="compPick(\''+r.bill+'\',\'p\')">➕ รูปตั้งกอง</button><button class="b-ghost" onclick="compPick(\''+r.bill+'\',\'b\')">➕ รูปบิล</button>'):'';
   const ids=r.comp||{p:[],b:[]};
-  return '<div class="comp"><div class="mh">🔁 รูปชดเชย'+(n?' '+n+' รูป':'')+' <small>นับรวมกับรอบนี้</small> '+add+'</div>'+(n?'<div class="mg">'+ids.p.map(id=>tile('p',id,'📦 ชดเชย · ตั้งกอง')).concat(ids.b.map(id=>tile('b',id,'🧾 ชดเชย · บิล'))).join('')+'</div>':'')+'</div>'}
-let COMP_MSG='';
+  const cs=(r.comp&&r.comp.s)||{},cg=(r.comp&&r.comp.g)||{},has=qtySum(cs)+qtySum(cg)>0,open=COMP_QTY===r.bill;
+  const qIn=(kind,k,v)=>'<label class="cq"><span>'+esc(k)+'</span><input type="number" min="0" step="1" inputmode="numeric" data-k="'+esc(k)+'" data-kind="'+kind+'" value="'+(v||'')+'"></label>';
+  const qty='<div class="cqbox">'+(has?'<div class="cqsum">➕ ชดเชยที่บวกเพิ่ม: '+(qtySum(cs)?'ซื้อ <b>'+esc(qtyText(cs))+'</b>':'')+(qtySum(cs)&&qtySum(cg)?' · ':'')+(qtySum(cg)?'แถม <b>'+esc(qtyText(cg))+'</b>':'')+'</div>':'')+
+    (admin&&!busy?(open?'<div class="cqf" id="cq_'+bid(r.bill)+'"><div class="cqh">ซื้อ (ลัง)</div>'+SALE.map(k=>qIn('s',k,cs[k])).join('')+'<div class="cqh">แถม (ชิ้น)</div>'+GIFT.map(k=>qIn('g',k,cg[k])).join('')+
+      '<div style="width:100%;display:flex;gap:8px;margin-top:6px"><button class="b-ok" onclick="compQtySave(\''+r.bill+'\')">💾 บันทึกจำนวนชดเชย</button><button class="b-ghost" onclick="COMP_QTY=\'\';render()">ยกเลิก</button></div></div>':
+      '<button class="b-ghost" onclick="COMP_QTY=\''+r.bill+'\';render()">✏️ '+(has?'แก้':'กรอก')+'จำนวนซื้อ/แถมชดเชย</button>'):'')+'</div>';
+  return '<div class="comp"><div class="mh">🔁 รูปชดเชย'+(n?' '+n+' รูป':'')+' <small>นับรวมกับรอบนี้</small> '+add+'</div>'+qty+(n?'<div class="mg">'+ids.p.map(id=>tile('p',id,'📦 ชดเชย · ตั้งกอง')).concat(ids.b.map(id=>tile('b',id,'🧾 ชดเชย · บิล'))).join('')+'</div>':'')+'</div>'}
+let COMP_MSG='',COMP_QTY='';
+/* บันทึกจำนวนซื้อ/แถมชดเชย → ชีท D-MAN คอลัมน์ ชดเชย ซื้อ / ชดเชย แถม (เขียนทับทั้งช่อง) แล้วอ่านกลับมาเช็ค */
+async function compQtySave(bill){const box=document.getElementById('cq_'+bid(bill));if(!box||COMP_BUSY)return;const o={s:{},g:{}};
+  box.querySelectorAll('input[data-k]').forEach(i=>{const v=Math.max(0,Math.round(+i.value||0));if(v)o[i.dataset.kind][i.dataset.k]=v});
+  const st=qtyText(o.s),gt=qtyText(o.g);COMP_BUSY=bill;COMP_MSG='กำลังบันทึกจำนวน';COMP_QTY='';render();let ok=false;
+  try{await fetch(CFG.GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'compQty',email:USER.email,checker:CHECKER,bill,s:st,g:gt})});
+    ok=await compWait(bill,c=>qtyText(c.s)===st&&qtyText(c.g)===gt)}catch(e){console.warn(e)}
+  COMP_BUSY='';recalc();toast(ok?'✅ บันทึกจำนวนชดเชยแล้ว':'⚠️ ยังไม่ขึ้นชีท ลองกดโหลดข้อมูลแล้วดูอีกครั้ง')}
 function compPick(bill,kind){if(!USER)return;COMP_PICK={bill,kind};const f=document.getElementById('compFile');f.value='';f.click()}
 function compShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('อ่านรูปไม่ได้'))};im.src=u})}
 async function compSheet(bill){const D=objs(await fetchT('https://docs.google.com/spreadsheets/d/'+CFG.dmanId+'/export?format=csv&gid='+CFG.dmanGid+'&t='+Date.now(),30000));const r=D.find(x=>x['เลขบิล']===bill);return r?compOf(r):null}
-const compApply=(bill,c)=>{ROWS.filter(r=>r.bill===bill).forEach(r=>r.comp=c)};
+const compApply=(bill,c)=>{ROWS.filter(r=>r.bill===bill).forEach(r=>{r.comp=c;AN[r.bill]=analyse(r)})};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function compWait(bill,test){for(const w of [2500,4000,6000,9000]){await sleep(w);try{const c=await compSheet(bill);if(c&&test(c)){compApply(bill,c);return true}}catch(e){}}return false}
 async function compFiles(input){const P=COMP_PICK,files=[...input.files];if(!P||!files.length||COMP_BUSY)return;COMP_BUSY=P.bill;PIC_OPEN.add(P.bill);let okN=0,failN=0;
@@ -629,20 +654,25 @@ async function compRemove(bill,kind,id){if(!USER||COMP_BUSY||!confirm('เอา
   try{await fetch(CFG.GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'compRemove',email:USER.email,bill,kind,id})});ok=await compWait(bill,c=>!c[kind].includes(id))}catch(e){console.warn(e)}
   COMP_BUSY='';render();toast(ok?'เอารูปออกแล้ว':'⚠️ ยังเอาออกไม่สำเร็จ ลองใหม่อีกครั้ง')}
 /* ➕ เพิ่มบิลเอง — ร้านที่ sale data บอกว่าแถมแล้วแต่ยังไม่มีรูปในชีท D-MAN · คนในแอปอัปรูปให้เอง → .gs addBill ต่อแถวใหม่ท้ายชีท */
-let ADD={bill:'',q:'',p:[],b:[],busy:'',kind:''};
+let ADD={bill:'',day:'',p:[],b:[],busy:'',kind:''};
 function addList(){const m=document.getElementById('selMonth').value;const photo=new Set(ROWS.map(r=>r.bill));
   return SG.filter(g=>ym(g.date)===m&&(WH==='all'||g.wh===WH)&&!photo.has(g.bill))}
-function addOpen(bill){if(!USER)return;ADD={bill:bill||'',q:'',p:[],b:[],busy:'',kind:''};document.getElementById('addDlg').style.display='flex';addRender()}
+function addOpen(bill){if(!USER)return;const g0=bill&&addList().find(x=>x.bill===bill);ADD={bill:bill||'',day:g0?dayKey(g0.date):'',p:[],b:[],busy:'',kind:''};document.getElementById('addDlg').style.display='flex';addRender()}
 function addClose(){if(ADD.busy)return;document.getElementById('addDlg').style.display='none'}
-function addRender(){const L=addList(),q=ADD.q.trim().toLowerCase(),g=L.find(x=>x.bill===ADD.bill);
-  const opts=L.filter(x=>!q||(x.shop+' '+x.code+' '+x.bill).toLowerCase().includes(q));
+function addRender(){const L=addList(),g=L.find(x=>x.bill===ADD.bill);
+  // วันที่บิล (ใหม่สุดก่อน) · เลือกวันแล้วค่อยเลือกร้านของวันนั้น · ทุกอย่างมาจาก sale data ไม่มีช่องให้พิมพ์
+  const days={};L.forEach(x=>{const k=dayKey(x.date);(days[k]=days[k]||[]).push(x)});const dk=Object.keys(days).sort().reverse();
+  if(ADD.day&&!days[ADD.day])ADD.day='';
+  const opts=ADD.day?days[ADD.day]:[],dShops=new Set(opts.map(x=>x.code||x.shop)).size,dQ=opts.reduce((t,x)=>t+x.qty,0);
   const th=(k,arr)=>'<div class="thumbs">'+arr.map((u,i)=>'<div><img src="data:image/jpeg;base64,'+u+'"><button '+(ADD.busy?'disabled ':'')+'onclick="addDel(\''+k+'\','+i+')">✕</button></div>').join('')+'</div>';
-  const can=g&&ADD.p.length&&ADD.b.length&&!ADD.busy;
+  const can=g&&ADD.p.length&&ADD.b.length&&!ADD.busy,dis=ADD.busy?' disabled':'';
   document.getElementById('addBox').innerHTML='<h3>➕ เพิ่มบิลเอง</h3>'+
-    '<div style="font-size:13px;color:var(--mut)">เลือกได้เฉพาะร้านที่ sale data บอกว่า <b>แถมแล้ว แต่ยังไม่มีรูปในระบบ</b> ('+L.length+' บิล · เดือนนี้'+(WH==='all'?'':' · คลัง '+WH)+')</div>'+
-    '<label class="l">ค้นหาร้าน / รหัส / เลขบิล</label><input type="text" id="addQ" value="'+esc(ADD.q)+'" oninput="ADD.q=this.value;addRender();const e=document.getElementById(\'addQ\');e.focus();e.setSelectionRange(e.value.length,e.value.length)" '+(ADD.busy?'disabled':'')+'>'+
-    '<label class="l">ร้าน</label><select onchange="ADD.bill=this.value;addRender()" '+(ADD.busy?'disabled':'')+'><option value="">— เลือกร้าน ('+opts.length+') —</option>'+
-      opts.map(x=>'<option value="'+esc(x.bill)+'"'+(x.bill===ADD.bill?' selected':'')+'>'+esc(x.shop)+' · '+(x.date?fmtDay(x.date):'')+' · '+esc(x.bill)+' · แถม '+x.qty+'</option>').join('')+'</select>'+
+    '<div style="font-size:13px;color:var(--mut)">เลือกได้เฉพาะร้านที่ sale data บอกว่า <b>แถมแล้ว แต่ยังไม่มีรูปในระบบ</b> · ข้อมูลร้าน/บิล/จำนวนแถม มาจากหลังบ้านทั้งหมด ไม่ต้องกรอกเอง</div>'+
+    '<label class="l">1. วันที่บิล</label><select onchange="ADD.day=this.value;ADD.bill=\'\';addRender()"'+dis+'><option value="">— เลือกวันที่ ('+dk.length+' วัน) —</option>'+
+      dk.map(k=>{const x=days[k];return '<option value="'+k+'"'+(k===ADD.day?' selected':'')+'>'+fmtDay(x[0].date)+' · ยังไม่มีรูป '+new Set(x.map(y=>y.code||y.shop)).size+' ร้าน</option>'}).join('')+'</select>'+
+    (ADD.day?'<div class="note" style="margin:8px 0 0">📅 วันที่ <b>'+fmtDay(opts[0].date)+'</b> ยังไม่มีรูป <b>'+dShops+' ร้าน</b> · '+opts.length+' บิล · แถมรวม <b>'+dQ+'</b> ชิ้น'+(WH==='all'?'':' · คลัง '+esc(WH))+'</div>'+
+      '<label class="l">2. ร้าน</label><select onchange="ADD.bill=this.value;addRender()"'+dis+'><option value="">— เลือกร้าน ('+opts.length+') —</option>'+
+      opts.map(x=>'<option value="'+esc(x.bill)+'"'+(x.bill===ADD.bill?' selected':'')+'>'+esc(x.shop)+' · '+esc(x.bill)+' · แถม '+x.qty+'</option>').join('')+'</select>':'')+
     (g?'<div class="info">🏪 <b>'+esc(g.shop)+'</b> <small>('+esc(g.code)+')</small><br>🧾 บิล <b>'+esc(g.bill)+'</b> · '+(g.date?fmtDay(g.date):'')+' · คลัง '+esc(g.wh)+' · เซลล์ '+esc(g.slmn||'-')+(driverOf(g)?' · ขนส่ง '+esc(driverOf(g)):'')+
       '<br>🎁 ของแถมที่ต้องเห็นในรูป <b class="q">'+g.qty+'</b> ชิ้น'+(g.promo?'<br><small>โปร: '+esc(g.promo)+'</small>':'')+'</div>':'')+
     '<label class="l">📦 รูปตั้งกอง (สินค้า + ของแถม) <small style="font-weight:400">1 รูป</small></label>'+(ADD.p.length?th('p',ADD.p):'<div class="pick" onclick="addPick(\'p\')">📷 เลือกรูปตั้งกอง</div>')+

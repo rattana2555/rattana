@@ -1,5 +1,5 @@
 /**
- * เคลมรูปโปร — หลังบ้าน v1.3 (LIVE — bound script 1CHHhZRP…)
+ * เคลมรูปโปร — หลังบ้าน v1.4 (LIVE — bound script 1CHHhZRP…)
  * วางเป็น Apps Script ที่ผูกกับชีท "D-MAN — รูปโปร (รัตนไพบูลย์)" (ส่วนขยาย → Apps Script)
  * หน้าที่เดียว: รับผลตรวจจากแอป แล้วเขียนต่อท้ายแถวของบิลนั้นในแท็บ รูปโปร ตั้งแต่คอลัมน์ N
  *   N ผลตรวจ (อนุมัติ / ตรวจสอบก่อน) | O ผู้ตรวจ (คนกด) | P เหตุผล | Q แถมตามบิล (DS DC)
@@ -18,7 +18,7 @@ function doGet(e) {
   if (a === 'compCols') { const sh = sheet_(); return json_({ ok: true, cols: [COMP_COLS.p, COMP_COLS.b, COMP_BY].map(n => ({ name: n, col: colOf_(sh, n) })) }); }   // สร้างหัวคอลัมน์รูปชดเชยท้ายชีท (ซ้ำได้)
   if (a === 'drive') return json_({ ok: true, folder: compFolder_().getName() });   // เช็คสิทธิ์ Drive (ไม่แตะชีท)
   if (a === 'chk') return json_({ ok: true, allowed: userOk_(e.parameter.email) });   // ทดสอบสิทธิ์ (คืนแค่ true/false)
-  return json_({ ok: true, ver: '1.3' });
+  return json_({ ok: true, ver: '1.4' });
 }
 
 function doPost(e) {
@@ -31,6 +31,7 @@ function doPost(e) {
     if (d.action === 'save') return json_(saveRows_(d));
     if (d.action === 'undo') return json_(undo_(d.bill));
     if (d.action === 'addBill') return json_(addBill_(d));
+    if (d.action === 'compQty') return json_(compQty_(d));
     if (d.action === 'compUpload' || d.action === 'compRemove') {
       return json_(d.action === 'compUpload' ? compUpload_(d) : compRemove_(d));
     }
@@ -135,6 +136,19 @@ function compUpload_(d) {
   cell.setValue((old ? old + '\n' : '') + 'https://drive.google.com/file/d/' + file.getId() + '/view');
   sh.getRange(row, colOf_(sh, COMP_BY)).setValue(String(d.checker || d.email) + ' · ' + now);
   return { ok: true, id: file.getId() };
+}
+/* จำนวนซื้อ/แถมชดเชย (แอดมินกรอก) — ข้อความ "ChC 620:2, ChCB 490:1" · เขียนทับทั้งช่อง · ว่าง = ล้าง */
+const COMP_QTY = { s: 'ชดเชย ซื้อ', g: 'ชดเชย แถม' };
+function compQty_(d) {
+  const ok = v => /^[A-Za-z0-9 .:,]{0,300}$/.test(String(v || ''));
+  if (!ok(d.s) || !ok(d.g)) return { ok: false, err: 'bad request' };
+  const sh = sheet_(), row = billRow_(sh, d.bill);
+  if (!row) return { ok: false, err: 'bill not found' };
+  const now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd/M/yyyy, HH:mm:ss');
+  sh.getRange(row, colOf_(sh, COMP_QTY.s)).setNumberFormat('@').setValue(String(d.s || ''));
+  sh.getRange(row, colOf_(sh, COMP_QTY.g)).setNumberFormat('@').setValue(String(d.g || ''));
+  sh.getRange(row, colOf_(sh, COMP_BY)).setValue(String(d.checker || d.email) + ' · ' + now);
+  return { ok: true };
 }
 function compRemove_(d) {
   if (!COMP_COLS[d.kind] || !d.id) return { ok: false, err: 'bad request' };
