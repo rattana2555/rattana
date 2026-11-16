@@ -31,7 +31,7 @@ function doPost(e) {
     if (d.action === 'save') return json_(saveRows_(d));
     if (d.action === 'undo') return json_(undo_(d.bill));
     if (d.action === 'addBill') return json_(addBill_(d));
-    if (d.action === 'compQty') return json_(compQty_(d));
+    if (d.action === 'compBill') return json_(compBill_(d));
     if (d.action === 'compUpload' || d.action === 'compRemove') {
       return json_(d.action === 'compUpload' ? compUpload_(d) : compRemove_(d));
     }
@@ -137,18 +137,21 @@ function compUpload_(d) {
   sh.getRange(row, colOf_(sh, COMP_BY)).setValue(String(d.checker || d.email) + ' · ' + now);
   return { ok: true, id: file.getId() };
 }
-/* จำนวนซื้อ/แถมชดเชย (แอดมินกรอก) — ข้อความ "ChC 620:2, ChCB 490:1" · เขียนทับทั้งช่อง · ว่าง = ล้าง */
-const COMP_QTY = { s: 'ชดเชย ซื้อ', g: 'ชดเชย แถม' };
-function compQty_(d) {
-  const ok = v => /^[A-Za-z0-9 .:,]{0,300}$/.test(String(v || ''));
-  if (!ok(d.s) || !ok(d.g)) return { ok: false, err: 'bad request' };
+/* บิลชดเชย — เลขบิลอีกใบของร้านเดียวกัน (แอปเลือกจาก sale data) · ยอดซื้อ/แถมของบิลนั้นบวกเข้ากับรอบนี้ในแอป
+   คอลัมน์ บิลชดเชย (หลายใบ = ขึ้นบรรทัด) · on=true เพิ่ม / false เอาออก */
+function compBill_(d) {
+  const cb = String(d.cb || '').trim();
+  if (!/^[A-Z]{2,4}\d{4,7}\/\d{3,6}$/.test(cb) || cb === String(d.bill).trim()) return { ok: false, err: 'bad request' };
   const sh = sheet_(), row = billRow_(sh, d.bill);
   if (!row) return { ok: false, err: 'bill not found' };
+  if (d.on && billRow_(sh, cb)) return { ok: false, err: 'bill has own row' };   // บิลที่มีแถวรูปของตัวเองแล้ว ห้ามเอามาเป็นชดเชย
+  const cell = sh.getRange(row, colOf_(sh, 'บิลชดเชย'));
+  let list = String(cell.getValue() || '').split(/[\s,]+/).filter(Boolean).filter(x => x !== cb);
+  if (d.on) list.push(cb);
+  cell.setNumberFormat('@').setValue(list.join('\n'));
   const now = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'd/M/yyyy, HH:mm:ss');
-  sh.getRange(row, colOf_(sh, COMP_QTY.s)).setNumberFormat('@').setValue(String(d.s || ''));
-  sh.getRange(row, colOf_(sh, COMP_QTY.g)).setNumberFormat('@').setValue(String(d.g || ''));
   sh.getRange(row, colOf_(sh, COMP_BY)).setValue(String(d.checker || d.email) + ' · ' + now);
-  return { ok: true };
+  return { ok: true, bills: list };
 }
 function compRemove_(d) {
   if (!COMP_COLS[d.kind] || !d.id) return { ok: false, err: 'bad request' };
