@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v2.8</title>
+<title>Rattana เคลมรูปโปร v2.9</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -151,13 +151,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.8</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v2.9</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.8</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v2.9</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -182,7 +182,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='2.8';
+const VERSION='2.9';
 const CFG={
   dmanId:'1QIrFceoA-NdmSJjioubr0KQzmHTqy52ZnspnlRJyybM', dmanGid:0,
   dsdcId:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0', dsdcSheet:'DS_DC',
@@ -635,7 +635,10 @@ let COMP_MSG='',COMP_QTY='',CB_LIST={},CB_SEL='';
 function lineBuy(l){const m=String(l.unit||'').match(/^(.*?)x(\d+)\((\w+)\)/),u=m?m[1]:'',per=m?+m[2]:1;
   if(!(l.qty>0||l.ea>0))return '';if(m&&m[3]==='CS')return (l.qty||0)+' '+u;
   if(l.ea==null)return l.qty+' ลัง';const n=l.ea/(per||1);return (Number.isInteger(n)?n:+n.toFixed(2))+' '+(u||'ชิ้น')}
-function cbLines(lines){const L=lines.filter(l=>l.qty>0||l.ea>0||l.free>0);if(!L.length)return '<div style="font-size:12.5px;color:var(--mut)">ไม่มีรายการ</div>';
+/* เฉพาะสินค้าที่นับในฟอร์มถ่ายรูป: ซื้อ = ช้าง/ColdBrew/FDB (คอลัมน์ฟอร์ม) · แถม = ของแถมโปรถ่ายรูป — ชุดเดียวกับที่นับบิลหลัก */
+const promoGiftSet=()=>new Set(PROMOS.map(p=>nName(p.gift||'')).filter(Boolean));
+function cbRel(lines){const G=promoGiftSet();return lines.filter(l=>(skuKey(l.sku)&&(l.qty>0||l.ea>0))||(l.free>0&&G.has(nName(l.sku))))}
+function cbLines(lines){const L=cbRel(lines);if(!L.length)return '<div style="font-size:12.5px;color:var(--bad)">⚠️ บิลนี้ไม่มีสินค้าที่เข้าโปรถ่ายรูป</div>';
   return '<table class="cbt"><tr><th>สินค้า</th><th class="n">ซื้อ</th><th class="n">แถม</th></tr>'+L.map(l=>'<tr><td>'+esc(l.sku)+'</td><td class="n">'+esc(lineBuy(l))+'</td><td class="n">'+(l.free>0?'<b>'+l.free+'</b> ชิ้น':'')+'</td></tr>').join('')+'</table>'}
 /* บิลที่เลือกเป็นชดเชยได้ = บิลของร้านเดียวกันใน sale data ที่ไม่ใช่บิลนี้ · ไม่มีรูปในระบบ · ยังไม่ถูกผูกกับรอบอื่น */
 async function cbOpen(bill){const r=ROWS.find(x=>x.bill===bill);if(!r)return;COMP_QTY=bill;CB_SEL='';render();
@@ -657,7 +660,7 @@ function cbPicker(r){const S=CB_LIST[r.bill]||{};
   const L=S.list||[];if(!L.length)return head+'<div style="color:var(--mut)">ไม่พบบิลอื่นของร้านนี้ใน sale data (sale data มีแค่ช่วงวันล่าสุด)</div>'+foot;
   const sel=L.find(x=>x.bill===CB_SEL);
   return head+'<select style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit" onchange="CB_SEL=this.value;render()"><option value="">— เลือกเลขบิล ('+L.length+') —</option>'+
-    L.map(x=>{const fq=x.lines.reduce((t,l)=>t+l.free,0);return '<option value="'+esc(x.bill)+'"'+(x.bill===CB_SEL?' selected':'')+'>'+esc(x.date)+' · '+esc(x.bill)+' · '+x.lines.length+' รายการ'+(fq?' · แถม '+fq+' ชิ้น':'')+'</option>'}).join('')+'</select>'+
+    L.map(x=>{const R=cbRel(x.lines),G=promoGiftSet(),fq=R.filter(l=>l.free>0&&G.has(nName(l.sku))).reduce((t,l)=>t+l.free,0),cs=R.filter(l=>skuKey(l.sku)).reduce((t,l)=>t+(l.qty||0),0);return '<option value="'+esc(x.bill)+'"'+(x.bill===CB_SEL?' selected':'')+'>'+esc(x.date)+' · '+esc(x.bill)+(R.length?' · ซื้อ '+(+cs.toFixed(2))+' ลัง · แถม '+fq+' ชิ้น':' · ไม่มีสินค้าโปรถ่ายรูป')+'</option>'}).join('')+'</select>'+
     (sel?'<div style="width:100%"><div style="font-size:12.5px;color:var(--mut);margin:6px 0">ข้อมูลบิลจาก sale data — <b>เทียบกับรูปบิลชดเชยที่แนบด้วยตาก่อนกดใช้</b> (ระบบอ่านตัวเลขในรูปไม่ได้)</div>'+cbLines(sel.lines)+'</div>':'')+foot}
 /* ผูก/ยกเลิกบิลชดเชย → ชีท D-MAN คอลัมน์ บิลชดเชย แล้วอ่านกลับมาเช็ค */
 async function compBillSet(bill,cb,on){if(!USER||COMP_BUSY)return;if(!on&&!confirm('ยกเลิกบิลชดเชย '+cb+' ?'))return;
