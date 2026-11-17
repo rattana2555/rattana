@@ -183,6 +183,8 @@ tr.free td{color:var(--ok);font-weight:600}
 
 <script>
 const VERSION='2.9';
+/* 🧪 LAB = ไฟล์ชื่อ …-LAB.html หรือ ?lab — ทุกปุ่มไม่เขียนชีทจริง · ใช้ IndexedDB คนละก้อนกับแอปจริง */
+const LAB=/-LAB\.html$/i.test(location.pathname)||/[?&]lab\b/.test(location.search);
 const CFG={
   dmanId:'1QIrFceoA-NdmSJjioubr0KQzmHTqy52ZnspnlRJyybM', dmanGid:0,
   dsdcId:'1NO8sHyDxwHTRqgcLFCxq_g_Rr09lfe4gt_odwkIgiB0', dsdcSheet:'DS_DC',
@@ -258,7 +260,7 @@ function toast(t){const e=document.getElementById('toast');e.textContent=t;e.sty
 async function fetchT(url,ms){const c=new AbortController();const to=setTimeout(()=>c.abort(),ms||60000);try{const r=await fetch(url,{cache:'no-store',signal:c.signal});return await r.text()}finally{clearTimeout(to)}}
 
 /* ---------- IndexedDB (localStorage โดเมนนี้เต็ม) ---------- */
-function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('promoclaim',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open(LAB?'promoclaim_lab':'promoclaim',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function idbGet(k){try{const d=await idb();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}}
 async function idbSet(k,v){try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}}
 
@@ -445,7 +447,7 @@ async function saveAll(){
     REC[r.bill]=rec;delete DRAFT[r.bill];out.push(rec)});
   await idbSet('draft',DRAFT);
   const bad=out.filter(x=>!x.ok).length;
-  if(!CFG.GAS_URL){await idbSet('rec',REC);toast('💾 บันทึก '+out.length+' บิล · อนุมัติ '+(out.length-bad)+(bad?' · ตรวจสอบก่อน '+bad:''));recalc();return}
+  if(!CFG.GAS_URL||LAB){await idbSet('rec',REC);toast('💾 บันทึก '+out.length+' บิล · อนุมัติ '+(out.length-bad)+(bad?' · ตรวจสอบก่อน '+bad:''));recalc();return}
   out.forEach(x=>PENDING[x.bill]=x);await idbSet('rec',PENDING);recalc();
   await pushPending(out);
 }
@@ -669,7 +671,7 @@ async function compBillSet(bill,cb,on){if(!USER||COMP_BUSY)return;if(!on&&!confi
   try{await fetch(CFG.GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'compBill',email:USER.email,checker:CHECKER,bill,cb,on:!!on})});
     ok=await compWait(bill,c=>c.bills.includes(cb)===!!on)}catch(e){console.warn(e)}
   COMP_BUSY='';delete CB_LIST[bill];recalc();toast(ok?(on?'✅ ผูกบิลชดเชยแล้ว ยอดบวกเข้ารอบนี้แล้ว':'ยกเลิกบิลชดเชยแล้ว'):'⚠️ ยังไม่ขึ้นชีท ลองกดโหลดข้อมูลแล้วดูอีกครั้ง')}
-function compPick(bill,kind){if(!USER)return;COMP_PICK={bill,kind};const f=document.getElementById('compFile');f.value='';f.click()}
+function compPick(bill,kind){if(!USER)return;if(LAB){toast('🧪 LAB: ไม่อัปรูปขึ้น Drive จริง');return}COMP_PICK={bill,kind};const f=document.getElementById('compFile');f.value='';f.click()}
 function compShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('อ่านรูปไม่ได้'))};im.src=u})}
 async function compSheet(bill){const D=objs(await fetchT('https://docs.google.com/spreadsheets/d/'+CFG.dmanId+'/export?format=csv&gid='+CFG.dmanGid+'&t='+Date.now(),30000));const r=D.find(x=>x['เลขบิล']===bill);return r?compOf(r):null}
 const compApply=(bill,c)=>{ROWS.filter(r=>r.bill===bill).forEach(r=>{r.comp=c;AN[r.bill]=analyse(r)})};
@@ -715,6 +717,9 @@ async function addFiles(input){const k=ADD.kind,files=[...input.files];if(!files
   for(const f of files){try{const d=await compShrink(f);if(k==='p')ADD.p=[d];else if(ADD.b.length<4)ADD.b.push(d)}catch(e){toast('อ่านรูปไม่ได้')}}addRender()}
 function addDel(k,i){if(ADD.busy)return;ADD[k].splice(i,1);addRender()}
 async function addSave(){const g=addList().find(x=>x.bill===ADD.bill);if(!g||!ADD.p.length||!ADD.b.length||ADD.busy)return;
+  if(LAB){   // ทดลอง: เพิ่มแถวในเครื่องอย่างเดียว ไม่ส่งหลังบ้าน
+    const k=KUM[g.bill]||{};ROWS.push({ts:new Date(),ctrl:k.ctrl||'',bill:g.bill,code:g.code,shop:g.shop,wh:g.wh,driver:driverOf(g),promo:g.promo||'',pPic:'',bPic:'',extra:[],by:CHECKER+' (เพิ่มเองในแอป)',comp:{p:[],b:[],bills:[]}});
+    document.getElementById('addDlg').style.display='none';toast('🧪 LAB: เพิ่มบิล '+g.bill+' (ในเครื่องเท่านั้น)');recalc();goBill(g.bill);return}
   ADD.busy='กำลังส่งรูป '+(ADD.p.length+ADD.b.length)+' รูป…';addRender();let ok=false;
   try{const k=KUM[g.bill]||{};
     await fetch(CFG.GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'addBill',email:USER.email,checker:CHECKER,bill:g.bill,code:g.code,shop:g.shop,wh:g.wh,
@@ -943,6 +948,18 @@ function dismissUpdate(){updDismissed=NEW_VER;document.getElementById('updBar').
 setTimeout(checkUpdate,4000);setInterval(checkUpdate,5*60*1000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 boot();
+/* 🧪 LAB: ดักคำสั่งเขียนหลังบ้าน → เก็บในเครื่อง · อ่านกลับจากของในเครื่องแทนชีท */
+if(LAB){const LABST={},_f=window.fetch;
+  document.title='🧪 LAB '+document.title;
+  const bar=document.createElement('div');bar.textContent='🧪 LAB ทดลอง — กดอะไรก็ไม่บันทึกลงชีทจริง (ข้อมูลที่โหลดมาเป็นของจริง)';
+  bar.style.cssText='position:sticky;top:0;z-index:60;background:#ffd84d;color:#3a2d00;font:700 14px Sarabun,sans-serif;text-align:center;padding:7px 10px';
+  document.body.prepend(bar);
+  window.fetch=(u,o)=>{if(String(u).startsWith(CFG.GAS_URL)&&o&&o.method==='POST'){try{const d=JSON.parse(o.body);
+      if(d.action==='compBill'){const r=ROWS.find(x=>x.bill===d.bill);const st=LABST[d.bill]=LABST[d.bill]||{bills:(r?r.comp.bills:[]).slice()};
+        st.bills=st.bills.filter(x=>x!==d.cb);if(d.on)st.bills.push(d.cb)}}catch(e){}
+      return Promise.resolve(new Response(''))}return _f(u,o)};
+  compSheet=async bill=>{const r=ROWS.find(x=>x.bill===bill);if(!r)return null;return Object.assign({},r.comp,LABST[bill]||{})};
+}
 </script>
 </body>
 </html>
