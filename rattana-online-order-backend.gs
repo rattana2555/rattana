@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.75: 📣 สรุป "ร้าน · ยอด · SKU" ย้ายเข้าการ์ด = หัวเรื่อง embed (ไม่มีข้อความแยกแล้ว) · ORDER ROO · คลัง = author
  *   v2.74: 📣 แจ้งเตือน Discord ORDER ROO บรรทัดแรก = สรุป "ชื่อร้าน · ยอด บาท · N SKU" (content ก่อน embed) — Surat 18/11
  *   v2.73: 📒 บันทึกทุกการเตือนลงแท็บ "ประวัติเตือน" (ลืมยืนยัน 18:00 + ถึงรอบสั่ง 08:00) ไว้วัดผลใน ROO Insight
  *          1 แถว/การส่ง: วันที่|เวลา|ประเภท|รหัสร้าน|ชื่อร้าน|ช่องทาง|orderId|ผลส่ง(HTTP) · ไม่เก็บ User ID · เขียนไม่ได้ = ข้าม ไม่กระทบการส่ง
@@ -616,7 +617,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.74-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.75-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1542,7 +1543,9 @@ function pushDiscordOrder(d){
   if (d.note)  lines.push('**หมายเหตุ :** ' + d.note);
   lines.push('**การรับสินค้า :** ' + deliverTxt);
   var embed = {
-    title: '🛒 ORDER ROO' + (hook.wh ? (' · ' + hook.wh) : '') + '🛒',   // v1.33: เห็นคลังตั้งแต่หัวข้อ
+    /* 📣 v2.75 (Surat 18/11: "เอามันเข้าไปในการ์ด") — สรุปเป็นหัวเรื่องการ์ด (แจ้งเตือนมือถือดึงหัวเรื่องมาก่อน) · ป้าย ORDER ROO · คลัง ย้ายไปบรรทัดเล็กด้านบน (author) */
+    author: { name: '🛒 ORDER ROO' + (hook.wh ? (' · ' + hook.wh) : '') },
+    title: summary.length > 250 ? summary.slice(0, 247) + '...' : summary,
     description: lines.join('\n'),
     color: 0x0d1b3e
   };
@@ -1553,7 +1556,7 @@ function pushDiscordOrder(d){
     method:'post', contentType:'application/json',
     /* ⭐ v1.35: ล็อกชื่อผู้ส่ง — webhook ใหม่ Discord ตั้งชื่อสุ่มให้ (เช่น "Spidey Bot")
        ไม่กำหนดไว้ = แต่ละห้องขึ้นชื่อคนละอย่าง ดูเหมือนคนละระบบ */
-    payload: JSON.stringify({ username:'Roo', content: summary, embeds:[ embed ], allowed_mentions:{ parse:[] } }), muteHttpExceptions:true
+    payload: JSON.stringify({ username:'Roo', embeds:[ embed ], allowed_mentions:{ parse:[] } }), muteHttpExceptions:true
   });
 }
 
