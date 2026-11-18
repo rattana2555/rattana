@@ -1,5 +1,8 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.74: 📣 แจ้งเตือน Discord ORDER ROO บรรทัดแรก = สรุป "ชื่อร้าน · ยอด บาท · N SKU" (content ก่อน embed) — Surat 18/11
+ *   v2.73: 📒 บันทึกทุกการเตือนลงแท็บ "ประวัติเตือน" (ลืมยืนยัน 18:00 + ถึงรอบสั่ง 08:00) ไว้วัดผลใน ROO Insight
+ *          1 แถว/การส่ง: วันที่|เวลา|ประเภท|รหัสร้าน|ชื่อร้าน|ช่องทาง|orderId|ผลส่ง(HTTP) · ไม่เก็บ User ID · เขียนไม่ได้ = ข้าม ไม่กระทบการส่ง
  *   v2.72: 🧟 ซิงก์ตะกร้าเข้าบิลที่ยืนยันไปแล้ว (>15 นาที) = ไม่เขียน (เจ้ลั้ง แพรกหนามแดง 06/11: เครื่องเก่าดันบิล 29/10 กลับมา 89 แถว)
  *   v2.69: ⏰ เตือนถึงรอบสั่ง เช็คทุก 5 นาที → ส่ง 08:00–08:05 (รายวันเดิม Google สุ่มในชั่วโมง) + ส่งต่อรอบหน้าถ้าเกิน 4.5 นาที
  *   v2.68: 📅 เตือน "ถึงรอบสั่งของแล้วน้า~" เช้าวันจด (Surat 21/10) — remindOrderRound + เมนู 🔌 ตั้งค่าแอป → 📅/🧪/⏰
@@ -340,11 +343,11 @@ var SPECIAL_SHEET_GID  = 1471115272;   // ชีท "ร้านทำราค
 var DATA_CENTER_GID    = 467187215;    // ชีท Data Center (map ชื่อเซลล์ → SLMN_CODE/SLMN_NAME ; รหัส ROO ขึ้นต้น "R")
 
 // ───── LINE Messaging API ─────  ⚠️ ใส่ token จริงกลับ
-var LINE_TOKEN = 'PASTE_LINE_MESSAGING_API_CHANNEL_ACCESS_TOKEN';
+var LINE_TOKEN = 'PASTE_LINE_TOKEN';
 
 // ───── Discord (แจ้งเตือน "เปิดร้านค้าใหม่") ─────  ⚠️ ใส่ URL จริงกลับ
-var DISCORD_WEBHOOK = 'PASTE_DISCORD_WEBHOOK_URL';
-var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER_URL';  // ห้องกลาง (order-roo-w1) — ใช้แจ้งเตือนระบบ (Supabase ล้ม ฯลฯ) + ด่านสุดท้ายถ้า W1 ไม่ได้ตั้ง
+var DISCORD_WEBHOOK = 'PASTE_DISCORD_WEBHOOK';
+var DISCORD_WEBHOOK_ORDER = 'PASTE_DISCORD_WEBHOOK_ORDER';  // ห้องกลาง (order-roo-w1) — ใช้แจ้งเตือนระบบ (Supabase ล้ม ฯลฯ) + ด่านสุดท้ายถ้า W1 ไม่ได้ตั้ง
 
 /* ⭐ v1.33 — แยกห้องแจ้งเตือนออเดอร์ "ตามคลัง"
    วิธีเอา URL: Discord → คลิกขวาที่ห้อง → แก้ไขช่อง → การผสานรวม (Integrations) → เว็บฮุค → เว็บฮุคใหม่ → คัดลอก URL เว็บฮุค
@@ -360,7 +363,7 @@ var DISCORD_WEBHOOK_ORDER_W4 = 'PASTE_DISCORD_WEBHOOK_ORDER_W4';   // #order-roo
 // SUPABASE_URL = Project URL (เช่น https://abcd.supabase.co)
 // SUPABASE_KEY = service_role key (Settings > API) — เก็บใน .gs เท่านั้น ห้ามใส่ในฝั่งเว็บ
 var SUPABASE_URL = 'https://ncmgqigufxmlgiqfisdf.supabase.co';
-var SUPABASE_KEY = 'PASTE_SERVICE_ROLE_KEY';
+var SUPABASE_KEY = 'PASTE_SUPABASE_KEY';
 // ✅ สวิตช์ Supabase — เปิดแล้ว (ต้องรัน SQL เตรียมตาราง+คอลัมน์ก่อน — ดู _SUPABASE-SETUP.sql):
 //   true  = mirror ชีทลง Supabase ทุกสถานะ (รออนุมัติ/อนุมัติ/ไม่อนุมัติ) · draft ในตะกร้าเข้าทันที · ร้านส่ง→roo_special_sales
 //   false = พฤติกรรมเดิม (roo_sales เฉพาะ "อนุมัติ" · ร้านส่งไม่เข้า Supabase)
@@ -613,7 +616,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.72-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.74-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1518,15 +1521,20 @@ function pushDiscordOrder(d){
   var _sellWh = sellWhFor_(d.salemanCode) || String(d.warehouse||'');
   var hook = discordOrderHook_(_shipWh);
   if(!hook.url || hook.url.indexOf('PASTE')>=0) return;   // ยังไม่ตั้ง webhook ห้องออเดอร์
-  var cnt = 0;
-  if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')==='อนุมัติ') cnt++; });   // นับเฉพาะรายการขายที่ "สั่งรอบนี้จริง" (อนุมัติ) — ไม่รวมของแถม/รออนุมัติ(ไม่ติ๊ก)/ยกเลิก
+  var cnt = 0, _sku = {};
+  if (Array.isArray(d.items)) d.items.forEach(function(it){ if (String(it.type||'ขาย')==='ขาย' && String(it.status||'')==='อนุมัติ'){ cnt++; _sku[String(it.name||it.barcode||'').trim()] = 1; } });
+  /* 📣 v2.74 (Surat 18/11: "ตอนเด้ง ให้เห็นชื่อร้าน ยอดขาย ยอด SKU ว่ากี่ตัว มาก่อนเลย รายละเอียดค่อยต่อท้าย")
+     แจ้งเตือนมือถือของ Discord โชว์ "content" ก่อน embed → ใส่สรุป 1 บรรทัดไว้ที่ content
+     SKU = จำนวนสินค้าไม่ซ้ำ (ชื่อเดียวกันคนละหน่วย = 1 ตัว) · นับเฉพาะรายการขายที่สั่งรอบนี้ (อนุมัติ) */
+  var skuCnt = Object.keys(_sku).length;
+  var summary = (d.customerName||'-') + ' · ' + numFmt(d.total||0) + ' บาท · ' + skuCnt + ' SKU';
   var deliver = String(d.deliver||'').trim();
   var deliverTxt = deliver ? ((/รับ/.test(deliver)?'🏠 ':'🚚 ') + deliver) : '-';
   var shipDay = ''; try { shipDay = shipDayForShop_(d.customerName); } catch(e){}   // วันส่งจากชีทลงทะเบียน (จับด้วยชื่อร้าน)
   var lines = [
     '**เลขที่ออเดอร์ :** ' + (d.orderId||'-'),
     '**ชื่อลูกค้า :** ' + (d.customerName||'-') + (d.phone?(' ('+d.phone+')'):''),
-    '**' + cnt + ' รายการ** • ' + numFmt(d.total||0) + ' บาท',
+    '**' + skuCnt + ' SKU** (' + cnt + ' รายการ) • ' + numFmt(d.total||0) + ' บาท',
     '**เซลล์ :** (' + (_sellWh||'-') + ') ' + (d.salemanName||'-'),
     '**คลังส่ง :** ' + (_shipWh||'-') + (_sellWh && _shipWh && _sellWh!==_shipWh ? '  ⟵ คนละคลังกับเซลล์' : '')
   ];
@@ -1545,7 +1553,7 @@ function pushDiscordOrder(d){
     method:'post', contentType:'application/json',
     /* ⭐ v1.35: ล็อกชื่อผู้ส่ง — webhook ใหม่ Discord ตั้งชื่อสุ่มให้ (เช่น "Spidey Bot")
        ไม่กำหนดไว้ = แต่ละห้องขึ้นชื่อคนละอย่าง ดูเหมือนคนละระบบ */
-    payload: JSON.stringify({ username:'Roo', embeds:[ embed ] }), muteHttpExceptions:true
+    payload: JSON.stringify({ username:'Roo', content: summary, embeds:[ embed ], allowed_mentions:{ parse:[] } }), muteHttpExceptions:true
   });
 }
 
@@ -8635,11 +8643,11 @@ function specialPendingToday_(today){
   var sh = specialOrderSheet_(ss); if(!sh) return res;
   var headers = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
   function col(n){ for(var i=0;i<headers.length;i++){ if(normHead(headers[i])===normHead(n)) return i; } return -1; }
-  var uidC=col('email'), routeC=col('ชื่อรูท'), oidC=col('orderId'), stC=col('สถานะอนุมัติ'), typeC=col('รูปแบบ'), shopC=col('ชื่อร้าน');
+  var uidC=col('email'), routeC=col('ชื่อรูท'), oidC=col('orderId'), stC=col('สถานะอนุมัติ'), typeC=col('รูปแบบ'), shopC=col('ชื่อร้าน'), codeC=col('รหัสร้าน');
   if(uidC<0||routeC<0||oidC<0||stC<0) return res;
   var last=sh.getLastRow(); if(last<2) return res;
   var data=sh.getRange(2,1,last-1,headers.length).getValues();
-  var best={};   // uid -> orderId ใหม่สุด (ที่ชื่อรูท=วันนี้)
+  var best={};   // uid -> orderId ใหม่สุด (ที่ชื่อรูท=วันนี้) · code = รหัสร้าน (📒 v2.73 ใช้ลงประวัติเตือน)
   for(var r=0;r<data.length;r++){
     if(String(data[r][stC]||'').trim()!=='รออนุมัติ') continue;
     if(typeC>=0 && String(data[r][typeC]).trim()==='แถม') continue;
@@ -8647,9 +8655,9 @@ function specialPendingToday_(today){
     var uid=String(data[r][uidC]||'').trim(); if(!uid) continue;
     var oid=String(data[r][oidC]||'').trim();
     var shop=shopC>=0?String(data[r][shopC]||'').trim():'';
-    if(!best[uid] || oid>best[uid].oid) best[uid]={oid:oid, shop:shop};
+    if(!best[uid] || oid>best[uid].oid) best[uid]={oid:oid, shop:shop, code:codeC>=0?String(data[r][codeC]||'').trim().replace(/\.0$/,''):''};
   }
-  for(var u in best) res.push({uid:u, oid:best[u].oid, shop:best[u].shop});
+  for(var u in best) res.push({uid:u, oid:best[u].oid, shop:best[u].shop, code:best[u].code});
   return res;
 }
 function remindUnconfirmedOrders(){
@@ -8658,8 +8666,9 @@ function remindUnconfirmedOrders(){
   var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var reg = getSheetByGid(ss, REG_SHEET_GID); if(!reg) return;
   var H = reg.getRange(1,1,1,reg.getLastColumn()).getValues()[0].map(function(h){ return String(h).trim(); });
-  var nameC=H.indexOf('ชื่อ / ร้านค้า'), uidC=H.indexOf('User ID'), dayC=H.indexOf('วันจด');
+  var nameC=H.indexOf('ชื่อ / ร้านค้า'), uidC=H.indexOf('User ID'), dayC=H.indexOf('วันจด'), codeC=H.indexOf('รหัสร้าน');
   if(nameC<0||uidC<0||dayC<0) return;          // ไม่มีคอลัมน์ที่ต้องใช้
+  var log=[];                                   // 📒 v2.73 ประวัติเตือน
   var last=reg.getLastRow(); if(last<2) return;
   var rows=reg.getRange(2,1,last-1,reg.getLastColumn()).getValues();
   var pending=pendingByShop_();                 // ชื่อร้าน → orderId ค้าง
@@ -8673,15 +8682,20 @@ function remindUnconfirmedOrders(){
     if(!oid) continue;                                  // ไม่มีออเดอร์ค้าง → ไม่เตือน
     var rkey='reminded_'+oid;
     if(_remindDone_(props,rkey)) continue;              // เตือนออเดอร์นี้ไปแล้ว (ครั้งเดียว)
-    try{ pushLineRemind_(uid); }catch(e){}              // ร้านเดียวส่งไม่ผ่าน ต้องไม่ทำให้ร้านที่เหลือไม่ได้เตือน
+    var st='error';
+    try{ st=pushLineRemind_(uid); }catch(e){}           // ร้านเดียวส่งไม่ผ่าน ต้องไม่ทำให้ร้านที่เหลือไม่ได้เตือน
     _remindMark_(props,rkey);
+    log.push(remindLogRow_('ลืมยืนยัน 18:00', codeC>=0?rows[i][codeC]:'', shop, 'ทั่วไป', oid, st));
   }
   // ── ร้านส่ง (ร้านทำราคาพิเศษ): เตือนตาม "ชื่อรูท" (วันรอบรถ) ในชีท Order ร้านส่ง ──
   try { specialPendingToday_(today).forEach(function(s){
     var rk='reminded_'+s.oid; if(_remindDone_(props,rk)) return;
-    try{ pushLineRemind_(s.uid); }catch(e){}
+    var st='error';
+    try{ st=pushLineRemind_(s.uid); }catch(e){}
     _remindMark_(props,rk);
+    log.push(remindLogRow_('ลืมยืนยัน 18:00', s.code, s.shop, 'ร้านส่ง', s.oid, st));
   }); } catch(e){}
+  remindLogFlush_(log);
   try{ _pruneRemindedFlags_(props); }catch(e){}         // ล้าง flag เก่าอัตโนมัติ กัน properties เต็ม
 }
 
@@ -8732,6 +8746,33 @@ function pushLineRemind_(uid){
   });
   /* 💬 v2.65: การ์ดเตือนลืมยืนยัน → ส่งสำเนาเข้า One Chat ด้วย (เฉพาะที่ LINE ตอบ 200 · ไม่ได้ตั้งค่า = ไม่ส่ง) */
   try{ if(_rr && _rr.getResponseCode()===200) sendCardToRTN_(uid, msg.messages[0], _rr.getContentText()); }catch(e){}
+  return _rr ? _rr.getResponseCode() : 0;             /* 📒 v2.73 คืน HTTP code ไว้ลงประวัติเตือน */
+}
+
+/* 📒 v2.73 — ประวัติการเตือน (แท็บ "ประวัติเตือน" ในไฟล์ ROO)
+   ทำไม: เดิมรู้แค่ flag reminded_/rr_sent_ ใน ScriptProperties (ลบทิ้ง 7–30 วัน) → วัดไม่ได้ว่าร้านที่ได้เตือนกลับมาสั่งไหม
+   1 แถว/การส่ง 1 ครั้ง (ร้านที่มีไลน์หลายเครื่อง = หลายแถว) · เก็บทุกช่องเป็นข้อความ (กันชีทแปลงวันที่/ตัด 0 หน้ารหัสร้าน)
+   ⚠️ ไม่เก็บ User ID — ไฟล์นี้เปิดอ่านผ่าน gviz ได้ · เขียนรวดเดียวท้ายรอบ (setValues) · ล้ม = Logger แล้วข้าม ห้ามกระทบการส่งไลน์ */
+var REMIND_LOG_SHEET = 'ประวัติเตือน';
+var REMIND_LOG_HEAD = ['วันที่','เวลา','ประเภท','รหัสร้าน','ชื่อร้าน','ช่องทาง','orderId','ผลส่ง'];
+function remindLogRow_(type, code, shop, grp, oid, status){
+  var now = new Date();
+  return [Utilities.formatDate(now,'Asia/Bangkok','yyyy-MM-dd'), Utilities.formatDate(now,'Asia/Bangkok','HH:mm'), type,
+          String(code==null?'':code).trim().replace(/\.0$/,''), String(shop||'').trim(), grp||'', String(oid||''), String(status==null?'':status)];
+}
+function remindLogFlush_(rows){
+  if(!rows || !rows.length) return;
+  try{
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    var sh = ss.getSheetByName(REMIND_LOG_SHEET);
+    if(!sh){
+      sh = ss.insertSheet(REMIND_LOG_SHEET);
+      sh.getRange(1,1,1,REMIND_LOG_HEAD.length).setValues([REMIND_LOG_HEAD]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+    var r0 = sh.getLastRow()+1;
+    sh.getRange(r0,1,rows.length,REMIND_LOG_HEAD.length).setNumberFormat('@').setValues(rows);
+  }catch(e){ Logger.log('[remindLog] เขียนไม่ได้: '+e); }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -8879,16 +8920,19 @@ function remindOrderRound(){
     if (String(props.getProperty(key) || '').charAt(0) === '{') return 'วันนี้ส่งครบแล้ว';
     props.setProperty(key, 'running');
     var sent = {}; try { (JSON.parse(props.getProperty(sentKey) || '[]')).forEach(function(u){ sent[u] = 1; }); } catch(e){}
-    var t = routeRemindTargets_(), t0 = Date.now(), ok = 0, fail = 0, n = 0, more = false;
+    var t = routeRemindTargets_(), t0 = Date.now(), ok = 0, fail = 0, n = 0, more = false, log = [];
     function save(){ try { props.setProperty(sentKey, JSON.stringify(Object.keys(sent))); } catch(e){} }
     for (var i = 0; i < t.list.length; i++) {
       var x = t.list[i]; if (sent[x.uid]) continue;
       if (Date.now() - t0 > 270000) { more = true; break; }
-      try { (pushRouteRemind_(x.uid, x.shop, x.ship) === 200) ? ok++ : fail++; } catch(e){ fail++; }
+      var st = 'error';
+      try { st = pushRouteRemind_(x.uid, x.shop, x.ship); (st === 200) ? ok++ : fail++; } catch(e){ fail++; }
       sent[x.uid] = 1;                      /* ล้มก็นับว่าทำแล้ว — 403 (บล็อก OA) ยิงซ้ำก็ไม่ผ่าน */
+      log.push(remindLogRow_('ถึงรอบสั่ง 08:00', x.code, x.shop, x.grp, '', st));   /* 📒 v2.73 */
       if (++n % 10 === 0) save();
     }
     save();
+    remindLogFlush_(log);
     if (!more) {
       var prev = {}; try { prev = JSON.parse(props.getProperty('rr_tally_' + ymd) || '{}'); } catch(e){}
       props.setProperty(key, JSON.stringify({ at:new Date().toISOString(), day:t.day, ok:(prev.ok||0)+ok, fail:(prev.fail||0)+fail, skip:t.skipped.length, sent:Object.keys(sent).length }));
