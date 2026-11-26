@@ -1,10 +1,13 @@
 -- =====================================================================
 --  roo_order_json — ออเดอร์ "1 แถว = 1 ใบ × 1 กลุ่มสถานะ · รายการสินค้ารวมในช่อง รายการ (JSON)"
 --  v1.2 · 26/11/2026 · สเปค = All App Aom/_PROMPT-order-json-rows.md
---  ⚠️ รันในโปรเจกต์ Supabase **ROO (ncmgqigufxmlgiqfisdf)** · SQL Editor → วางทั้งไฟล์ → Run · รันซ้ำได้ · ไม่แตะตารางเดิม
+--  ⚠️ รันในโปรเจกต์ Supabase **ROO (ncmgqigufxmlgiqfisdf)** · SQL Editor → วางทั้งไฟล์ → Run · รันซ้ำได้ (ลบตารางนี้แล้วสร้างใหม่ทุกครั้ง → ต้องรันไฟล์ข้อมูลใหม่ด้วย) · ไม่แตะตารางเดิมของแอป
 --  คอลัมน์ = หัวชีท ROO (แท็บ order / Order ร้านส่ง) + คอลัมน์ แท็บ ครบทุกตัว ลำดับเดิม (คอลัมน์สินค้าเก็บไว้แต่ว่าง) + กลุ่ม / รายการ / จำนวนรายการ / ส่วน
 -- =====================================================================
-create table if not exists public.roo_order_json (
+-- ⚠️ ลบตารางทดสอบรุ่นก่อน (ถ้ามี) แล้วสร้างใหม่ — ตารางนี้มีแต่ข้อมูลทดลอง ยังไม่มีระบบไหนเขียน/อ่านจริง
+--    (รุ่น v1.0/v1.1 ไม่มีคอลัมน์ "กลุ่ม" → create table if not exists จะข้าม แล้วพังที่ create index)
+drop table if exists public.roo_order_json;
+create table public.roo_order_json (
   id bigint generated always as identity primary key,
   "แท็บ" text,
   "วัน" text,
