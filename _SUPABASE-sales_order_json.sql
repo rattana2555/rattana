@@ -61,8 +61,8 @@ create table public.sales_order_json (
   "กลุ่ม" text not null,                        -- ดึงได้ | ติดทั้งใบ | ขออนุมัติราคา | รออนุมัติ | ไม่อนุมัติ | ยกเลิก  (Picker อ่านแค่ ดึงได้)
   "รายการ" jsonb not null default '[]'::jsonb,  -- รายการสินค้า (คีย์ = ชื่อหัวคอลัมน์เดิม) · ≤ 80 รายการ/แถว
   "จำนวนรายการ" int,
-  "ส่วน" text not null default '1/1',           -- ใบเกิน 80 รายการ = 1/2, 2/2 … (แต่ละส่วนเป็น JSON สมบูรณ์ในตัว)
-  row_key text not null unique,                 -- ใบ|orderId|รหัสร้าน|กลุ่ม|สถานะอนุมัติ|สถานะจัด|ส่วน
+  "ส่วน" text not null default '1/1',           -- แถวที่เท่าไหร่ / ใบนี้มีกี่แถวทั้งหมด (เช่น 1/3 2/3 3/3) · ≤80 รายการ/แถว
+  row_key text not null unique,                 -- ใบ|orderId|รหัสร้าน|กลุ่ม|สถานะอนุมัติ|สถานะจัด|ชิ้น
   updated_at timestamptz not null default now()
 );
 create index if not exists sales_order_json_group_idx on public.sales_order_json ("กลุ่ม", "วัน");
