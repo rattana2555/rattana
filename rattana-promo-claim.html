@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v3.2</title>
+<title>Rattana เคลมรูปโปร v3.3</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -151,13 +151,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v3.2</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v3.3</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v3.2</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v3.3</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -182,7 +182,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='3.2';
+const VERSION='3.3';
 /* 🧪 LAB = ไฟล์ชื่อ …-LAB.html หรือ ?lab — ทุกปุ่มไม่เขียนชีทจริง · ใช้ IndexedDB คนละก้อนกับแอปจริง */
 const LAB=/-LAB\.html$/i.test(location.pathname)||/[?&]lab\b/.test(location.search);
 const CFG={
@@ -296,7 +296,7 @@ async function fetchMissingBills(need,gen){const now=Date.now();
     const el=document.activeElement;if(el&&el.tagName==='INPUT'){AN={};ROWS.forEach(r=>AN[r.bill]=analyse(r))}else recalc();
   }}
 const promoDate=v=>{const m=String(v||'').match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);if(!m)return null;const y=+m[1]>2400?+m[1]-543:+m[1];return new Date(y,+m[2]-1,+m[3])};
-/* บิลที่ต้องมีรูป = วันที่บิลอยู่ในช่วงโปร + คลังตรง + ซื้อถึงจำนวนที่โปรกำหนด
+/* บิลที่ต้องมีรูป = (v3.3 ไม่ดูช่วงโปรแล้ว) คลังตรง + ซื้อถึงจำนวนที่โปรกำหนด
    จำนวนที่นับ = ไม่เกินที่โปรถ่ายรูปให้สิทธิ์ (ของแถมตัวเดียวกันอาจมาจากโปรอื่นที่ไม่ต้องถ่ายรูป) */
 function sgBuild(giftRows,lineRows,stock){
   const n=v=>+String(v||0).replace(/,/g,'')||0,qPA={},inPromo=new Map();
@@ -308,7 +308,7 @@ function sgBuild(giftRows,lineRows,stock){
     o.gifts[r.Product_Name]=(o.gifts[r.Product_Name]||0)+f});
   const out=[];Object.values(free).forEach(b=>{let qty=0;const pn=new Set(),gq={};
     Object.entries(b.gifts).forEach(([g,f])=>{let ent=0;
-      PROMOS.forEach(p=>{if(p.gift!==g||!p.need||!b.date)return;if(p.from&&b.date<p.from)return;if(p.to&&b.date>p.to)return;if(p.whs.length&&!p.whs.includes(b.wh))return;
+      PROMOS.forEach(p=>{if(p.gift!==g||!p.need||!b.date)return;   /* v3.3 ตามบิลจริง: ไม่ตัดด้วยช่วง เริ่มโปร/จบโปร (บิลที่แถมจริงหลังจบโปรยังต้องมีรูป) */if(p.whs.length&&!p.whs.includes(b.wh))return;
         const items=inPromo.get(p);if(!items)return;let buy=0;
         (lines[b.bill]||[]).forEach(l=>{if(!items.has(l.Product_Name))return;buy+=p.unit==='CS'?n(l.Sales_CS):p.unit==='PA'?n(l.Sales_EA)/(qPA[l.Product_Name]||1):n(l.Sales_EA)});
         let sets=Math.floor(buy/p.need+1e-9);if(p.once)sets=Math.min(sets,1);if(sets>0){ent+=sets*p.gq;pn.add(p.name)}});
@@ -538,7 +538,7 @@ function sgPanel(){if(!SG.length)return '<div class="note">⚠️ ยังโ�
     '<div class="scroll dt"><table><tr><th>วันที่บิล</th><th>ต้องถ่ายรูป</th><th class="n">แถม (ชิ้น)</th><th>มีรูปแล้ว</th><th>อนุมัติ</th><th>ตรวจสอบก่อน</th><th>ยังไม่มีรูป</th><th>สถานะ</th></tr>'+
     '<tr class="dtot"><td>รวม</td>'+Cells(o,allShops)+'</tr>'+
     days.map(x=>'<tr'+(x.miss.length?' class="dr'+(DAY===x.key&&TAB==='miss'?' on':'')+'" onclick="setMissDay(\''+x.key+'\')" title="ดูรายชื่อร้านที่ยังไม่มีรูปของวันนี้"':'')+'><td><b>'+(x.date?fmtDay(x.date):'ไม่ระบุ')+'</b>'+(x.key===today?' <span class="pill p-mut">วันนี้</span>':'')+'</td>'+Cells(x,x.shops)+'</tr>').join('')+
-    '</table></div><div class="dth">นับเฉพาะบิลที่เข้าเงื่อนไขโปรถ่ายรูป (ในช่วงโปร · คลังตรง · ซื้อถึงจำนวน) ตามวันที่บิล · กดแถววันที่ขาดรูป = ดูรายชื่อร้านของวันนั้น</div></div>'}
+    '</table></div><div class="dth">นับบิลที่แถมของแถมโปรถ่ายรูปจริงใน sale data (ไม่ดูช่วงโปร · คลังตรง · ซื้อถึงจำนวน) ตามวันที่บิล · กดแถววันที่ขาดรูป = ดูรายชื่อร้านของวันนั้น</div></div>'}
 /* 📅 สรุปรายวัน — ช่วงวันที่เลือกเอง (ค่าเริ่มต้น = เดือนที่เลือก) · รายวัน + รายร้าน · พิมพ์/บันทึก PDF
    นับเฉพาะบิลที่เข้าเงื่อนไขโปรถ่ายรูปตาม sale data (ชุดเดียวกับแผงบนสุด/แท็บยังไม่มีรูป) · ตามวันที่บิล */
 let DR={from:'',to:''};
