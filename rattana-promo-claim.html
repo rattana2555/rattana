@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rattana เคลมรูปโปร v3.1</title>
+<title>Rattana เคลมรูปโปร v3.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -151,13 +151,13 @@ tr.free td{color:var(--ok);font-weight:600}
 </head>
 <body>
 <div id="loginScreen"><div class="lcard">
-  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v3.1</div>
+  <div style="font-size:42px">📸</div><h2>เคลมรูปโปร</h2><div class="lsub">ตรวจรูปของแถม · รถเร่เอเย่นต์ · v3.2</div>
   <div id="gsiBtn" style="display:flex;justify-content:center;min-height:44px"></div>
   <div class="lerr" id="loginErr"></div>
   <div class="lsub" style="margin-top:14px">เข้าได้เฉพาะอีเมลที่อยู่ในชีท Users (Active)<br>Role 5 ขึ้นไป = เห็นหน้าภาพรวม</div>
 </div></div>
 <header>
-  <h1>📸 เคลมรูปโปร</h1><span class="v">v3.1</span>
+  <h1>📸 เคลมรูปโปร</h1><span class="v">v3.2</span>
   <div class="who"><span id="hdrUser"></span><button class="b-out" onclick="logout()">ออกจากระบบ</button></div>
 </header>
 <div class="wrap">
@@ -182,7 +182,7 @@ tr.free td{color:var(--ok);font-weight:600}
 <div id="savebar" class="savebar"></div>
 
 <script>
-const VERSION='3.1';
+const VERSION='3.2';
 /* 🧪 LAB = ไฟล์ชื่อ …-LAB.html หรือ ?lab — ทุกปุ่มไม่เขียนชีทจริง · ใช้ IndexedDB คนละก้อนกับแอปจริง */
 const LAB=/-LAB\.html$/i.test(location.pathname)||/[?&]lab\b/.test(location.search);
 const CFG={
@@ -348,10 +348,10 @@ async function loadAll(){
     const num=v=>+String(v||0).replace(/,/g,'')||0;
     for(let i=0;i<bills.length;i+=40){
       const pt=bills.slice(i,i+40);
-      try{const tq2="select B,C,D,G,H,I,J,P,AA where "+pt.map(x=>"B = '"+x.replace(/'/g,'')+"'").join(' or ');
+      try{const tq2="select A,B,C,D,G,H,I,J,P,AA where "+pt.map(x=>"B = '"+x.replace(/'/g,'')+"'").join(' or ');
         const rr=objs(await fetchT('https://docs.google.com/spreadsheets/d/'+CFG.sumId+'/gviz/tq?tqx=out:csv&headers=1&gid='+CFG.sumGid+'&tq='+encodeURIComponent(tq2),90000));
         if(rr.length&&!('Doc_No' in rr[0]&&'Sales_CS' in rr[0]))throw new Error('หัวคอลัมน์ไม่ตรง');
-        rr.forEach(r=>{const g=GSUM[r.Doc_No]=GSUM[r.Doc_No]||{},f=num(r.Free_EA);if(f>0)g[nName(r.Product_Name)]=(g[nName(r.Product_Name)]||0)+f;else g['']=g['']||0;
+        rr.forEach(r=>{const dm=String(r.Doc_Date||'').match(/(\d+)\/(\d+)\/(\d{4})/);if(dm&&!BDATE[r.Doc_No])BDATE[r.Doc_No]=new Date(+dm[3],+dm[2]-1,+dm[1]);const g=GSUM[r.Doc_No]=GSUM[r.Doc_No]||{},f=num(r.Free_EA);if(f>0)g[nName(r.Product_Name)]=(g[nName(r.Product_Name)]||0)+f;else g['']=g['']||0;
           (BILLS[r.Doc_No]=BILLS[r.Doc_No]||{src:'sale',code:r.Customer_Code,name:r.Customer_Name,wh:r.WH,lines:[]}).lines.push({bc:'',sku:r.Product_Name,unit:r.Unit||'',qty:num(r.Sales_CS),ea:num(r.Sales_EA),free:f})})}
       catch(e){sumOk=false;console.warn('sale data รายบิล',e)}
     }
@@ -379,7 +379,7 @@ async function loadAll(){
         const lineRows=(await Promise.all(parts.map(pt=>gvizRetry(url(CFG.sumId,CFG.sumGid,"select B,G,H,J where "+pt.map(x=>"B = "+qs(x)).join(' or ')),90000,'Doc_No')))).flat();
         SG=sgBuild(giftRows,lineRows,stock).filter(g=>!LOCK||g.wh===LOCK)}}
     catch(e){sumOk=false;SG=[];console.warn('sale data ของแถม',e)}
-    const months=[...new Set(ROWS.map(r=>ym(r.ts)).concat(SG.map(g=>ym(g.date))).filter(Boolean))].sort().reverse();
+    const months=[...new Set(ROWS.map(r=>ym(billDate(r))).concat(SG.map(g=>ym(g.date))).filter(Boolean))].sort().reverse();
     document.getElementById('selMonth').innerHTML=months.map(m=>'<option value="'+m+'">'+ymLabel(m)+'</option>').join('');
     st.textContent='โหลดเสร็จ · '+ROWS.length+' บิล · พบบิล '+Object.keys(BILLS).length+'/'+bills.length+' · โปรถ่ายรูป '+PROMOS.length+' โปร · ที่อยู่ร้าน '+Object.keys(ADDR).length+(sumOk?' · ยอดรวมแถม '+Object.keys(GSUM).length+'/'+bills.length+' บิล':' · ⚠️ โหลดชีทยอดรวมแถมไม่ได้');
     document.getElementById('btnExp').disabled=false;
@@ -423,7 +423,12 @@ function analyse(r){
 }
 function recalc(){AN={};ROWS.forEach(r=>AN[r.bill]=analyse(r));render()}
 const anOf=r=>AN[r.bill];
-function monthRowsAll(){const m=document.getElementById('selMonth').value;return ROWS.filter(r=>ym(r.ts)===m).sort((a,b)=>a.ts-b.ts)}
+/* 📅 เดือน/วันของบิล = วันที่บิล (ไม่ใช่วันที่ใส่รูป) — บิล 30/11 ส่งรูป 1/12 ต้องอยู่ พ.ย.
+   ลำดับ: วันที่บิลจาก sale data → ยอดแถม SG → เลขบิล (…YYMM/xxxxx ปี พ.ศ.) → วันที่ใส่รูป */
+const BDATE={};
+function billNoDate(b){const m=String(b||'').match(/(\d{2})(\d{2})\/\d+$/);if(!m)return null;const y=2500+ +m[1]-543,mo=+m[2];return mo>=1&&mo<=12?new Date(y,mo-1,1):null}
+function billDate(r){if(BDATE[r.bill])return BDATE[r.bill];const g=SG.find(x=>x.bill===r.bill);if(g&&g.date)return g.date;return billNoDate(r.bill)||r.ts}
+function monthRowsAll(){const m=document.getElementById('selMonth').value;return ROWS.filter(r=>ym(billDate(r))===m).sort((a,b)=>(billDate(a)-billDate(b))||(a.ts-b.ts))}
 function monthRows(){return monthRowsAll().filter(r=>WH==='all'||r.wh===WH)}
 const draftOf=bill=>DRAFT[bill]||(DRAFT[bill]={});
 
@@ -778,7 +783,7 @@ function renderBills(rs){
   rs=rs.slice().sort((x,y)=>(ord[anOf(x).status]-ord[anOf(y).status])||(x.ts-y.ts));
   return rs.map(r=>{const a=anOf(r),B=BILLS[r.bill],id=bid(r.bill);
     const head='<div class="bh"><span class="shop">'+esc(r.shop)+'</span><span class="pill p-navy">'+esc(r.wh)+'</span><span class="pill p-mut">ครั้งที่ '+vn[r.bill]+'</span>'+statusPill(a)+
-      '<span class="meta">'+esc(r.bill)+' · '+esc(r.code)+' · '+esc(r.driver)+' · '+fmtD(r.ts)+'</span></div>';
+      '<span class="meta">'+esc(r.bill)+' · บิลวันที่ '+fmtDay(billDate(r))+' · '+esc(r.code)+' · '+esc(r.driver)+' · ใส่รูป '+fmtD(r.ts)+'</span></div>';
     if(a.rec){const R=a.rec;   // บันทึกแล้ว = บรรทัดเดียว
       return '<div class="bill saved" id="'+id+'">'+head+'<div style="padding:10px 14px;display:flex;gap:14px;flex-wrap:wrap;align-items:center">'+
         '<span>'+a.refSrc+' <b>'+a.ref+'</b> · แถมในรูป <b>'+R.pc+'</b>'+(R.ok?'':' · <b style="color:var(--bad)">'+esc(R.why||'ตรวจสอบก่อน')+'</b>')+'</span>'+
