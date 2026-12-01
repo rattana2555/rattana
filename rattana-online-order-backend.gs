@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.79: 💛→📦 สินค้าสนใจที่กดในสัปดาห์ → Purchase Actions แท็บ สั่งซื้อ-โอนย้าย ทุกอาทิตย์ 20:00 (1 บรรทัด/สินค้า · W1 · โอนย้ายจาก C4 · ข้ามที่ยังรอดำเนินการ) — roo-interest-weekly.js
  *   v2.78: 🧾 Order JSON v1.4 — ลงคู่ขนาน: ชีทไฟล์แยก "ROO — Order JSON" (แท็บ order / Order ร้านส่ง) + Supabase roo_order_json · ไฟล์ roo-bill-json.js · ตัวตั้งเวลา bjTrigger ทุก 5 นาที (ไม่แตะคำขอลูกค้า) · ปิด = BJ_ON=false
  *   v2.77: 🧹 ปิดบิลร่างเก่า (v2.63) ปิดเฉพาะ "ของที่ซ้ำ" กับบิลที่เพิ่งยืนยัน — ของที่ไม่ซ้ำคงเป็นรออนุมัติ (กลับไปโผล่ในตะกร้า)
  *          เคสจริง 17/11 ร้านประสิทธิ์ (กระทุ่มแบน): บิลร่าง ORD1794916915729 มี 19 รายการ (กระทิงแดง/M-150/คาราบาว…) ไม่ซ้ำบิลที่ยืนยันเลยสักตัว แต่โดนปิดทิ้งหมด
@@ -503,7 +504,8 @@ function doPost(e) {
     if (data.action === 'delPending') return json(delPendingByOrder_(data.orderId, !!data.apply));  /* 🗑️ v2.26 */
     if (data.action === 'setupSettings') return json(setupSettingSheet());   /* 🔌 v2.17 */
     if (data.action === 'ping') return json(handlePing(data));
-    if (/^bj[A-Z]/.test(String(data.action || ''))) { var _bj = bjAction_(data); if (_bj) return json(_bj); }   /* 🧾 v2.78 Order JSON v1.4 (roo-bill-json.js) */
+    if (/^bj[A-Z]/.test(String(data.action || ''))) { var _bj = bjAction_(data); if (_bj) return json(_bj); }
+    if (/^ip[A-Z]/.test(String(data.action || ''))) { var _ip = ipAction_(data); if (_ip) return json(_ip); }   /* 💛→📦 v2.79 สินค้าสนใจ → สั่งซื้อ-โอนย้าย รายสัปดาห์ (roo-interest-weekly.js) */   /* 🧾 v2.78 Order JSON v1.4 (roo-bill-json.js) */
     if (data.action === 'pingDel') return json(pingDeleteRows_(data));   /* v2.14 */             /* 📲 v2.13: บันทึกการเข้าแอปรายร้าน */
     if (data.action === 'regDiag') return json(regDiag_(data));            /* 🔎 v2.09: ตรวจแถวลงทะเบียนท้าย ๆ */
     if (data.action === 'regDelRows') return json(regDeleteRows_(data));   /* 🗑️ v2.09: ลบแถวลงทะเบียนซ้ำ (เบอร์+วันต้องตรง) */
@@ -624,7 +626,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.78-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.79-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
