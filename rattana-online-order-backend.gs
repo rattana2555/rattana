@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.80: 🧪 ทดสอบสั่งสินค้าในแชท LINE OA (line-order-test) เปิดด้วยคำ "สั่งสินค้าเทส" เท่านั้น
  *   v2.79: 💛→📦 สินค้าสนใจที่กดในสัปดาห์ → Purchase Actions แท็บ สั่งซื้อ-โอนย้าย ทุกอาทิตย์ 20:00 (1 บรรทัด/สินค้า · W1 · โอนย้ายจาก C4 · ข้ามที่ยังรอดำเนินการ) — roo-interest-weekly.js
  *   v2.78: 🧾 Order JSON v1.4 — ลงคู่ขนาน: ชีทไฟล์แยก "ROO — Order JSON" (แท็บ order / Order ร้านส่ง) + Supabase roo_order_json · ไฟล์ roo-bill-json.js · ตัวตั้งเวลา bjTrigger ทุก 5 นาที (ไม่แตะคำขอลูกค้า) · ปิด = BJ_ON=false
  *   v2.77: 🧹 ปิดบิลร่างเก่า (v2.63) ปิดเฉพาะ "ของที่ซ้ำ" กับบิลที่เพิ่งยืนยัน — ของที่ไม่ซ้ำคงเป็นรออนุมัติ (กลับไปโผล่ในตะกร้า)
@@ -538,6 +539,7 @@ function doPost(e) {
 }
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'lotDiag') return json(lotDiag_(e.parameter.wh));   /* 🧪 v2.80 อ่านอย่างเดียว */
   var p = (e && e.parameter) || {};
   /* 🚚 v2.30 — ตรวจว่า "ร้านนี้จะลงคลังส่งไหน / เข้าห้อง Discord ไหน" — อ่านอย่างเดียว
      ?action=whDiag&shopCode=7014000306&shopName=...&salesCode=ROW303 */
@@ -626,7 +628,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.79-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.80-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -9249,6 +9251,7 @@ function handleLineWebhook(data){
       try{
         var uid = ev && ev.source && ev.source.userId;
         if(!uid) return;                         // ไม่ใช่ event ของผู้ใช้ (เช่น group) → ข้าม
+        try{ lotHandle_(ev); }catch(_eL){ try{ Logger.log('[lot] '+_eL); }catch(_){} }   /* 🧪 v2.80 สั่งสินค้าในแชท: ตอบเฉพาะคนที่พิมพ์ "สั่งสินค้าเทส" */
         if(ev.type === 'follow')        { onFollow_(uid, ev.timestamp); didFollow = true; }
         else if(ev.type === 'unfollow') onUnfollow_(uid, ev.timestamp);
         else                            onInteract_(uid, ev.timestamp);   // ทักแชท/กดปุ่ม ฯลฯ → เก็บ uid ถ้ายังไม่มี
