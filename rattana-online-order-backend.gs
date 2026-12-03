@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.83: 🧪 แชทเทส สีละ/รสละ = การ์ดเดียว กดเอาทั้งหมด หรือพิมพ์เลขข้อ
  *   v2.82: 🧪 แชทเทส เปิด ROO ปุ่มเดียว · ตัดสเต็ป · ROO แจ้งกลับแล้วหักตะกร้าแชท (lotDone)
  *   v2.81: 🧪 แชทเทส การ์ดใบเดียว (กด = ลงตะกร้าเลย) · ตะกร้าไม่ทับกันตอนกดรัว · ตอบก่อนส่งต่อ RTN
  *   v2.80: 🧪 ทดสอบสั่งสินค้าในแชท LINE OA (line-order-test) เปิดด้วยคำ "สั่งสินค้าเทส" เท่านั้น
@@ -631,7 +632,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.82-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.83-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
