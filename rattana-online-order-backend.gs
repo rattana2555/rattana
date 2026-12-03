@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.85: 🧪 แชทเทส เลือกทุกอย่างในแชท (เลิกหน้าติ๊ก) ออกนอกแชทแค่เปิด ROO
  *   v2.84: 🧪 แชทเทส หน้าติ๊กเลือกสินค้า (lotPick/lotPickSave)
  *   v2.83: 🧪 แชทเทส สีละ/รสละ = การ์ดเดียว กดเอาทั้งหมด หรือพิมพ์เลขข้อ
  *   v2.82: 🧪 แชทเทส เปิด ROO ปุ่มเดียว · ตัดสเต็ป · ROO แจ้งกลับแล้วหักตะกร้าแชท (lotDone)
@@ -544,10 +545,6 @@ function doPost(e) {
 }
 
 function doGet(e) {
-  if (e && e.parameter && (e.parameter.action === 'lotPick' || e.parameter.action === 'lotPickSave')) {   /* 🧪 v2.84 หน้าติ๊ก */
-    var _lp; try { _lp = e.parameter.action === 'lotPick' ? lotPickGet_(e.parameter.t) : lotPickSave_(e.parameter.t, e.parameter.sel); } catch(er){ _lp = { ok:false, error:'fail' }; }
-    return /^[\w$.]{1,60}$/.test(e.parameter.callback||'') ? jsonp(e.parameter.callback, _lp) : json(_lp);
-  }
   if (e && e.parameter && e.parameter.action === 'lotDiag') return json(lotDiag_(e.parameter.wh));   /* 🧪 v2.80 อ่านอย่างเดียว */
   var p = (e && e.parameter) || {};
   /* 🚚 v2.30 — ตรวจว่า "ร้านนี้จะลงคลังส่งไหน / เข้าห้อง Discord ไหน" — อ่านอย่างเดียว
@@ -637,7 +634,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.84-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.85-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 

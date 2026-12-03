@@ -31,6 +31,7 @@ function lotHandle_(ev){
   s = JSON.parse(raw);
   if(text === LOT_END){ C.remove(sk); lotClear_(C,uid); lotReply_(ev, [lotText_('ออกจากโหมดทดสอบแล้ว')]); return; }
   C.put(sk, raw, LOT_TTL);
+  if(pb && pb.split('|')[1]==='x'){ var xa=pb.split('|'); C.put(lotXKey_(uid,xa[2],xa[3]),'1',7200); return; }   // แตะเลือก = จำเงียบ ๆ ไม่ตอบ
   /* กดปุ่มเดิมรัว ๆ = ทำครั้งเดียว */
   if(pb){ var dk='lot_t_'+uid+'_'+pb; if(C.get(dk)) return; C.put(dk,'1',4); }
   try{ UrlFetchApp.fetch('https://api.line.me/v2/bot/chat/loading/start', { method:'post', contentType:'application/json', headers:{ Authorization:'Bearer '+LINE_TOKEN }, payload:JSON.stringify({chatId:uid,loadingSeconds:10}), muteHttpExceptions:true }); }catch(e){}   // จุด ... ให้รู้ว่ากำลังทำ
@@ -152,7 +153,7 @@ function lotText2_(x, t){
   var more = d.it.length-28; if(more>0) d.it = d.it.slice(0,28);
   lotSave_(x,d);
   var g0=d.it.length&&d.it[0].g;
-  if(d.it.length>1 && !d.ask && !(g0 && d.it.every(function(q){return q.g===g0 && lotReady_(x,q);}))) return [lotTick_(x,d,more)];
+  if(d.it.length && (d.it.length>1 || !d.it[0].ok) && !d.ask && !(g0 && d.it.every(function(q){return q.g===g0 && lotReady_(x,q);}))) return lotList_(x,d,more);
   return lotDraft_(x,d,null,more);
 }
 /* บรรทัดที่มีจำนวนแต่อ่านไม่ออก (เช่น กระทิง 2) = ห้ามหายเงียบ · หาตัวที่ขึ้นต้นเหมือนกันให้เลือก
@@ -196,6 +197,13 @@ function lotPost_(x,a){               // lot|op|...
   }
   var raw=x.C.get('lot_d_'+x.uid+a[2]); if(!raw) return [lotText_('รายการนี้เก่าไปแล้ว พิมพ์สั่งใหม่ได้เลย')];
   var d=JSON.parse(raw), i=+a[3], it=d.it[i], only=[i];
+  if(op==='fin') return lotFin_(x,d,null);
+  if(op==='gx'){
+    var G=d.it.filter(function(q){ return q && q.g===a[3]; }), gk=G.map(function(q,k){ return lotXKey_(x.uid,d.id,a[3]+'-'+k); }), gv=x.C.getAll(gk);
+    G=G.filter(function(q,k){ return gv[gk[k]] && lotReady_(x,q); });
+    if(!G.length) return [lotText_('ยังไม่ได้แตะรายการไหน แตะในการ์ดก่อน หรือพิมพ์เลขข้อ เช่น 1 3')];
+    x.C.removeAll(gk); return [lotPutAll_(x,d,G)];
+  }
   if(op==='add' || op==='ga'){        // add = ทุกรายการ · ga = ทั้งกลุ่มรส/สี (a[3]=กลุ่ม a[4]=หน่วย)
     var L=d.it.map(function(q){ if(!q || (op==='ga' && q.g!==a[3])) return null; if(op==='ga' && a[4]) q.lv=a[4]; return lotReady_(x,q)?q:null; }).filter(Boolean);
     if(!L.length) return [lotText_('ยังไม่มีรายการที่พร้อมใส่ตะกร้า')];
@@ -256,14 +264,14 @@ function lotGroup_(x,d,g){
       var p=x.NAME[q.c[0]], u=lotPrice_(x,p,q.lv,q.n), c=[lotT_(String(k+j+1),{flex:0,weight:'bold',color:'#c9a84c',size:'md',gravity:'center',wrap:false})];
       if(p.img) c.push({ type:'image', url:'https://lh3.googleusercontent.com/d/'+p.img+'=w200', size:'xxs', aspectMode:'fit', flex:0 });
       c.push({ type:'box', layout:'vertical', flex:1, contents:[lotT_(p.name,{size:'xs',weight:'bold'}),lotT_(lotBaht_(u)+' /'+lotUn_(p,q.lv)+(p.st[x.W]?'':' · อาจหมด'),{size:'xs',color:'#a87800'})] });
-      body.push({type:'separator'},{ type:'box', layout:'horizontal', spacing:'md', alignItems:'center', contents:c });
+      body.push({type:'separator'},{ type:'box', layout:'horizontal', spacing:'md', alignItems:'center', action:{type:'postback',label:String(p.name).slice(0,20),data:'lot|x|'+d.id+'|'+g+'-'+(k+j),displayText:('✓ '+(k+j+1)+' '+p.name+' '+q.n+' '+lotUn_(p,q.lv)).slice(0,300)}, contents:c });
     });
-    if(last) body.push({type:'separator'},lotRow_('รวม '+L.length+' แบบ',lotBaht_(sum)),lotT_('เอาบางแบบ: พิมพ์เลขข้อ เช่น 1 3 5',{size:'xs',color:'#1e8449'}));
+    if(last) body.push({type:'separator'},lotRow_('รวม '+L.length+' แบบ',lotBaht_(sum)),lotT_('เอาบางแบบ: แตะรายการแล้วกด ใส่เฉพาะที่แตะ · หรือพิมพ์เลขข้อ เช่น 1 3 5',{size:'xs',color:'#1e8449'}));
     var bb={ type:'bubble', size:'mega', body:lotBox_(body,'sm',{paddingAll:'14px'}) };
     if(last){
       var ft=[lotBtn_('เอาทั้งหมด '+L.length+' แบบ','lot|ga|'+d.id+'|'+g+'|'+lv,'primary','เอาทั้งหมด '+L.length+' แบบ อย่างละ '+n+' '+lotUn_(x.NAME[f.c[0]],lv))];
       if(!f.q || f.q.u==null) ['CS','PA','EA'].forEach(function(l){ if(l!==lv && U[l]===L.length){ var un=lotUn_(x.NAME[f.c[0]],l); ft.push(lotBtn_('อย่างละ '+n+' '+un,'lot|ga|'+d.id+'|'+g+'|'+l,'secondary','เอาทั้งหมด '+L.length+' แบบ อย่างละ '+n+' '+un)); } });
-      ft.push(lotTickBtn_(x,d,'ติ๊กเลือกบางแบบ'));
+      ft.push(lotBtn_('ใส่เฉพาะที่แตะ','lot|gx|'+d.id+'|'+g,'secondary'));
       bb.footer=lotBox_(ft,'sm');
     }
     out.push(lotFlex_(f.gl||f.w,bb));
@@ -274,82 +282,90 @@ function lotGroup_(x,d,g){
 function lotNums_(x,t){
   var m=/^(?:เอา|ข้อ)?\s*(\d{1,2}(?:(?:\s*(?:,|และ|กับ|\+|\/)\s*|\s+)\d{1,2})*)\s*(?:ครับ|ค่ะ|คะ)?$/.exec(t), r=m&&x.C.get('lot_g_'+x.uid); if(!r) return null;
   r=r.split('|'); var raw=x.C.get('lot_d_'+x.uid+r[0]); if(!raw) return null;
-  var d=JSON.parse(raw), L=d.it.filter(function(q){ return q && q.g===r[1]; }), seen={}, ns=m[1].match(/\d+/g).map(Number).filter(function(n){ return seen[n]?0:(seen[n]=1); });
+  var d=JSON.parse(raw), L=r[1]==='*'?lotOpts_(x,d):d.it.filter(function(q){ return q && q.g===r[1]; }), seen={}, ns=m[1].match(/\d+/g).map(Number).filter(function(n){ return seen[n]?0:(seen[n]=1); });
+  if(!L.length) return null;
   if(ns.some(function(n){ return n<1 || n>L.length; })) return [lotText_('มีข้อ 1 ถึง '+L.length+' พิมพ์ใหม่อีกครั้ง')];
+  if(r[1]==='*') return lotFin_(x,d,ns);
   L=ns.map(function(n){ return L[n-1]; }).filter(function(q){ return lotReady_(x,q); });
   return L.length?[lotPutAll_(x,d,L)]:null;
 }
-/* ---------- หน้าติ๊กเลือก (rattana-line-pick.html) ---------- */
-var LOT_PICK = 'https://rattanaphaiboon.github.io/app/rattana-line-pick.html';
-function lotTickBtn_(x,d,label){
-  var t=x.C.get('lot_tk_'+x.uid+d.id);
-  if(!t){ t=Utilities.getUuid().replace(/-/g,''); x.C.put('lot_tk_'+x.uid+d.id,t,7200); x.C.put('lot_t2_'+t,JSON.stringify({u:x.uid,d:d.id,wh:x.s.wh}),7200); }
-  return { type:'button', height:'sm', style:'primary', color:'#c9a84c', action:{ type:'uri', label:label||'ติ๊กเลือกสินค้า', uri:LOT_PICK+'?t='+t } };
+/* ---------- เลือกในแชท: การ์ดเดียว แตะหลายตัวได้ (แตะ = จำไว้เงียบ ๆ ไม่เด้งการ์ด) → กดปุ่มท้ายครั้งเดียว ---------- */
+function lotXKey_(uid,did,i){ return 'lot_x_'+uid+'_'+did+'_'+i; }
+/* ตัวเลือกทั้งหมดของข้อความ เรียงเลขข้อ · o.L = [สินค้า,หน่วย,จำนวน] ที่จะลงตะกร้า */
+function lotOpts_(x,d){
+  var caps=d.it.length>1?[4,3,2]:[12], R;
+  for(var ci=0;ci<caps.length;ci++){
+    R=[];
+    d.it.forEach(function(it,ii){
+      if(lotReady_(x,it)) return;
+      var n=(it.n>0&&it.n%1===0&&it.n<10000)?it.n:1, push=function(p,lv){ if(lotPrice_(x,p,lv,n)>0) R.push({ i:ii, p:p, L:[[p,lv,n]] }); };
+      if(it.each){ it.fams.forEach(function(f){
+        var P=f.c.map(function(nm){return x.NAME[nm];}).filter(Boolean), L=P.map(function(p){ var e=lotEach_(x,it.w,p,it.q); return lotReady_(x,e)?[p,e.lv,e.n]:null; }).filter(Boolean);
+        if(L.length) R.push({ i:ii, p:L[0][0], l:f.l+' '+L.length+' แบบ', L:L });
+      }); return; }
+      it.c.slice(0,caps[ci]).forEach(function(nm){
+        var p=x.NAME[nm]; if(!p || !lotSells_(x,p)) return;
+        var U=lotUnits_(x,p), y={word:it.w,c:[{alias:it.w,p:p}],yes:true,q:it.q}; x.LO.fin(y);
+        if(!y.needUnit && U.indexOf(y.lv)>=0) push(p,y.lv); else U.forEach(function(l){ push(p,l); });
+      });
+    });
+    if(R.length<=80) break;
+  }
+  return R.slice(0,80);
 }
-/* หลายรายการ = การ์ดเดียว เรียงเป็นบรรทัด + ปุ่มไปหน้าติ๊ก */
-function lotTick_(x,d,more){
-  var gs={}, body=[lotT_('อ่านได้ '+d.it.length+' รายการ',{weight:'bold',size:'md',color:'#0d1b3e'}),{type:'separator'}], sum=0, rd=0, cnt=0;
-  d.it.forEach(function(it){
+function lotList_(x,d,more){
+  var O=lotOpts_(x,d), rows=[], sum=0, rd=0, gs={};
+  d.it.forEach(function(it,ii){
     var ok=lotReady_(x,it);
-    if(ok){ rd++; sum+=lotPrice_(x,x.NAME[it.c[0]],it.lv,it.n)*it.n; }
-    if(it.g){ if(gs[it.g]) return; gs[it.g]=1; }
-    var g=it.g?d.it.filter(function(q){return q.g===it.g;}):null, un=(it.lv&&it.c[0]&&x.NAME[it.c[0]])?lotUn_(x.NAME[it.c[0]],it.lv):(LOT_UN[it.lv]||'');
-    if(++cnt>25) return;
-    body.push({ type:'box', layout:'horizontal', spacing:'md', contents:[
-      lotT_(g?(it.gl||it.w)+' '+g.length+' แบบ':(it.ok&&it.c[0]?it.c[0]:it.w),{flex:4,size:'xs',weight:'bold'}),
-      lotT_(it.n!=null?(g?'ละ ':'')+it.n+' '+un:'-',{flex:2,size:'xs',align:'end'}),
-      lotT_(ok?'พร้อม':(it.c.length||it.each)?'รอเลือก':'ไม่เจอ',{flex:2,size:'xs',align:'end',color:ok?'#1e8449':'#c0392b'})] });
-  });
-  if(cnt>25) body.push(lotT_('และอีก '+(cnt-25)+' รายการ',{size:'xxs',color:'#888888'}));
-  if(more>0) body.push(lotT_('อ่าน 28 รายการแรก อีก '+more+' รายการให้พิมพ์แยก',{size:'xxs',color:'#c0392b'}));
-  body.push({type:'separator'},lotRow_('พร้อม '+rd+' รายการ',lotBaht_(sum)));
-  var ft=[lotTickBtn_(x,d)];
-  if(rd) ft.push(lotBtn_('ใส่เฉพาะที่พร้อม '+rd,'lot|add|'+d.id+'|0|','secondary','ใส่ตะกร้า '+rd+' รายการ'));
-  return lotFlex_('อ่านได้ '+d.it.length+' รายการ',{ type:'bubble', size:'mega', body:lotBox_(body,'sm',{paddingAll:'14px'}), footer:lotBox_(ft,'sm') });
-}
-function lotTok_(t){
-  if(!LOT_ON || !/^[0-9a-f]{32}$/.test(String(t||''))) return null;
-  var C=CacheService.getScriptCache(), v=C.get('lot_t2_'+t); if(!v) return null; v=JSON.parse(v);
-  var raw=C.get('lot_d_'+v.u+v.d); if(!raw) return null;
-  var x=lotCtx_(v.wh); x.uid=v.u; x.C=C; x.s={wh:v.wh}; x.cart=lotReadCart_(x);
-  return { x:x, d:JSON.parse(raw) };
-}
-function lotOpt_(x,p,lv,n,on){
-  var us=lotSells_(x,p)?lotUnits_(x,p):[]; if(!us.length) return null;
-  return { name:p.name, img:p.img||'', st:p.st[x.W]?1:0, lv:us.indexOf(lv)>=0?lv:us[0], n:(n>0&&n%1===0&&n<10000)?n:1, on:on?1:0,
-    u:us.map(function(l){ return { l:l, c:p.code[l], n:lotUn_(p,l), t:l==='CS'?lotTiers_(x,p).map(function(q){return [q.m,q.v];}):[[1,lotPrice_(x,p,l,1)]] }; }) };
-}
-/* อ่าน: ?action=lotPick&t= */
-function lotPickGet_(t){
-  var o=lotTok_(t); if(!o) return { ok:false, error:'expired' };
-  var x=o.x, out=[], gs={};
-  o.d.it.forEach(function(it){
-    var mk=function(nm,w,gl){ var p=x.NAME[nm]; if(!p) return null; var y={word:w,c:[{alias:w,p:p}],yes:true,q:it.q}; x.LO.fin(y); return lotOpt_(x,p,y.lv,y.n,false); };
-    var S={ w:it.w, n:it.n, un:LOT_UN[it.lv]||'', warn:it.warn||[], o:[] };
-    if(it.g){
-      var op=it.c[0]&&x.NAME[it.c[0]]?lotOpt_(x,x.NAME[it.c[0]],it.lv,it.n,lotReady_(x,it)):null;
-      if(!gs[it.g]){ gs[it.g]=S; S.w=it.gl||it.w; S.each=1; out.push(S); }
-      if(op) gs[it.g].o.push(op); return;
+    if(ok){
+      rd++; sum+=lotPrice_(x,x.NAME[it.c[0]],it.lv,it.n)*it.n;
+      if(it.g){ if(gs[it.g]) return; gs[it.g]=1; }
+      var g=it.g?d.it.filter(function(q){return q.g===it.g&&lotReady_(x,q);}).length:0;
+      rows.push({ type:'box', layout:'horizontal', spacing:'md', contents:[lotT_('✓',{flex:0,weight:'bold',color:'#1e8449',wrap:false}),
+        lotT_(g?(it.gl||it.w)+' '+g+' แบบ':it.c[0],{flex:5,size:'xs',weight:'bold'}),lotT_((g?'ละ ':'')+it.n+' '+lotUn_(x.NAME[it.c[0]],it.lv),{flex:2,size:'xs',align:'end'})] });
+      return;
     }
-    if(it.each) it.fams.forEach(function(f){ f.c.forEach(function(nm,k){ var q=mk(nm,it.w); if(q){ if(!k) q.h=f.l; S.o.push(q); } }); });
-    else if(it.ok){ var p=x.NAME[it.c[0]], q=p&&lotOpt_(x,p,it.needUnit?'':it.lv,it.n,lotReady_(x,it)||(!it.needUnit&&it.n==null)); if(q) S.o.push(q); }
-    else it.c.slice(0,12).forEach(function(nm){ var q=mk(nm,it.w); if(q) S.o.push(q); });
-    out.push(S);
+    var m=O.filter(function(o){return o.i===ii;});
+    if(!m.length){ rows.push({ type:'box', layout:'horizontal', contents:[lotT_(it.w,{flex:5,size:'xs',weight:'bold'}),lotT_(it.c.length?'คลังไม่มีขาย':'ไม่เจอ',{flex:2,size:'xs',align:'end',color:'#c0392b'})] }); return; }
+    rows.push(lotT_('"'+it.w+'"'+(it.n!=null?' '+(it.each?'อย่างละ ':'')+it.n:'')+' เลือก',{size:'xs',color:'#a87800',weight:'bold',margin:'md'}));
+    m.forEach(function(o){
+      var q=o.L[0], u=lotPrice_(x,q[0],q[1],q[2]), un=lotUn_(q[0],q[1]), nm=o.l||o.p.name, c=[lotT_(String(O.indexOf(o)+1),{flex:0,weight:'bold',color:'#c9a84c',size:'md',wrap:false,gravity:'center'})];
+      if(o.p.img) c.push({ type:'image', url:'https://lh3.googleusercontent.com/d/'+o.p.img+'=w200', size:'xxs', aspectMode:'fit', flex:0 });
+      c.push({ type:'box', layout:'vertical', flex:1, contents:[lotT_(nm,{size:'xs',weight:'bold'}),lotT_((o.l?'อย่างละ ':'')+q[2]+' '+un+' · '+lotBaht_(u)+'/'+un+(o.p.st[x.W]?'':' · อาจหมด'),{size:'xs',color:'#a87800'})] });
+      rows.push({ type:'box', layout:'horizontal', spacing:'md', alignItems:'center', paddingAll:'6px', cornerRadius:'8px', borderWidth:'1px', borderColor:'#dddddd',
+        action:{ type:'postback', label:String(nm).slice(0,20), data:'lot|x|'+d.id+'|'+O.indexOf(o), displayText:('✓ '+(O.indexOf(o)+1)+' '+nm+' '+(o.l?'อย่างละ ':'')+q[2]+' '+un).slice(0,300) }, contents:c });
+    });
   });
-  /* เคยกดใส่จากหน้านี้แล้ว = เปิดมาเห็นที่ติ๊กไว้ */
-  var prev=x.cart.filter(function(c){ return c.d[o.d.id]!=null; });
-  if(prev.length) out.forEach(function(S){ S.o.forEach(function(q){ var c=prev.filter(function(c){return c.p===q.name;})[0]; q.on=c?1:0; if(c){ q.lv=c.lv; q.n=c.d[o.d.id]; } }); });
-  return { ok:true, items:out };
+  if(more>0) rows.push(lotT_('อ่าน 28 รายการแรก อีก '+more+' รายการให้พิมพ์แยก',{size:'xxs',color:'#c0392b'}));
+  x.C.put('lot_g_'+x.uid,d.id+'|*',1800);
+  var out=[], S=22, pages=Math.min(5,Math.ceil(rows.length/S));
+  for(var k=0;k<pages;k++){
+    var last=k===pages-1, b=k?[]:[lotT_(d.it.length>1?'อ่านได้ '+d.it.length+' รายการ':'เลือกสินค้า',{weight:'bold',size:'md',color:'#0d1b3e'}),{type:'separator'}];
+    b=b.concat(rows.slice(k*S,last?rows.length:(k+1)*S));
+    if(last){
+      b.push({type:'separator',margin:'md'});
+      if(rd) b.push(lotRow_('✓ พร้อม '+rd+' รายการ',lotBaht_(sum)));
+      if(O.length) b.push(lotT_('แตะได้หลายตัว แล้วกดปุ่มล่างครั้งเดียว · หรือพิมพ์เลขข้อ เช่น 1 3',{size:'xs',color:'#1e8449'}));
+    }
+    var bb={ type:'bubble', size:'mega', body:lotBox_(b,'sm',{paddingAll:'14px'}) };
+    if(last && (rd||O.length)) bb.footer=lotBox_([lotBtn_('ใส่ตะกร้าและสรุป','lot|fin|'+d.id,'primary')],'sm');
+    out.push(lotFlex_(d.it.length>1?'อ่านได้ '+d.it.length+' รายการ':'เลือกสินค้า',bb));
+  }
+  return out;
 }
-/* บันทึกลงตะกร้าแชท: ?action=lotPickSave&t=&sel=บาร์โค้ด*จำนวน,… (ส่งซ้ำ = แทนที่ ไม่บวก) */
-function lotPickSave_(t,sel){
-  var o=lotTok_(t); if(!o) return { ok:false, error:'expired' };
-  var x=o.x, id=o.d.id, L=[], bad=false;
-  String(sel||'').split(',').slice(0,120).forEach(function(s){ if(!s) return; var a=s.split('*'), p=x.BY[a[0]], n=+a[1]; if(!p || !(n>0) || n%1 || n>=10000 || !lotSells_(x,p) || !(lotPrice_(x,p,p.lv[a[0]],n)>0)) bad=true; else L.push([p,p.lv[a[0]],n]); });
-  if(bad || !L.length) return { ok:false, error:'bad' };
-  x.cart.slice().forEach(function(c){ if(c.d[id]!=null){ delete c.d[id]; lotPutLine_(x,c); } });
-  L.forEach(function(q){ var l=lotLine_(x,q[0],q[1]); l.d[id]=(l.d[id]||0)+q[2]; lotPutLine_(x,l); });
-  return { ok:true, n:x.cart.length, sum:lotTotal_(x), open:lotOpen_(x).map(function(b){ return b.action.uri; }) };
+/* ปุ่มท้ายการ์ด / พิมพ์เลขข้อ (nums) : ที่แตะไว้ + ที่พร้อม → ตะกร้า · กดซ้ำไม่เบิ้ล ไม่ใส่ตัวที่ลบแล้วกลับมา */
+function lotFin_(x,d,nums){
+  var O=lotOpts_(x,d), K=O.map(function(o,i){return lotXKey_(x.uid,d.id,i);}), g=K.length?x.C.getAll(K):{}, rk='lot_rd_'+x.uid+d.id, pk='lot_pk_'+x.uid+d.id, A={};
+  var pick=O.filter(function(o,i){ return g[K[i]] || (nums && nums.indexOf(i+1)>=0); }), was=JSON.parse(x.C.get(pk)||'{}');
+  function add(p,lv,n){ var k=p.name+'|'+lv; if(A[k]) A[k].n+=n; else A[k]={p:p,lv:lv,n:n}; }
+  if(!x.C.get(rk)) d.it.forEach(function(it){ if(lotReady_(x,it)) add(x.NAME[it.c[0]],it.lv,it.n); });
+  pick.forEach(function(o){ o.L.forEach(function(q){ add(q[0],q[1],q[2]); }); was[o.i]=1; });
+  var ks=Object.keys(A);
+  if(!ks.length) return x.cart.length&&(Object.keys(was).length||x.C.get(rk))?lotCart_(x):[lotText_('ยังไม่ได้เลือก แตะสินค้าในการ์ดก่อน หรือพิมพ์เลขข้อ เช่น 1 3')];
+  ks.forEach(function(k){ var a=A[k], l=lotLine_(x,a.p,a.lv); l.d[d.id]=a.n; lotPutLine_(x,l); });
+  x.C.put(rk,'1',7200); x.C.put(pk,JSON.stringify(was),7200); if(K.length) x.C.removeAll(K);
+  var miss={}, M=[]; O.forEach(function(o){ if(!was[o.i]&&!miss[o.i]){ miss[o.i]=1; M.push(d.it[o.i].w); } });
+  return lotCart_(x,M.length?'ยังไม่ได้เลือก: '+M.join(', '):'');
 }
 /* ปุ่มเปิด ROO ตรง ๆ: ลิงก์ถือของทั้งตะกร้า · m = เลขตะกร้า (ROO ใส่เฉพาะส่วนที่ยังไม่เคยใส่ → กดลิงก์เก่าซ้ำไม่เบิ้ล) */
 function lotOpen_(x){
@@ -393,14 +409,14 @@ function lotItem_(x,d,it,i){
   var mk=function(op,arg){ return 'lot|'+op+'|'+d.id+'|'+i+'|'+arg; };
   if(it.each){
     var b0=[lotT_('"'+it.w+'" ขนาดไหน',{weight:'bold',size:'md'})]; if(it.n!=null) b0.push(lotT_('อย่างละ '+it.n+' '+(LOT_UN[it.lv]||''),{color:'#666666'}));
-    return lotBubble_(null,b0.concat(it.fams.map(function(f,k){ return lotPick_(x,f.l,f.c.length+' แบบ',x.NAME[f.c[0]],mk('f',k)); })),[lotTickBtn_(x,d,'ติ๊กเลือกเอง')]);
+    return lotBubble_(null,b0.concat(it.fams.map(function(f,k){ return lotPick_(x,f.l,f.c.length+' แบบ',x.NAME[f.c[0]],mk('f',k)); })),[]);
   }
   if(!it.ok){
     var h=!it.c.length?'ไม่รู้จัก "'+it.w+'"':it.c.length===1?'"'+it.w+'" ใช่ตัวนี้ไหม':'"'+it.w+'" หมายถึงตัวไหน', b1=[lotT_(h,{weight:'bold',size:'md'})];
     if(it.n!=null) b1.push(lotT_(it.n+' '+(LOT_UN[it.lv]||''),{color:'#666666'}));
     if(!it.c.length) b1.push(lotT_('ลองพิมพ์ชื่อใหม่',{color:'#888888'}));
     var pk=it.c.slice(0,8).map(function(nm,k){ var p=x.NAME[nm]; if(!p) return null; var l=LOT_UN[it.lv]?it.lv:'CS', u=lotPrice_(x,p,l,it.n||1); return lotPick_(x,nm,u?lotBaht_(u)+'/'+lotUn_(p,l):'',p,mk('k',k)); }).filter(Boolean);
-    return lotBubble_(null,b1.concat(pk),pk.length>1?[lotTickBtn_(x,d,'ติ๊กเลือกหลายตัว')]:[]);
+    return lotBubble_(null,b1.concat(pk),[]);
   }
   var p=x.NAME[it.c[0]], lv=it.needUnit?'':it.lv, n=it.n||0, u=lv?lotPrice_(x,p,lv,n||1):0, un=lotUn_(p,lv), foot=[];
   var b=[lotT_(p.name,{weight:'bold',size:'md'}),lotT_('พิมพ์: '+it.w+(p.unit[lv]?' · '+p.unit[lv]:''),{size:'xxs',color:'#888888'})];
@@ -442,7 +458,7 @@ function lotDraft_(x,d,only,more){
   return out.slice(0,5);
 }
 function lotTotal_(x){ return x.cart.reduce(function(a,c){ return a+lotPrice_(x,x.NAME[c.p],c.lv,c.n)*c.n; },0); }
-function lotCart_(x){                 // ตะกร้า = การ์ดเดียว เรียงเป็นบรรทัด · แก้จำนวนใน ROO
+function lotCart_(x,note){                 // ตะกร้า = การ์ดเดียว เรียงเป็นบรรทัด · แก้จำนวนใน ROO
   if(!x.cart.length) return [lotText_('ตะกร้ายังว่าง')];
   var rows=x.cart.map(function(c){
     var p=x.NAME[c.p], u=lotPrice_(x,p,c.lv,c.n), L=[];
@@ -454,6 +470,7 @@ function lotCart_(x){                 // ตะกร้า = การ์ดเ
   for(var k=0;k<rows.length && out.length<5;k+=15){
     var last=k+15>=rows.length || out.length===4, body=[lotT_('ตะกร้า '+rows.length+' รายการ',{weight:'bold',size:'md',color:'#0d1b3e'})];
     rows.slice(k,k+15).forEach(function(r){ body.push({type:'separator'},r); });
+    if(last && note) body.push({type:'separator'},lotT_(note,{size:'xs',color:'#c0392b'}));
     if(last) body.push({type:'separator'},lotRow_('รวม',tot),lotT_('แก้จำนวนได้ใน ROO · พิมพ์สินค้าเพิ่มได้เลย',{size:'xxs',color:'#888888'}));
     var bb={ type:'bubble', size:'mega', body:lotBox_(body,'md',{paddingAll:'14px'}) };
     if(last) bb.footer=lotBox_(lotOpen_(x),'sm');
