@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="th" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>เลือกสินค้า v1.0</title>
+<link rel="stylesheet" href="https://rattanaphaiboon.github.io/app/rattana-ui/rattana-ui.css">
+<style>
+.pk{padding:12px 12px 170px;max-width:640px;margin:0 auto}
+.pk h2{font-size:16px;margin:18px 2px 8px}
+.pk h2 small{font-weight:400;opacity:.65;font-size:13px}
+.pk h3{font-size:13px;margin:10px 2px 6px;opacity:.7}
+.op{display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:8px;background:#fff;border:2px solid #dde3f0;border-radius:14px;cursor:pointer;color:#0d1b3e}
+.op.on{border-color:#c9a84c;background:#fdf6e3}
+.op>input{width:24px;height:24px;flex:none;accent-color:#0d1b3e}
+.op img,.op .ni{width:52px;height:52px;object-fit:contain;flex:none}
+.op .tx{flex:1;min-width:0;font-size:14px;line-height:1.35}
+.op .tx b{display:block}
+.op .pr{color:#8a6500;font-size:13px}
+.op .no{color:#c0392b;font-size:12px}
+.ct{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.ct button{width:36px;height:36px;border-radius:10px;border:1px solid #c9d2e6;background:#fff;font-size:20px;color:#0d1b3e}
+.ct input{flex:none;min-height:0;width:56px;height:36px;text-align:center;font-size:16px;border:1px solid #c9d2e6;border-radius:10px;background:#fff;color:#0d1b3e}
+.ct select{width:auto;flex:none;min-height:0;height:36px;font-size:15px;border:1px solid #c9d2e6;border-radius:10px;background:#fff;color:#0d1b3e;padding:0 6px}
+.al{font-size:13px;margin:-2px 0 8px 2px;color:#1a6fb8;background:none;border:0;padding:6px 0;text-decoration:underline}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #dde3f0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(13,27,62,.1)}
+.bar>div{max-width:640px;margin:0 auto}
+.sm{display:flex;justify-content:space-between;font-size:15px;margin-bottom:8px;color:#0d1b3e}
+.bar .rt-btn{width:100%;margin-top:6px;justify-content:center}
+.msg{text-align:center;padding:48px 16px;font-size:16px}
+</style>
+</head>
+<body class="rt-app" data-rt-off="totop select search lightbox ripple">
+<main class="pk" id="app"><div class="msg">กำลังโหลด…</div></main>
+<div class="bar" id="bar" hidden><div>
+  <div class="sm"><span id="cnt"></span><b id="sum"></b></div>
+  <button class="rt-btn rt-btn-gold" id="go">ใส่ตะกร้า + เปิด ROO</button>
+  <button class="rt-btn rt-btn-glass" id="keep">ใส่ตะกร้า แล้วสั่งต่อในแชท</button>
+</div></div>
+<script>
+const GAS='https://script.google.com/macros/s/AKfycbzqS23-3A8cn5xfTJUaBx1T9GPLvURClTz-A6pOBR8v9UNxm7i_L0eo1r-O57czngjv2w/exec';
+const T=new URLSearchParams(location.search).get('t')||'', $=i=>document.getElementById(i);
+let D=[],busy=false;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const baht=n=>'฿'+(Math.round(n*100)/100).toLocaleString('en-US');
+function call(p){return new Promise((ok,no)=>{const cb='cb'+Math.random().toString(36).slice(2),s=document.createElement('script');
+  const end=()=>{clearTimeout(k);delete window[cb];s.remove();},k=setTimeout(()=>{end();window[cb]=()=>{};no();},30000);
+  window[cb]=r=>{end();ok(r);};s.onerror=()=>{end();no();};
+  s.src=GAS+'?'+new URLSearchParams({...p,t:T,callback:cb});document.head.appendChild(s);});}
+const unit=o=>o.u.find(u=>u.l===o.lv), price=o=>{let v=0;unit(o).t.forEach(q=>{if(!v||o.n>=q[0])v=q[1];});return v;};
+const all=()=>D.flatMap(S=>S.o);
+function render(){
+  $('app').innerHTML='<h1 style="font-size:20px;margin:6px 2px">ติ๊กสินค้าที่ต้องการ</h1>'+D.map((S,i)=>
+    '<h2>'+esc(S.w)+(S.n!=null?' <small>'+(S.each?'อย่างละ ':'')+S.n+' '+esc(S.un)+'</small>':'')+'</h2>'
+    +(S.o.length>1?'<button class="al" data-all="'+i+'"></button>':'')
+    +(S.o.length?S.o.map((o,j)=>(o.h?'<h3>'+esc(o.h)+'</h3>':'')+'<label class="op" data-k="'+i+'_'+j+'"><input type="checkbox">'
+      +(o.img?'<img loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.style.opacity=0" src="https://lh3.googleusercontent.com/d/'+esc(o.img)+'=w200">':'<span class="ni"></span>')
+      +'<div class="tx"><b>'+esc(o.name)+'</b><span class="pr"></span>'+(o.st?'':' <span class="no">ของในคลังอาจหมด</span>')
+      +'<div class="ct"><button type="button" data-d="-1" aria-label="ลด">−</button><input inputmode="numeric" aria-label="จำนวน"><button type="button" data-d="1" aria-label="เพิ่ม">+</button>'
+      +(o.u.length>1?'<select aria-label="หน่วย">'+o.u.map(u=>'<option value="'+u.l+'">'+esc(u.n)+'</option>').join('')+'</select>':'<span>'+esc(o.u[0].n)+'</span>')+'</div></div></label>').join('')
+      :'<p style="opacity:.7;margin:0 2px">ไม่เจอสินค้านี้ กลับไปพิมพ์ชื่อใหม่ในแชท</p>')).join('');
+  document.querySelectorAll('.op').forEach(el=>{
+    const [i,j]=el.dataset.k.split('_'),o=D[i].o[j],cb=el.querySelector('input[type=checkbox]'),q=el.querySelector('.ct input'),se=el.querySelector('select');
+    cb.onchange=()=>{o.on=cb.checked;upd();};
+    const set=n=>{o.n=Math.min(9999,Math.max(1,parseInt(n)||1));o.on=true;upd();};
+    el.querySelectorAll('[data-d]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();set(o.n+ +b.dataset.d);});
+    q.onchange=()=>set(q.value);if(se)se.onchange=()=>{o.lv=se.value;o.on=true;upd();};
+    el.querySelector('.ct').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')e.preventDefault();});
+    if(se)se.addEventListener('click',e=>e.stopPropagation());
+    o.el=el;
+  });
+  document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{const S=D[b.dataset.all],v=!S.o.every(o=>o.on);S.o.forEach(o=>o.on=v);upd();});
+  upd();$('bar').hidden=false;
+}
+function upd(){
+  all().forEach(o=>{const el=o.el,u=unit(o);el.classList.toggle('on',!!o.on);el.querySelector('input[type=checkbox]').checked=!!o.on;el.querySelector('.ct input').value=o.n;
+    const se=el.querySelector('select');if(se)se.value=o.lv;el.querySelector('.pr').textContent=baht(price(o))+' /'+u.n;el.querySelector('.ct').hidden=!o.on;el.querySelector('.ct').style.display=o.on?'':'none';});
+  document.querySelectorAll('[data-all]').forEach(b=>{b.textContent=D[b.dataset.all].o.every(o=>o.on)?'เอาออกทั้งหมด':'เลือกทั้งหมด';});
+  const L=all().filter(o=>o.on);$('cnt').textContent='เลือก '+L.length+' รายการ';$('sum').textContent=baht(L.reduce((a,o)=>a+price(o)*o.n,0));
+  $('go').disabled=$('keep').disabled=!L.length||busy;
+}
+async function save(open){
+  if(busy)return;busy=true;upd();const b=$(open?'go':'keep'),t=b.textContent;b.textContent='กำลังใส่ตะกร้า…';
+  let r=null;try{r=await call({action:'lotPickSave',sel:all().filter(o=>o.on).map(o=>unit(o).c+'*'+o.n).join(',')});}catch(e){}
+  b.textContent=t;busy=false;upd();
+  if(!r||!r.ok){alert(r&&r.error==='expired'?'รายการนี้เก่าไปแล้ว กลับไปพิมพ์สั่งใหม่ในแชท':'ใส่ตะกร้าไม่สำเร็จ ลองกดอีกครั้ง');return;}
+  $('bar').hidden=true;
+  $('app').innerHTML='<div class="msg"><b style="font-size:20px">ใส่ตะกร้าแล้ว</b><br>ตะกร้า '+r.n+' รายการ รวม '+baht(r.sum)+'</div>'
+    +r.open.map((u,k)=>'<a class="rt-btn rt-btn-gold" style="width:100%;justify-content:center;margin-bottom:8px" href="'+esc(u)+'">เปิด ROO'+(r.open.length>1?' ชุดที่ '+(k+1):'')+'</a>').join('')
+    +'<p style="text-align:center;opacity:.7">'+(open?'':'ปิดหน้านี้เพื่อกลับไปสั่งต่อในแชท')+'</p>';
+  if(open&&r.open.length===1)location.href=r.open[0];
+}
+$('go').onclick=()=>save(true);$('keep').onclick=()=>save(false);
+(async()=>{let r=null;try{r=await call({action:'lotPick'});}catch(e){}
+  if(!r||!r.ok){$('app').innerHTML='<div class="msg">'+(r&&r.error==='expired'?'รายการนี้เก่าไปแล้ว<br>กลับไปพิมพ์สั่งใหม่ในแชท':'โหลดไม่สำเร็จ<br><br><button class="rt-btn rt-btn-gold" onclick="location.reload()">ลองใหม่</button>')+'</div>';return;}
+  D=r.items;render();})();
+</script>
+</body>
+</html>
