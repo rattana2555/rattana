@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.86: 📋 shopOrders รับ names = รวมสรุปทุกชื่อร้านของเบอร์เดียวกัน + แยกตาม billId
  *   v2.85: 🧪 แชทเทส เลือกทุกอย่างในแชท (เลิกหน้าติ๊ก) ออกนอกแชทแค่เปิด ROO
  *   v2.84: 🧪 แชทเทส หน้าติ๊กเลือกสินค้า (lotPick/lotPickSave)
  *   v2.83: 🧪 แชทเทส สีละ/รสละ = การ์ดเดียว กดเอาทั้งหมด หรือพิมพ์เลขข้อ
@@ -586,7 +587,7 @@ function doGet(e) {
     return p.callback ? jsonp(p.callback, ho) : json(ho);
   }
   if (p.action === 'shopOrders') {                      // 📋 v1.76: ออเดอร์ของร้านตัวเอง (ยังไม่ยืนยัน + ยืนยันแล้ว)
-    var so = getShopOrders_(p.shop, p.uid, p.code, p.special, p.branch);
+    var so = getShopOrders_(p.shop, p.uid, p.code, p.special, p.branch, p.names);
     return p.callback ? jsonp(p.callback, so) : json(so);
   }
   if (p.action === 'getOrders') {
@@ -634,7 +635,7 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.85-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.86-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -6278,7 +6279,7 @@ function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
   var cDate=col('วัน'), cTime=col('เวลา'), cShop=col('ชื่อร้าน'), cCode=col('รหัสร้าน'),
       cType=col('รูปแบบ'), cName=col('ชื่อสินค้า'), cQty=col('จำนวน'), cUnit=col('หน่วย'),
       cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cSt=col('สถานะอนุมัติ'), cNote=col('หมายเหตุ'),
-      cUid=col('email');
+      cUid=col('email'), cBill=col('billId');
   if(cOid<0 || cSt<0 || cShop<0) return;
   var last = sh.getLastRow(); if(last<2) return;
   function pd(v){
@@ -6319,7 +6320,8 @@ function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
     var gift = (cType>=0 && String(row[cType]||'').trim()==='แถม');
     var amt  = cTotal>=0 ? (Number(row[cTotal])||0) : 0;
     b.items.push({ name:(cName>=0?String(row[cName]||''):''), qty:(cQty>=0?(Number(row[cQty])||0):0),
-                   unit:(cUnit>=0?String(row[cUnit]||''):''), total:amt, gift:gift });
+                   unit:(cUnit>=0?String(row[cUnit]||''):''), total:amt, gift:gift,
+                   shop:_nm, bill:(cBill>=0?String(row[cBill]||'').trim():'') });   /* v2.86: แยกบิลในหน้าสรุป */
     if(!gift){ b.total += amt; b.count++; }
     if(cTime>=0){ var t=hhmm_(row[cTime]); if(t>b.time) b.time=t; }   /* เวลาแถวล่าสุดในบิล */
   }
@@ -6693,7 +6695,7 @@ function menuFixDupLines(){
  *   - ทั่วไป   : รหัสร้าน เป็นหลัก (แถวที่รหัสว่างค่อยเทียบชื่อ) — กันร้านชื่อซ้ำคนละเจ้า
  *   - uid ตรง = ของเราเสมอ
  */
-function getShopOrders_(shop, uid, code, special, branch){
+function getShopOrders_(shop, uid, code, special, branch, names){
   var out = { ok:true, pending:[], days:[] };
   shop = String(shop||'').trim();
   uid  = String(uid||'').trim();
@@ -6703,10 +6705,13 @@ function getShopOrders_(shop, uid, code, special, branch){
   if(!shop && !uid && !code) return out;
 
   var id = { name:shop, code:code, uid:uid, branch:branch, special:special };
+  /* v2.86: ร้านส่งเบอร์เดียวมีหลายชื่อ (เช่น "นางวัชรี" + "นางวัชรี (เครดิต)") → แอปส่งรายชื่อของเบอร์นั้นมา คั่น | · สรุปรวมกันทุกชื่อ */
+  var nameSet = {}; if(shop) nameSet[shop] = 1;
+  if(special) String(names||'').split('|').forEach(function(x){ x = x.trim(); if(x) nameSet[x] = 1; });
   function matchFn(nm, cd, nt, ud){
     if(id.uid && ud && ud===id.uid) return { branch:id.branch };            // uid ตรง = ของเราแน่นอน
     if(id.branch && normBranch_(noteBranch_(nt))!==normBranch_(id.branch)) return null;
-    if(id.special) return (nm && nm===id.name) ? { branch:id.branch } : null;
+    if(id.special) return (nm && nameSet[nm]) ? { branch:id.branch } : null;
     if(id.code) return (cd===id.code || (!cd && nm===id.name)) ? { branch:id.branch } : null;
     return (nm && nm===id.name) ? { branch:id.branch } : null;
   }
