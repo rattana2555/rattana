@@ -325,7 +325,7 @@ function bjChanged_(table, sinceIso, sinceHHmm, todayYmd){
 }
 
 /* ---------- ตัวตั้งเวลา ---------- */
-function bjTrigger(){ if (BJ_ON) { bjRun_(); try { bjPruneDaily_(); } catch (e) { Logger.log('[bj prune] ' + e); } try { bjReconcileDaily_(); } catch (e) { Logger.log('[bj recon] ' + e); } } }
+function bjTrigger(){ if (BJ_ON) { try { bjRun_(); } catch (e) { Logger.log('[bj] ' + e); } try { bjPruneDaily_(); } catch (e) { Logger.log('[bj prune] ' + e); } try { bjReconcileDaily_(); } catch (e) { Logger.log('[bj recon] ' + e); } } try { shipStatusRefresh_(); } catch (e) { Logger.log('[ship] ' + e); } }   /* v2.88: งาน JSON บิลก่อน · สถานะสินค้าทีหลัง (ไม่ไปหน่วงบิล) */
 /* v1.4e (30/11): คิว "ออเดอร์ที่ถูกแก้แบบไม่ผ่าน mirror" — PATCH ตารางเดิมไม่เปลี่ยน created_at → bjChanged_ มองไม่เห็น
  *   (เคสจริง 28–29/11: ตัวปิดบิลร่างค้าง v2.77 เปลี่ยน รออนุมัติ→ไม่อนุมัติ 6 บรรทัด 3 บิล · JSON ค้างเป็น รออนุมัติ)
  *   ใครแก้ชีทเองให้เรียก bjDirty_(แท็บ, [orderId…]) · รอบตั้งเวลาถัดไป (≤5 นาที) สร้างใหม่ให้ */

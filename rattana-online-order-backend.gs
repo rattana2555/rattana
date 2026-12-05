@@ -1,5 +1,7 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.88: 🚚 แท็บ สถานะสินค้า = บิลที่เปิดไปส่งจริง (Doc D → แผนรถ → ใบคุม → รับงาน → บันทึกส่ง) · 1 ใบคุม 1 การ์ด · shopOrders คืน out.ship
+ *   v2.87: 🚚 สถานะส่งสินค้า (roo-ship-status.js) ใบจอง→บิล→ใบคุม→D-Man · shopOrders คืน b.ship/shipS
  *   v2.86: 📋 shopOrders รับ names = รวมสรุปทุกชื่อร้านของเบอร์เดียวกัน + แยกตาม billId
  *   v2.85: 🧪 แชทเทส เลือกทุกอย่างในแชท (เลิกหน้าติ๊ก) ออกนอกแชทแค่เปิด ROO
  *   v2.84: 🧪 แชทเทส หน้าติ๊กเลือกสินค้า (lotPick/lotPickSave)
@@ -635,7 +637,11 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.86-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  if (p.action === 'shipDiag') {                          // 🚚 v2.88: นับบิลในแท็บ สถานะสินค้า (ไม่คืนข้อมูลร้าน) · &build=1 = สร้างดัชนีใหม่ก่อน
+    var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _sd) : json(_sd);
+  }
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.88-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -6321,7 +6327,7 @@ function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
     var amt  = cTotal>=0 ? (Number(row[cTotal])||0) : 0;
     b.items.push({ name:(cName>=0?String(row[cName]||''):''), qty:(cQty>=0?(Number(row[cQty])||0):0),
                    unit:(cUnit>=0?String(row[cUnit]||''):''), total:amt, gift:gift,
-                   shop:_nm, bill:(cBill>=0?String(row[cBill]||'').trim():'') });   /* v2.86: แยกบิลในหน้าสรุป */
+                   shop:_nm, code:_cd, bill:(cBill>=0?String(row[cBill]||'').trim():'') });   /* v2.86: แยกบิลในหน้าสรุป */
     if(!gift){ b.total += amt; b.count++; }
     if(cTime>=0){ var t=hhmm_(row[cTime]); if(t>b.time) b.time=t; }   /* เวลาแถวล่าสุดในบิล */
   }
@@ -6723,6 +6729,7 @@ function getShopOrders_(shop, uid, code, special, branch, names){
   try{ scanHeadSheet_(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders order] '+e); }
 
   var bills = Object.keys(acc).map(function(k){ return acc[k]; });
+  try{ out.ship = shipCards_(bills, code); }catch(e){ Logger.log('[ship cards] '+e); }   /* v2.88 แท็บ สถานะสินค้า: บิลที่กำลังส่ง (อ่านแคชอย่างเดียว · null = ยังไม่มีแคช) */
   out.pending = bills.filter(function(b){ return b.pending; }).sort(function(a,b){ return a.orderId<b.orderId?1:-1; });
   var byDate = {};
   bills.filter(function(b){ return !b.pending; }).forEach(function(b){
