@@ -121,6 +121,21 @@ function ipUndo_(day, time){
   }
   return { ok: true, deleted: n };
 }
+/* v1.2: เติมช่อง "วัน" (R) ที่ว่าง เฉพาะแถวของระบบนี้ (ROO + ลูกค้า ROO (สินค้าสนใจ)) = ค่าคอลัมน์ A · ไม่แตะแถวอื่น/ช่องอื่น */
+function ipFixDay_(apply){
+  var pa = SpreadsheetApp.openById(IP_PA_ID).getSheetByName(IP_PA_TAB), last = pa.getLastRow();
+  var H = pa.getRange(1, 1, 1, pa.getLastColumn()).getValues()[0], cR = -1;
+  for (var i = H.length - 1; i > 0; i--) if (String(H[i]).trim() === 'วัน') { cR = i; break; }
+  if (cR < 0 || last < 2) return { ok: false, error: 'ไม่เจอคอลัมน์ วัน' };
+  var v = pa.getRange(2, 1, last - 1, cR + 1).getDisplayValues(), hit = [];
+  v.forEach(function(r, k){
+    if (r[2] === 'ROO' && r[3] === 'ลูกค้า ROO (สินค้าสนใจ)' && !String(r[cR]).trim() && /^\d{4}\/\d{2}\/\d{2}$/.test(r[0])) hit.push({ row: k + 2, day: r[0] });
+  });
+  if (apply) hit.forEach(function(h){
+    pa.getRange(h.row, cR + 1).setNumberFormat('yyyy/mm/dd').setValue(Utilities.parseDate(h.day, 'Asia/Bangkok', 'yyyy/MM/dd'));
+  });
+  return { ok: true, col: cR + 1, apply: !!apply, rows: hit };
+}
 function ipTrigger(){ try { Logger.log('[ip] ' + JSON.stringify(ipRun_(true)).slice(0, 500)); } catch (e) { Logger.log('[ip] ' + e); } }
 function ipSetupTrigger_(){
   var n = 0;
@@ -135,5 +150,6 @@ function ipAction_(data){
   if (a === 'ipTest') return { ok: true, result: ipRun_('test') };   // เขียนจริงแต่ไม่ขยับ IP_LAST
   if (a === 'ipUndo') return ipUndo_(String(data.day || ''), String(data.time || ''));
   if (a === 'ipSetupTrigger') return ipSetupTrigger_();
+  if (a === 'ipFixDay') return ipFixDay_(!!data.apply);   // v1.2 เติม วัน (R) ให้แถวเก่าที่ระบบนี้เขียน (ไม่ส่ง apply = ดูอย่างเดียว)
   return null;
 }

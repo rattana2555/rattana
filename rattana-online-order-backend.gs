@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.91: ⚡ shopOrders อ่านด้วย gviz กรองเฉพาะร้าน (~15 → ~3 วิ) · gviz ล้ม = ทางเดิม
  *   v2.90: 🚚 action=shipFor — สถานะสินค้าอ่านสดรายร้าน (ไม่พึ่งดัชนีรวม/ตัวตั้งเวลา) · ไฟล์ roo-ship-status.js
  *          ⏳ ตะกร้าโดนปัดคิวไม่เด้ง Discord (เด้งเฉพาะกดยืนยัน + บอกว่าใครถือคิว) · ?action=lockDiag
  *   v2.89: 📋 action=pdpaHas — ร้านที่เคยยินยอม PDPA (แท็บ PDPA จับเบอร์/รหัสร้าน/User ID) ไม่ต้องถามซ้ำ แม้เปลี่ยนเครื่อง · คืน true/false เท่านั้น
@@ -656,7 +657,7 @@ function doGet(e) {
     var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _sd) : json(_sd);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.90-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.91-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -6339,6 +6340,46 @@ function matchHeadId_(ids, name, code, note){
   return null;
 }
 
+/* ⚡ v2.91 อ่านแถวของร้านนี้จาก 2 แท็บออเดอร์ด้วย gviz (กรองฝั่ง Google) · คืน [{H,data}] หรือ null (= ใช้ทางเดิม)
+   ค่าที่ได้แปลงให้หน้าตาเหมือน getValues: วันที่ → Date · ตัวเลข → number · ว่าง → '' */
+function shopOrdersGviz_(id, nameSet, cutoff){
+  var srcs = [{ k:'ordS', id:REG_SPREADSHEET_ID, gid:String(SPECIAL_ORDER_SHEET_GID), must:'orderId' },
+              { k:'ordO', id:REG_SPREADSHEET_ID, gid:String(ORDER_SHEET_GID), must:'orderId' }];
+  var H = shipHeadsC_(srcs);
+  if (!H.ordS || !H.ordO) return null;
+  var q = function(x){ x = String(x); return x.indexOf("'") < 0 ? "'" + x + "'" : (x.indexOf('"') < 0 ? '"' + x + '"' : null); };
+  var cut = Utilities.formatDate(cutoff, 'Asia/Bangkok', 'yyyy-MM-dd');
+  var qs = srcs.map(function(s){
+    var h = H[s.k], ors = [];
+    if (h.h.indexOf('วัน') < 0 || h.t[h.h.indexOf('วัน')] !== 'date') throw new Error('คอลัมน์ วัน ไม่ใช่วันที่');
+    Object.keys(nameSet).forEach(function(n){ var v = q(n); if (v) ors.push(h.L('ชื่อร้าน') + ' = ' + v); });
+    if (id.code){
+      var ct = h.t[h.h.indexOf('รหัสร้าน')];
+      if (ct === 'number'){ if (/^\d+$/.test(id.code)) ors.push(h.L('รหัสร้าน') + ' = ' + Number(id.code)); }
+      else { var vc = q(id.code); if (vc) ors.push(h.L('รหัสร้าน') + ' = ' + vc); }
+    }
+    if (id.uid){ var vu = q(id.uid); if (vu) ors.push(h.L('email') + ' = ' + vu); }
+    if (!ors.length) throw new Error('ไม่มีตัวกรองร้าน');
+    return { k:s.k, id:s.id, gid:s.gid, tq:'select * where ' + h.L('วัน') + " >= date '" + cut + "' and (" + ors.join(' or ') + ')' };
+  });
+  var res = shipGvizAll_(qs);
+  if (res.some(function(g){ return !g; })) return null;
+  return res.map(function(g, i){
+    var h = H[qs[i].k];
+    if (g.h.join('|') !== h.h.join('|')) throw new Error('หัวคอลัมน์ไม่ตรง ' + qs[i].k);
+    var data = g.r.map(function(r){
+      return r.map(function(v, j){
+        if (v == null) return '';
+        if (g.t[j] === 'date' || g.t[j] === 'datetime'){
+          var m = String(v).match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+)(?:,(\d+))?)?/);
+          return m ? new Date(+m[1], +m[2], +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0)) : '';
+        }
+        return v;
+      });
+    });
+    return { H:g.h, data:data };
+  });
+}
 function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
   if(!sh) return;
   var H = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
@@ -6363,6 +6404,21 @@ function scanHeadSheet_(sh, ids, cutoff, acc, matchFn){
     if(startRow>last) return;
   }
   var data = sh.getRange(startRow,1,last-startRow+1,H.length).getValues();
+  scanHeadRows_(H, data, ids, cutoff, acc, matchFn);
+}
+/* v2.91: แยกลูปออกมา ใช้ร่วมกับทางเร็ว (gviz กรองร้านก่อน) — ตรรกะเดิมทุกบรรทัด */
+function scanHeadRows_(H, data, ids, cutoff, acc, matchFn){
+  function col(nm){ for(var i=0;i<H.length;i++){ if(normHead(H[i])===normHead(nm)) return i; } return -1; }
+  var cDate=col('วัน'), cTime=col('เวลา'), cShop=col('ชื่อร้าน'), cCode=col('รหัสร้าน'),
+      cType=col('รูปแบบ'), cName=col('ชื่อสินค้า'), cQty=col('จำนวน'), cUnit=col('หน่วย'),
+      cTotal=col('ยอดเงินรวม'), cOid=col('orderId'), cSt=col('สถานะอนุมัติ'), cNote=col('หมายเหตุ'),
+      cUid=col('email'), cBill=col('billId');
+  if(cOid<0 || cSt<0 || cShop<0) return;
+  function pd(v){
+    if(v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+    var m = String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    return m ? new Date(+m[3],+m[2]-1,+m[1]) : null;
+  }
   function fdate(v){ return (v instanceof Date) ? Utilities.formatDate(v,'Asia/Bangkok','dd/MM/yyyy') : String(v||'').trim(); }
   for(var r=0;r<data.length;r++){
     var row = data[r];
@@ -6783,11 +6839,21 @@ function getShopOrders_(shop, uid, code, special, branch, names){
     return (nm && nm===id.name) ? { branch:id.branch } : null;
   }
 
-  var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
   var cutoff = new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate()-13);
   var acc = {};
-  try{ scanHeadSheet_(specialOrderSheet_(ss), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders special] '+e); }
-  try{ scanHeadSheet_(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders order] '+e); }
+  /* ⚡ v2.91 (Surat 07/12 "โหลดนานมาก"): เดิมอ่านทั้งแท็บ order (16k แถว) + ร้านส่ง (13k แถว) × 40 คอลัมน์ = ~15 วิทุกครั้ง
+     ตอนนี้ให้ gviz กรอง "วัน ≥ 14 วัน + ชื่อร้าน/รหัสร้าน/uid ของร้านนี้" ก่อน (~1 วิ/แท็บ ยิงพร้อมกัน) แล้วใช้ตรรกะจับร้านเดิม
+     gviz ล้ม/แท็บผิด = ถอยไปอ่านทั้งแท็บแบบเดิม (ช้าแต่ถูก) */
+  var fast = null;
+  try{ fast = shopOrdersGviz_(id, nameSet, cutoff); }catch(e){ Logger.log('[shopOrders fast] '+e); fast = null; }
+  if(fast){
+    fast.forEach(function(t){ scanHeadRows_(t.H, t.data, [id], cutoff, acc, matchFn); });
+    out.fast = 1;
+  } else {
+    var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
+    try{ scanHeadSheet_(specialOrderSheet_(ss), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders special] '+e); }
+    try{ scanHeadSheet_(ss.getSheetByName(ORDER_SHEET_NAME) || getSheetByGid(ss, ORDER_SHEET_GID), [id], cutoff, acc, matchFn); }catch(e){ Logger.log('[shopOrders order] '+e); }
+  }
 
   var bills = Object.keys(acc).map(function(k){ return acc[k]; });
   try{ out.ship = shipCards_(bills, code); }catch(e){ Logger.log('[ship cards] '+e); }   /* v2.88 แท็บ สถานะสินค้า: บิลที่กำลังส่ง (อ่านแคชอย่างเดียว · null = ยังไม่มีแคช) */
