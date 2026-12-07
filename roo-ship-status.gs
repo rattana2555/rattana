@@ -196,14 +196,26 @@ function shipGiftParent_(live){
 function shipStatusRefresh_(force){
   if (!SHIP_ON) return;
   var c = CacheService.getScriptCache();
-  if (!force && Number(c.get('ship2_ts') || 0) > Date.now() - 9.5 * 60000) return;
+  /* v2.89: จดว่ารอบนี้จบที่ไหน (?action=shipDiag โชว์ try) — 07/12 ตัวตั้งเวลาวิ่งแต่ดัชนีไม่ถูกสร้าง หาเหตุไม่ได้ */
+  var mark = function(w){ try { c.put('ship2_try', JSON.stringify({ t:Date.now(), w:w, f:!!force }), 21600); } catch(e){} };
+  if (!force && Number(c.get('ship2_ts') || 0) > Date.now() - 9.5 * 60000) return mark('fresh');
   var hr = Number(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'H'));
-  if (!force && (hr < 5 || hr >= 22)) return;            /* กลางคืนไม่มีรถวิ่ง → ไม่สร้าง (แคช 1 ชม. หมด = แท็บหายเอง) */
-  if (!force && c.get('ship2_busy')) return;             /* trigger ซ้อนกัน = ไม่สร้างซ้ำ */
-  c.put('ship2_busy', '1', 330);
+  if (!force && (hr < 5 || hr >= 22)) return mark('night');   /* กลางคืนไม่มีรถวิ่ง → ไม่สร้าง (แคช 1 ชม. หมด = แท็บหายเอง) */
+  if (!force && c.get('ship2_busy')) return mark('busy');      /* trigger ซ้อนกัน = ไม่สร้างซ้ำ */
+  c.put('ship2_busy', '1', 330); mark('start');
   try { var idx = shipBuildIndex_(), s = JSON.stringify(idx);
   shipCPut_(c, 'ship2', s, 3600); c.put('ship2_ts', String(Date.now()), 3600);
-  Logger.log('[ship] ' + Object.keys(idx).length + ' ร้าน ' + s.length + 'B'); } finally { c.remove('ship2_busy'); }
+  mark('ok ' + Object.keys(idx).length + ' ร้าน ' + s.length + 'B');
+  Logger.log('[ship] ' + Object.keys(idx).length + ' ร้าน ' + s.length + 'B'); }
+  catch (e) { mark('err ' + String(e).slice(0, 300)); throw e; }
+  finally { c.remove('ship2_busy'); }
+}
+/* v2.89: ตัวตั้งเวลาแยกของสถานะสินค้า (ไม่พึ่ง bjTrigger) · ติดตั้ง/ตรวจ ?action=shipSetup */
+function shipTrigger(){ try { shipStatusRefresh_(); } catch (e) { Logger.log('[ship trig] ' + e); } }
+function shipSetupTrigger_(){
+  var n = 0; ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'shipTrigger') n++; });
+  if (!n) ScriptApp.newTrigger('shipTrigger').timeBased().everyMinutes(10).create();
+  return { ok:true, had:n, installed:!n };
 }
 function shipStatusRefreshNow(){ shipStatusRefresh_(true); }
 function shipIndexCached_(){
@@ -224,8 +236,10 @@ function shipCards_(bills, code){
 /* ตรวจจากเบราว์เซอร์: ?action=shipDiag (นับอย่างเดียว ไม่คืนข้อมูลร้าน) */
 function shipDiag_(){
   var idx = shipIndexCached_(), c = CacheService.getScriptCache();
-  if (!idx) return { ok:true, cached:false };
+  var tr0 = null; try { tr0 = JSON.parse(c.get('ship2_try') || 'null'); } catch(e){}
+  if (!idx) return { ok:true, cached:false, try:tr0 };
   var n = { '1':0, '2':0, '3':0, '4':0, '-1':0 }, bills = 0;
   Object.keys(idx).forEach(function(k){ idx[k].forEach(function(b){ bills++; n[String(b.s)]++; }); });
-  return { ok:true, cached:true, ts:Number(c.get('ship2_ts') || 0), shops:Object.keys(idx).length, bills:bills, byStatus:n };
+  var tr = null; try { tr = JSON.parse(c.get('ship2_try') || 'null'); } catch(e){}
+  return { ok:true, cached:true, try:tr, ts:Number(c.get('ship2_ts') || 0), shops:Object.keys(idx).length, bills:bills, byStatus:n };
 }

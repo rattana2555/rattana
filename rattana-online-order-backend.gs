@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.89: 📋 action=pdpaHas — ร้านที่เคยยินยอม PDPA (แท็บ PDPA จับเบอร์/รหัสร้าน/User ID) ไม่ต้องถามซ้ำ แม้เปลี่ยนเครื่อง · คืน true/false เท่านั้น
  *   v2.88: 🚚 แท็บ สถานะสินค้า = บิลที่เปิดไปส่งจริง (Doc D → แผนรถ → ใบคุม → รับงาน → บันทึกส่ง) · 1 ใบคุม 1 การ์ด · shopOrders คืน out.ship
  *   v2.87: 🚚 สถานะส่งสินค้า (roo-ship-status.js) ใบจอง→บิล→ใบคุม→D-Man · shopOrders คืน b.ship/shipS
  *   v2.86: 📋 shopOrders รับ names = รวมสรุปทุกชื่อร้านของเบอร์เดียวกัน + แยกตาม billId
@@ -637,11 +638,16 @@ function doGet(e) {
     } catch(e){ _idg = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _idg) : json(_idg);
   }
+  if (p.action === 'pdpaHas') {                           // 📋 v2.89: ร้านนี้เคยยินยอม PDPA แล้วหรือยัง (คืนแค่ true/false · แอปเช็คก่อนเด้งถาม)
+    var _ph; try { _ph = { ok:true, has:pdpaHas_(p.phone, p.code, p.uid) }; } catch(e){ _ph = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _ph) : json(_ph);
+  }
+  if (p.action === 'shipSetup') { var _ss; try { _ss = shipSetupTrigger_(); } catch(e){ _ss = { ok:false, error:String(e) }; } return json(_ss); }   // 🚚 v2.89: ติดตั้งตัวตั้งเวลาสถานะสินค้าแยก (กันซ้ำ)
   if (p.action === 'shipDiag') {                          // 🚚 v2.88: นับบิลในแท็บ สถานะสินค้า (ไม่คืนข้อมูลร้าน) · &build=1 = สร้างดัชนีใหม่ก่อน
     var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _sd) : json(_sd);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.88-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.89-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -5161,6 +5167,26 @@ function pdpaSheet_(ss){
   }
   return sh;
 }
+/* 📋 v2.89 (Surat 07/12: "ร้านไหนเคยมี PDPA แล้วไม่ต้องขึ้นให้กดอีก") — แอปเดิมจำความยินยอมไว้ในเครื่องอย่างเดียว
+ * เปลี่ยนเครื่อง / เปิดในไลน์ที่ล้างที่เก็บ / localStorage เต็ม = โดนถามซ้ำ ทั้งที่แท็บ PDPA มีแถวอยู่แล้ว
+ * จับร้านด้วย เบอร์ (ตัด 0 นำหน้า) หรือ รหัสร้าน หรือ LINE User ID ตัวใดตัวหนึ่ง · ทุกเวอร์ชันนโยบาย (รอบคำถามยังเป็นรอบ 1)
+ * ชุดคีย์แคช 10 นาที (ยินยอมใหม่ = ล้างแคชใน handlePdpaConsent) */
+function pdpaHas_(phone, code, uid){
+  var ph = String(phone || '').replace(/\D/g, '').replace(/^0+/, ''), cd = String(code || '').replace(/\.0$/, '').trim(), u = String(uid || '').trim();
+  if (!ph && !cd && !u) return false;
+  var c = CacheService.getScriptCache(), raw = c.get('pdpa_keys'), set;
+  if (raw) set = JSON.parse(raw);
+  else {
+    set = {};
+    var sh = SpreadsheetApp.openById(REG_SPREADSHEET_ID).getSheetByName(PDPA_SHEET_NAME), last = sh ? sh.getLastRow() : 0;
+    if (last >= 2) sh.getRange(2, 3, last - 1, 4).getValues().forEach(function(r){   /* ชื่อร้าน | รหัสร้าน | เบอร์ | User ID */
+      var p2 = String(r[2] == null ? '' : r[2]).replace(/\D/g, '').replace(/^0+/, ''), c2 = String(r[1] == null ? '' : r[1]).replace(/\.0$/, '').trim(), u2 = String(r[3] || '').trim();
+      if (p2) set['p' + p2] = 1; if (c2) set['c' + c2] = 1; if (u2) set['u' + u2] = 1;
+    });
+    try { var js = JSON.stringify(set); if (js.length < 90000) c.put('pdpa_keys', js, 600); } catch(e){}
+  }
+  return !!((ph && set['p' + ph]) || (cd && set['c' + cd]) || (u && set['u' + u]));
+}
 function handlePdpaConsent(d){
   var phone = String((d && d.phone) || '').replace(/\D/g, '');
   var name  = String((d && d.customerName) || '').trim();
@@ -5213,6 +5239,7 @@ function handlePdpaConsent(d){
         break;
       }
     }
+    try { CacheService.getScriptCache().remove('pdpa_keys'); } catch(_){}
     return { ok:true, message:'consent saved' };
   } catch(e) {
     try { Logger.log('[pdpa] ' + e); } catch(_){}
