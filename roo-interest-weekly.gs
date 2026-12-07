@@ -1,9 +1,9 @@
-/* ═══ 💛→📦 สินค้าสนใจ → Purchase Actions "สั่งซื้อ-โอนย้าย" รายสัปดาห์ (v1.1 · 01/12/2026 · +สต็อก/คงเหลือกี่วัน W1 จาก Stocksync) ═══
+/* ═══ 💛→📦 สินค้าสนใจ → Purchase Actions "สั่งซื้อ-โอนย้าย" รายสัปดาห์ (v1.2 · 07/12/2026 · +คอลัมน์ วัน (R) · v1.1 01/12 +สต็อก/คงเหลือกี่วัน W1 จาก Stocksync) ═══
  * ตัดรอบทุกวันอาทิตย์ 20:00 — รวมของที่ลูกค้า ROO กด ♡ สนใจ "ในสัปดาห์นั้น" (วันที่กดล่าสุด อยู่ในรอบ)
  *   → 1 บรรทัด/สินค้า (รวมลังทุกร้าน) · คลัง = W1 · วิธีการ = โอนย้าย · คลังต้นทาง = C4 · สถานะ = รอดำเนินการ
  *   → ข้ามสินค้าที่มีบรรทัด W1 "รอดำเนินการ" อยู่แล้วในแท็บนั้น (กันซ้ำกับเซลล์ / รอบก่อนที่ยังไม่ทำ)
  * Surat 01/12: "ตัดรอบทุกวันอาทิตย์ ส่งทีเดียว จะได้ไม่ซ้ำกันหลายบรรทัด" · รอบแรกเฉพาะที่กดในสัปดาห์นั้น (ของค้าง 159 ตัวไม่ส่ง)
- * เขียนแค่คอลัมน์ A–O (หมายเหตุ/วันที่เข้า/วัน ปล่อยให้จัดซื้อ) · ไม่แตะแท็บสินค้าสนใจ
+ * เขียนคอลัมน์ A–O + วัน (R) · หมายเหตุ/วันที่เข้า ปล่อยให้จัดซื้อ · ไม่แตะแท็บสินค้าสนใจ
  * actions: ipPreview (อ่านอย่างเดียว) · ipRun (เขียนจริง) · ipSetupTrigger (ตั้งเวลาอาทิตย์ 20:00)
  */
 var IP_PA_ID   = '1CqHARklgveAeJ6rTkNeyUSku__puTiNE7-c6ebn93W8';   // Purchase Actions
@@ -97,6 +97,14 @@ function ipRun_(apply){
     var start = pa.getLastRow() + 1;
     pa.getRange(start, 10, rows.length, 1).setNumberFormat('@');   // สต็อก ลัง.ชิ้น เป็นข้อความ (11.400 ไม่กลายเป็น 11.4)
     pa.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+    // v1.2: คอลัมน์ "วัน" ท้ายแท็บ (R) = วันที่ลง แบบแถวอื่น (ค่าวันที่ yyyy/mm/dd) · หาจากชื่อหัว "วัน" ตัวสุดท้าย (A ก็ชื่อ วัน)
+    var H2 = pa.getRange(1, 1, 1, pa.getLastColumn()).getValues()[0], cR = -1;
+    for (var hi = H2.length - 1; hi > 0; hi--) if (String(H2[hi]).trim() === 'วัน') { cR = hi; break; }
+    if (cR >= rows[0].length) {
+      var dv = Utilities.parseDate(d, 'Asia/Bangkok', 'yyyy/MM/dd');
+      pa.getRange(start, cR + 1, rows.length, 1).setNumberFormat('yyyy/mm/dd')
+        .setValues(rows.map(function(){ return [dv]; }));
+    }
     res.wroteAt = start;
   }
   if (apply !== 'test') PropertiesService.getScriptProperties().setProperty('IP_LAST', win.to.toISOString());   // ทดสอบ = ไม่นับเป็นรอบส่งแล้ว
