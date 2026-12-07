@@ -30,6 +30,7 @@ function shipGvizParse_(t){
   var j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (j.status === 'error') throw new Error('gviz ' + JSON.stringify(j.errors || ''));
   return { h: (j.table.cols || []).map(function(c){ return String(c.label || '').trim(); }),
+           t: (j.table.cols || []).map(function(c){ return c.type || ''; }),
            r: (j.table.rows || []).map(function(r){ return (r.c || []).map(function(c){ return c ? c.v : null; }); }) };
 }
 /* แคชก้อนใหญ่ → หั่นทีละ 30,000 ตัวอักษร (ไทย 3 ไบต์ → ไม่ชนเพดาน 100KB/ค่า ของ CacheService) */
@@ -74,14 +75,7 @@ function shipBuildIndex_(){
     var H = shipHead_(SHIP_DOC[wh], 'D', null, 'TRD_REFER_REF');
     var cols = ['DATE','DI_REF','AR_CODE','AR_NAME','SLMN_CODE','SKU_NAME','TRD_UTQNAME','TRD_QTY','TRD_Q_FREE','TRD_G_AMT','DI_REMARK','TRD_REFER_REF'];
     var q = 'select ' + cols.map(H.L).join(',') + ' where ' + H.L('DATE') + " >= '" + since + "' and " + H.L('SLMN_CODE') + " starts with 'RO'";
-    shipGviz_(SHIP_DOC[wh], q, 'D').r.forEach(function(x){
-      var no = String(x[1] || '').trim(); if (!no || /^DSC/.test(no)) return;          /* DSC = ซื้อหน้าร้าน รับของเอง */
-      var b = bills[no] || (bills[no] = { no:no, d:String(x[0] || ''), c:String(x[2] || '').replace(/\.0$/, ''), nm:String(x[3] || '').trim(), ref:{}, it:[] });
-      var u = String(x[6] || '').replace(/x.*$/, ''), q1 = Number(x[7]) || 0, fr = Number(x[8]) || 0;
-      if (q1) b.it.push([String(x[5] || ''), q1, u, Number(x[9]) || 0]);
-      if (fr) b.it.push([String(x[5] || ''), fr, u, 0]);
-      ((String(x[10] || '') + ' ' + String(x[11] || '')).match(/B[VK]\d{8}\/\d{3}/g) || []).forEach(function(r){ b.ref[r] = 1; });
-    });
+    shipDocRows_(bills, shipGviz_(SHIP_DOC[wh], q, 'D').r);
   });
   var nos = Object.keys(bills);
   if (!nos.length) return {};
@@ -119,21 +113,7 @@ function shipBuildIndex_(){
   }catch(e){ Logger.log('[ship trip] ' + e); }
 
   /* ④ สถานะรายบิล + คัดเฉพาะที่ลูกค้าควรเห็น */
-  var live = [];
-  nos.forEach(function(no){
-    var b = bills[no], refs = Object.keys(b.ref), s = 1, ship = '';
-    refs.forEach(function(r){ if (plan[r] != null){ s = 2; if (!ship || plan[r] > ship) ship = plan[r]; } });
-    var g = dl[no], tc = cv[no] || (g && g.tc) || '';
-    if (tc){ s = Math.max(s, 2); if (started[tc]) s = 3; }
-    var t = '', why = '';
-    if (g){ if (g.fail){ s = -1; why = g.why || 'ขนส่งแจ้งว่าส่งไม่ได้'; } else { s = 4; t = g.t; } }
-    var show = s === 4 ? t.indexOf(today) === 0
-             : s === 3 || s === -1 ? true
-             : ship ? ship.slice(0, 10) >= today
-             : b.d >= yest;
-    if (!show) return;
-    live.push({ no:no, d:b.d, c:b.c, nm:b.nm, s:s, k:tc ? 'T|' + tc : 'W', why:why, t:t, it:b.it });
-  });
+  var live = shipLive_(bills, plan, cv, dl, started, today, yest);
 
   /* ⑤ ของแถม → ตัวที่ซื้อ */
   try{ shipGiftParent_(live); }catch(e){ Logger.log('[ship gift] ' + e); }
@@ -150,21 +130,28 @@ function shipGiftParent_(live){
     b.it.forEach(function(x){ if (x[3]) return; var p = paid[shipN_(x[0])]; if (p) x[4] = p; else need.push(b); });
   });
   if (!need.length) return;
-  var csv = Utilities.parseCsv(UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + SHIP_PROMO + '/export?format=csv&gid=' + SHIP_PROMO_GID,
-                                                 { muteHttpExceptions:true }).getContentText('UTF-8'));
-  var h = csv[0], iG = h.indexOf('แถมสินค้า'), iH = h.indexOf('วิธีวัด'), iW = h.indexOf('ชื่อ');
-  if (iG < 0 || iH < 0 || iW < 0) throw new Error('ชีท Promotion หัวคอลัมน์ไม่ตรง');
-  var byGift = {}; csv.slice(1).forEach(function(r){ var g = shipN_(r[iG]); if (g) (byGift[g] = byGift[g] || []).push([String(r[iH]).trim(), shipN_(r[iW])]); });
+  /* v2.90: จำตารางของแถม 30 นาที (อ่านสดรายร้านเรียกบ่อย) */
+  var cc = CacheService.getScriptCache(), byGift = null;
+  try { byGift = JSON.parse(shipCGet_(cc, 'ship2_promo') || 'null'); } catch (e) { byGift = null; }
+  if (!byGift){
+    var csv = Utilities.parseCsv(UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + SHIP_PROMO + '/export?format=csv&gid=' + SHIP_PROMO_GID,
+                                                   { muteHttpExceptions:true }).getContentText('UTF-8'));
+    var h = csv[0], iG = h.indexOf('แถมสินค้า'), iH = h.indexOf('วิธีวัด'), iW = h.indexOf('ชื่อ');
+    if (iG < 0 || iH < 0 || iW < 0) throw new Error('ชีท Promotion หัวคอลัมน์ไม่ตรง');
+    byGift = {}; csv.slice(1).forEach(function(r){ var g = shipN_(r[iG]); if (g) (byGift[g] = byGift[g] || []).push([String(r[iH]).trim(), shipN_(r[iW])]); });
+    try { shipCPut_(cc, 'ship2_promo', JSON.stringify(byGift), 1800); } catch (e) { Logger.log('[ship promo cache] ' + e); }
+  }
   /* หมวดของสินค้าที่ซื้อในบิลพวกนี้ (Stocksync · ทีละ 25 ชื่อ) */
   var names = {}; need.forEach(function(b){ b.it.forEach(function(x){ if (x[3]) names[x[0]] = 1; }); });
-  var cat = {}, H = shipHead_(SHIP_STOCK, null, SHIP_STOCK_GID, 'CAT BRAND'), L = ['PRODUCT NAME','CAT GROUP','CAT BRAND','CAT SIZE'];
+  var cat = {}, L = ['PRODUCT NAME','CAT GROUP','CAT BRAND','CAT SIZE'], H = null;
   /* v2.88: จำหมวดรายชื่อสินค้าไว้ 6 ชม. (หมวดแทบไม่เปลี่ยน) → รอบถัดไปยิงเฉพาะชื่อใหม่ */
-  var cc = CacheService.getScriptCache(), mem = {};
+  var mem = {};
   try { mem = JSON.parse(shipCGet_(cc, 'ship2_cat') || '{}'); } catch (e) { mem = {}; }
   Object.keys(names).forEach(function(n){ var m = mem[shipN_(n)]; if (m) cat[shipN_(n)] = { 'PRODUCT NAME':shipN_(n), 'CAT GROUP':m[0], 'CAT BRAND':m[1], 'CAT SIZE':m[2] }; });
   var list = Object.keys(names).filter(function(n){ return n.indexOf('"') < 0 && !cat[shipN_(n)]; });
   /* v2.88: ยิงพร้อมกัน (fetchAll) — เดิมทีละคำขอ ~20 ครั้ง × 1.7 วิ = ~35 วิ */
   var reqs = [];
+  if (list.length){ H = shipHeadsC_([{ k:'stock', id:SHIP_STOCK, gid:SHIP_STOCK_GID, must:'CAT BRAND' }]).stock; if (!H) throw new Error('อ่านหัว Stocksync ไม่ได้'); }   /* v2.90: หัวจำ 10 นาที · ไม่มีชื่อใหม่ = ไม่ต้องอ่าน */
   for (var i = 0; i < list.length; i += 25){
     var w = list.slice(i, i + 25).map(function(n){ return H.L('PRODUCT NAME') + ' = "' + n + '"'; }).join(' or ');
     reqs.push({ url: shipGvizUrl_(SHIP_STOCK, 'select ' + L.map(H.L).join(',') + ' where ' + w, null, SHIP_STOCK_GID), muteHttpExceptions:true });
@@ -242,4 +229,158 @@ function shipDiag_(){
   Object.keys(idx).forEach(function(k){ idx[k].forEach(function(b){ bills++; n[String(b.s)]++; }); });
   var tr = null; try { tr = JSON.parse(c.get('ship2_try') || 'null'); } catch(e){}
   return { ok:true, cached:true, try:tr, ts:Number(c.get('ship2_ts') || 0), shops:Object.keys(idx).length, bills:bills, byStatus:n };
+}
+
+/* ── ใช้ร่วม: ดัชนีรวม (shipBuildIndex_) + อ่านสดรายร้าน (shipFor_) ── */
+function shipDocRows_(bills, rows){
+  rows.forEach(function(x){
+    var no = String(x[1] || '').trim(); if (!no || /^DSC/.test(no)) return;          /* DSC = ซื้อหน้าร้าน รับของเอง */
+    var b = bills[no] || (bills[no] = { no:no, d:String(x[0] || ''), c:String(x[2] || '').replace(/\.0$/, ''), nm:String(x[3] || '').trim(), ref:{}, it:[] });
+    var u = String(x[6] || '').replace(/x.*$/, ''), q1 = Number(x[7]) || 0, fr = Number(x[8]) || 0;
+    if (q1) b.it.push([String(x[5] || ''), q1, u, Number(x[9]) || 0]);
+    if (fr) b.it.push([String(x[5] || ''), fr, u, 0]);
+    ((String(x[10] || '') + ' ' + String(x[11] || '')).match(/B[VK]\d{8}\/\d{3}/g) || []).forEach(function(r){ b.ref[r] = 1; });
+  });
+}
+function shipLive_(bills, plan, cv, dl, started, today, yest){
+  var live = [];
+  Object.keys(bills).forEach(function(no){
+    var b = bills[no], refs = Object.keys(b.ref), s = 1, ship = '';
+    refs.forEach(function(r){ if (plan[r] != null){ s = 2; if (!ship || plan[r] > ship) ship = plan[r]; } });
+    var g = dl[no], tc = cv[no] || (g && g.tc) || '';
+    if (tc){ s = Math.max(s, 2); if (started[tc]) s = 3; }
+    var t = '', why = '';
+    if (g){ if (g.fail){ s = -1; why = g.why || 'ขนส่งแจ้งว่าส่งไม่ได้'; } else { s = 4; t = g.t; } }
+    var show = s === 4 ? t.indexOf(today) === 0
+             : s === 3 || s === -1 ? true
+             : ship ? ship.slice(0, 10) >= today
+             : b.d >= yest;
+    if (!show) return;
+    live.push({ no:no, d:b.d, c:b.c, nm:b.nm, s:s, k:tc ? 'T|' + tc : 'W', why:why, t:t, it:b.it });
+  });
+  return live;
+}
+function shipDlRow_(dl, started, x){
+  if (x[0]) started[String(x[0]).trim()] = 1;
+  if (!x[1]) return;
+  var fail = String(x[2] || '').trim().toUpperCase() === 'YES';
+  var prev = dl[x[1]]; if (prev && !prev.fail) return;                                  /* ส่งสำเร็จรอบไหนก็ได้ = สำเร็จ */
+  dl[x[1]] = { fail:fail, why:String(x[3] || '').trim(), t:shipD_(x[4]), tc:String(x[0] || '').trim() };
+}
+
+/* ═══ 🚚 v2.90 (Surat 07/12 "อ่านข้อมูลปกติแบบคนอื่นไม่ได้หรอ") — อ่านสดเฉพาะร้านที่เปิดดู ═══
+ * ไม่พึ่งดัชนีรวม/ตัวตั้งเวลา · ยิง gviz กรองรหัสร้าน/เลขบิล/เลขใบคุม ทีละรอบพร้อมกัน (fetchAll) ~4 รอบ
+ * หัวคอลัมน์จำ 10 นาที · ผลรายร้านจำ 90 วิ (กดเปิดซ้ำไม่ยิงใหม่) · แอปเรียก action=shipFor แยกจาก shopOrders */
+function shipGvizAll_(qs){
+  if (!qs.length) return [];
+  var res = UrlFetchApp.fetchAll(qs.map(function(q){ return { url:shipGvizUrl_(q.id, q.tq, q.sheet, q.gid), muteHttpExceptions:true }; }));
+  return res.map(function(x, i){ try { return shipGvizParse_(x.getContentText()); } catch (e) { Logger.log('[shipFor gviz ' + (qs[i].k || i) + '] ' + e); return null; } });
+}
+/* หัวคอลัมน์หลายแหล่งพร้อมกัน · คืน { k: {h,t,L,inq} | null } · mustHave ไม่เจอ = null (แท็บผิด) */
+function shipHeadsC_(srcs){
+  var c = CacheService.getScriptCache(), out = {}, miss = [];
+  srcs.forEach(function(s){
+    var v = null; try { v = JSON.parse(c.get('shipH_' + s.k) || 'null'); } catch (e) {}
+    if (v && v.h && v.h.indexOf(s.must) >= 0) out[s.k] = v; else miss.push(s);
+  });
+  shipGvizAll_(miss.map(function(s){ return { id:s.id, tq:'limit 0', sheet:s.sheet, gid:s.gid, k:s.k }; })).forEach(function(g, i){
+    var s = miss[i];
+    if (!g || g.h.indexOf(s.must) < 0){ Logger.log('[shipFor head] แท็บผิด/อ่านไม่ได้ ' + s.k); out[s.k] = null; return; }
+    out[s.k] = { h:g.h, t:g.t }; try { c.put('shipH_' + s.k, JSON.stringify(out[s.k]), 600); } catch (e) {}
+  });
+  Object.keys(out).forEach(function(k){
+    var v = out[k]; if (!v) return;
+    v.L = function(n){ return shipColL_(v.h, n); };
+    /* (คอลัมน์ = 'a' or ...) · ตัวเลขไม่ใส่ quote (gviz เทียบคอลัมน์ตัวเลขกับ string = 0 แถวเงียบ ๆ) */
+    v.inq = function(n, vals){
+      var col = shipColL_(v.h, n), num = v.t[v.h.indexOf(n)] === 'number';
+      return '(' + vals.map(function(x){ return col + ' = ' + (num ? (Number(x) || 0) : "'" + String(x).replace(/'/g, '') + "'"); }).join(' or ') + ')';
+    };
+  });
+  return out;
+}
+function shipChunk_(a, n){ var o = []; for (var i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }
+
+function shipFor_(codesIn){
+  if (!SHIP_ON) return null;
+  var codes = String(codesIn || '').split(/[,|\s]+/).map(function(x){ return x.replace(/\.0$/, '').trim(); })
+    .filter(function(x, i, a){ return /^[0-9A-Za-z_-]{3,20}$/.test(x) && a.indexOf(x) === i; }).slice(0, 10).sort();
+  if (!codes.length) return [];
+  var cc = CacheService.getScriptCache(), ck = 'shipF_' + codes.join(',');
+  var hit = cc.get(ck); if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+
+  var tz = 'Asia/Bangkok', now = new Date();
+  var today = Utilities.formatDate(now, tz, 'yyyy/MM/dd');
+  var since = Utilities.formatDate(new Date(now.getTime() - SHIP_DAYS * 864e5), tz, 'yyyy/MM/dd');
+  var sinceD = since.replace(/\//g, '-');
+  var yest = Utilities.formatDate(new Date(now.getTime() - 864e5), tz, 'yyyy/MM/dd');
+
+  /* รอบ 1: หัวคอลัมน์ (ส่วนใหญ่มาจากแคช) */
+  var srcs = [
+    { k:'docW1', id:SHIP_DOC.W1, sheet:'D', must:'TRD_REFER_REF' },
+    { k:'docW4', id:SHIP_DOC.W4, sheet:'D', must:'TRD_REFER_REF' },
+    { k:'cv',    id:SHIP_DMAN, gid:SHIP_DMAN_CV_GID, must:'Trans_Code' },
+    { k:'log',   id:SHIP_DMAN, gid:SHIP_DMAN_LOG_GID, must:'Doc_No' },
+    { k:'trip',  id:SHIP_DMAN, sheet:SHIP_DMAN_TRIP, must:'วันเวลาที่รับงาน' }
+  ];
+  SHIP_PLAN_TABS.forEach(function(t, i){ srcs.push({ k:'plan' + i, id:SHIP_PLAN, sheet:t, must:'เลขบิล' }); });
+  var H = shipHeadsC_(srcs);
+  if (!H.docW1 && !H.docW4) throw new Error('อ่าน Doc ไม่ได้');
+  if (!H.cv || !H.log) throw new Error('อ่าน D-Man ไม่ได้');
+
+  /* รอบ 2: บิล ROO ของร้านนี้ (Doc W1/W4 แท็บ D) */
+  var bills = {}, cols = ['DATE','DI_REF','AR_CODE','AR_NAME','SLMN_CODE','SKU_NAME','TRD_UTQNAME','TRD_QTY','TRD_Q_FREE','TRD_G_AMT','DI_REMARK','TRD_REFER_REF'];
+  var q2 = [];
+  ['W1','W4'].forEach(function(wh){
+    var h = H['doc' + wh]; if (!h) return;
+    q2.push({ k:'doc' + wh, id:SHIP_DOC[wh], sheet:'D', tq:'select ' + cols.map(h.L).join(',') + ' where ' + h.L('DATE') + " >= '" + since + "' and "
+            + h.L('SLMN_CODE') + " starts with 'RO' and " + h.inq('AR_CODE', codes) });
+  });
+  var docOk = 0;
+  shipGvizAll_(q2).forEach(function(g){ if (g){ docOk++; shipDocRows_(bills, g.r); } });
+  if (!docOk) throw new Error('อ่านบิล Doc ไม่ได้');
+  var nos = Object.keys(bills);
+  if (!nos.length){ try { cc.put(ck, '[]', 90); } catch (e) {} return []; }
+
+  /* รอบ 3: แผนจัดรถ (เลขใบจอง) · ใบคุม (เลขบิล) · บันทึกส่ง (เลขบิล) */
+  var refs = {}; nos.forEach(function(no){ Object.keys(bills[no].ref).forEach(function(r){ refs[r] = 1; }); });
+  refs = Object.keys(refs);
+  var q3 = [];
+  SHIP_PLAN_TABS.forEach(function(t, i){
+    var h = H['plan' + i]; if (!h || !refs.length) return;
+    shipChunk_(refs, 12).forEach(function(part){
+      q3.push({ k:'plan', id:SHIP_PLAN, sheet:t, tq:'select ' + ['เลขบิล','วันที่ส่ง','สถานะ'].map(h.L).join(',') + ' where ' + h.inq('เลขบิล', part) });
+    });
+  });
+  var Lg = ['เลขใบคุม','Doc_No','ไม่ได้ส่ง','สาเหตุไม่ส่ง','วัน+เวลา ที่ส่งสินค้า'];
+  shipChunk_(nos, 12).forEach(function(part){
+    q3.push({ k:'cv', id:SHIP_DMAN, gid:SHIP_DMAN_CV_GID, tq:'select ' + H.cv.L('Doc_No') + ',' + H.cv.L('Trans_Code') + ' where ' + H.cv.inq('Doc_No', part) });
+    q3.push({ k:'log', id:SHIP_DMAN, gid:SHIP_DMAN_LOG_GID, tq:'select ' + Lg.map(H.log.L).join(',') + ' where ' + H.log.inq('Doc_No', part) });
+  });
+  var plan = {}, cv = {}, dl = {}, started = {};
+  shipGvizAll_(q3).forEach(function(g, i){
+    if (!g) { if (q3[i].k !== 'plan') throw new Error('อ่าน D-Man ไม่ครบ'); return; }   /* D-Man ขาด = สถานะผิด → ไม่โชว์ดีกว่า */
+    var k = q3[i].k;
+    if (k === 'plan') g.r.forEach(function(x){ if (x[0] && String(x[2] || '') !== 'เอาออก' && String(x[1] || '').indexOf('Date(') === 0) plan[String(x[0]).trim()] = shipD_(x[1]); });
+    else if (k === 'cv') g.r.forEach(function(x){ if (x[0] && x[1]) cv[x[0]] = String(x[1]).trim(); });
+    else g.r.forEach(function(x){ shipDlRow_(dl, started, x); });
+  });
+
+  /* รอบ 4: ใบคุมพวกนี้ คนขับรับงาน/เริ่มส่งแล้วหรือยัง (มีร้านไหนในใบคุมลงบันทึก = ออกรถแล้ว) */
+  var tcs = {}; nos.forEach(function(no){ var tc = cv[no] || (dl[no] && dl[no].tc); if (tc && !started[tc]) tcs[tc] = 1; });
+  tcs = Object.keys(tcs);
+  if (tcs.length){
+    var q4 = [];
+    shipChunk_(tcs, 12).forEach(function(part){
+      q4.push({ k:'log', id:SHIP_DMAN, gid:SHIP_DMAN_LOG_GID, tq:'select ' + H.log.L('เลขใบคุม') + ', count(' + H.log.L('Doc_No') + ') where ' + H.log.inq('เลขใบคุม', part) + ' group by ' + H.log.L('เลขใบคุม') });
+      if (H.trip) q4.push({ k:'trip', id:SHIP_DMAN, sheet:SHIP_DMAN_TRIP, tq:'select ' + H.trip.L('รหัสใบคุม') + ' where ' + H.trip.inq('รหัสใบคุม', part) + ' and ' + H.trip.L('วันเวลาที่รับงาน') + ' is not null' });
+    });
+    shipGvizAll_(q4).forEach(function(g){ if (g) g.r.forEach(function(x){ if (x[0]) started[String(x[0]).trim()] = 1; }); });
+  }
+
+  var live = shipLive_(bills, plan, cv, dl, started, today, yest);
+  try { shipGiftParent_(live); } catch (e) { Logger.log('[shipFor gift] ' + e); }
+  live.forEach(function(b){ delete b.c; });
+  try { cc.put(ck, JSON.stringify(live), 90); } catch (e) {}
+  return live;
 }

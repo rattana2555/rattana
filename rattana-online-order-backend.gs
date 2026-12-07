@@ -1,5 +1,7 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.90: 🚚 action=shipFor — สถานะสินค้าอ่านสดรายร้าน (ไม่พึ่งดัชนีรวม/ตัวตั้งเวลา) · ไฟล์ roo-ship-status.js
+ *          ⏳ ตะกร้าโดนปัดคิวไม่เด้ง Discord (เด้งเฉพาะกดยืนยัน + บอกว่าใครถือคิว) · ?action=lockDiag
  *   v2.89: 📋 action=pdpaHas — ร้านที่เคยยินยอม PDPA (แท็บ PDPA จับเบอร์/รหัสร้าน/User ID) ไม่ต้องถามซ้ำ แม้เปลี่ยนเครื่อง · คืน true/false เท่านั้น
  *   v2.88: 🚚 แท็บ สถานะสินค้า = บิลที่เปิดไปส่งจริง (Doc D → แผนรถ → ใบคุม → รับงาน → บันทึกส่ง) · 1 ใบคุม 1 การ์ด · shopOrders คืน out.ship
  *   v2.87: 🚚 สถานะส่งสินค้า (roo-ship-status.js) ใบจอง→บิล→ใบคุม→D-Man · shopOrders คืน b.ship/shipS
@@ -642,12 +644,19 @@ function doGet(e) {
     var _ph; try { _ph = { ok:true, has:pdpaHas_(p.phone, p.code, p.uid) }; } catch(e){ _ph = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _ph) : json(_ph);
   }
+  if (p.action === 'lockDiag') {                          // ⏳ v2.90: ใครถือคิวเขียนชีท + 5 ครั้งล่าสุดที่ถือนาน (ไม่มีข้อมูลลูกค้านอกจากเลขบิล/ชื่อร้าน)
+    var _lc = CacheService.getScriptCache(); return json({ ok:true, now:_lkWho_(), long:JSON.parse(_lc.get('lk_long') || '[]') });
+  }
+  if (p.action === 'shipFor') {                           // 🚚 v2.90: สถานะสินค้าอ่านสดเฉพาะร้านนี้ (codes=รหัสร้านคั่น , · แอปเรียกแยกหลัง shopOrders)
+    var _sf; try { _sf = { ok:true, ship:shipFor_(p.codes) }; } catch(e){ _sf = { ok:false, error:String(e) }; }
+    return p.callback ? jsonp(p.callback, _sf) : json(_sf);
+  }
   if (p.action === 'shipSetup') { var _ss; try { _ss = shipSetupTrigger_(); } catch(e){ _ss = { ok:false, error:String(e) }; } return json(_ss); }   // 🚚 v2.89: ติดตั้งตัวตั้งเวลาสถานะสินค้าแยก (กันซ้ำ)
   if (p.action === 'shipDiag') {                          // 🚚 v2.88: นับบิลในแท็บ สถานะสินค้า (ไม่คืนข้อมูลร้าน) · &build=1 = สร้างดัชนีใหม่ก่อน
     var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _sd) : json(_sd);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.89-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.90-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -2191,6 +2200,8 @@ function writeOrderToSheet(d, opts) {
   }
   _PERF_.lockMs = Date.now() - _lt0;
   if (_isConfirm && _pc) { try { _pc.remove('cfm_wait'); } catch (_eW3) {} }
+  if (gotLock) _lkMark_((_isConfirm ? 'ยืนยันบิล ' : 'ตะกร้า ') + (d.orderId||'?') + ' ' + (d.customerName||'') + ' · ' + (Array.isArray(d.items) ? d.items.length : '?') + ' รายการ');
+  var _lkT0 = Date.now();
   /* 🛑 v1.89: ล็อกไม่ได้ = "ไม่เขียนเลย" — เดิมเขียนต่อแบบไม่มีล็อก = ต้นตอแถวผี/เขียนหลุดแถวทุกเคส
      (23/08 แฟนต้า/บิ๊กโคล่า · 25-26/08 แถวผี รออนุมัติ ชุดใหม่) · draft: รอบ sync ถัดไปเขียนซ้ำให้เอง
      confirm: แอปเห็นไม่สำเร็จ ลูกค้ากดยืนยันซ้ำ · เด้ง Discord กัน "ออเดอร์หายเงียบ" */
@@ -2198,10 +2209,14 @@ function writeOrderToSheet(d, opts) {
     /* v1.90: เด้งเฉพาะบิลที่โดนปัด "ซ้ำใน 15 นาที" — ครั้งแรกเงียบ (แอป retry ติดเองแทบทุกครั้ง
        เด้งทุกครั้ง = ห้องแตกช่วงชั่วโมงเร่ง เคสจริง 27/08 เช้า 4 เด้งใน 20 นาที ทั้งที่ไม่มีอะไรหาย) */
     try {
+      /* v2.90 (Surat 07/12 "ไม่ควรให้เกิดแบบนี้"): ตะกร้า (ยังไม่กดยืนยัน) ไม่เด้ง Discord แล้ว — แอปดันขึ้นใหม่เองทุกครั้ง ของไม่หาย
+         เคสจริง 07/12 14:08 ORD1785486869250 = ตะกร้าค้าง เขียนติดเองในรอบถัดไป แต่ห้องขึ้นเหมือนออเดอร์มีปัญหา
+         เด้งเฉพาะ "กดยืนยัน" ที่โดนปัด 2 ครั้ง + บอกว่าใครถือคิวอยู่ (ไว้ตามหาตัวที่ทำให้คิวตัน) */
       var _bc = CacheService.getScriptCache(), _bk = 'busy1_' + String(d.orderId||'');
-      if (_bc.get(_bk))
-        _supaAlert_('บิล ' + (d.orderId||'?') + ' ร้าน ' + (d.customerName||'') + ' โดนปัดซ้ำ 2 ครั้งใน 15 นาที (คิวเขียนไม่ว่าง) - แอปจะลองใหม่เอง แต่ถ้าลูกค้าทักว่ายืนยันไม่ผ่าน ให้กดยืนยันซ้ำ', '', '⏳ คิวเขียนชีทแน่น (ระบบกันเขียนชนกัน - ไม่มีข้อมูลหาย)');
-      else _bc.put(_bk, '1', 900);
+      Logger.log('[busy] ' + (_isConfirm ? 'ยืนยัน ' : 'ตะกร้า ') + (d.orderId||'?') + ' · ' + _lkWho_());
+      if (_isConfirm && _bc.get(_bk))
+        _supaAlert_('บิล ' + (d.orderId||'?') + ' ร้าน ' + (d.customerName||'') + ' กดยืนยันแล้วโดนปัดซ้ำ 2 ครั้งใน 15 นาที (คิวเขียนไม่ว่าง) - ถ้าลูกค้าทักว่ายืนยันไม่ผ่าน ให้กดยืนยันซ้ำ\nคิวถูกใช้โดย: ' + _lkWho_(), '', '⏳ กดยืนยันไม่ผ่าน (คิวเขียนชีทแน่น)');
+      else if (_isConfirm) _bc.put(_bk, '1', 900);
     } catch(_e){}
     return { ok:false, error:'busy - ระบบกำลังเขียนออเดอร์อื่นอยู่ ลองใหม่อีกครั้ง', sh:null };
   }
@@ -2480,6 +2495,7 @@ function writeOrderToSheet(d, opts) {
     return { ok:true, count:items.length, sh:sh };
   } finally {
     try { lock.releaseLock(); } catch(e){}
+    _lkDone_(_lkT0);
   }
 }
 
@@ -4340,7 +4356,7 @@ function sweepSupersededRows_(apply){
   var lock = null;
   if (apply){
     try { lock = LockService.getScriptLock(); } catch(e){ lock = null; }
-    if (!lock || !lock.tryLock(30000)) return { ok:false, error:'busy — มีออเดอร์กำลังเขียนอยู่ ลองใหม่อีกครั้ง' };
+    if (!lock || !lock.tryLock(30000)) return { ok:false, error:'busy — มีออเดอร์กำลังเขียนอยู่ ลองใหม่อีกครั้ง' }; _lkMark_('กวาดแถวซ้ำ (sweepSupersededRows_)');
   }
   var killIds = [];
   try {
@@ -5278,6 +5294,24 @@ function handlePdpaWithdraw(d){
   } finally { if (lk) { try { lk.releaseLock(); } catch(e){} } }
 }
 
+/* ⏳ v2.90: ใครถือคิวเขียนชีท (ScriptLock) อยู่ + ถือนานแค่ไหน — ไว้ตามหาตัวที่ทำให้ "คิวเขียนชีทแน่น"
+   แคชอย่างเดียว ไม่เขียนชีท · lk_long = 5 ครั้งล่าสุดที่ถือคิวเกิน 15 วิ (ดูได้ที่ ?action=lockDiag) */
+function _lkMark_(n){ try { CacheService.getScriptCache().put('lk_who', JSON.stringify({ n:String(n).slice(0, 150), t:Date.now() }), 600); } catch(e){} }
+function _lkWho_(){
+  try { var w = JSON.parse(CacheService.getScriptCache().get('lk_who') || 'null'); if (!w) return 'ไม่ทราบ (งานที่ไม่ได้ติดป้าย)';
+        return w.n + ' (เริ่ม ' + Utilities.formatDate(new Date(w.t), 'Asia/Bangkok', 'HH:mm:ss') + ' · ' + Math.round((Date.now() - w.t) / 1000) + ' วิที่แล้ว)'; }
+  catch(e){ return '?'; }
+}
+function _lkDone_(t0){
+  try {
+    var ms = Date.now() - t0, c = CacheService.getScriptCache();
+    if (ms < 15000) return;
+    var w = JSON.parse(c.get('lk_who') || 'null'), a = JSON.parse(c.get('lk_long') || '[]');
+    a.unshift({ n:w ? w.n : '?', s:Math.round(ms / 1000), at:Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM HH:mm:ss') });
+    c.put('lk_long', JSON.stringify(a.slice(0, 5)), 21600);
+    Logger.log('[lock long] ' + JSON.stringify(a[0]));
+  } catch(e){}
+}
 function _supaAlert_(msg, detail, title) {   /* v1.90: title เลือกได้ — เดิมทุกเรื่องขึ้น "Supabase mirror ล้ม" ชวนตกใจผิดเรื่อง */
   try { Logger.log('[supaSync] ❌ ' + msg + ' | ' + String(detail||'').slice(0,300)); } catch(e){}
   /* ⭐ v1.41: กันสแปม — เดิมใช้ ScriptProperties (อ่านแล้วค่อยเขียน) พอหลาย execution ยิงพร้อมกัน
@@ -6550,7 +6584,7 @@ function fixDupLinesAll(dry){
  * แถวจริงทุกแบบมี orderId (ROO) หรือ วัน+ชื่อสินค้า (แถวยุคเก่า) → ไม่เข้าเงื่อนไข ไม่โดนแตะ */
 function clearGhostRows_(dry){
   var lk = null;
-  try { lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) lk = null; } catch(e){ lk = null; }
+  try { lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) lk = null; } catch(e){ lk = null; } _lkMark_('ล้างแถวผี (clearGhostRows_)');
   try {
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     var out = { ok:true, dry:!!dry, tabs:[] };
@@ -6605,7 +6639,7 @@ function compactBlankRows_(apply){
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
     if (apply) {
       lock = LockService.getScriptLock();                     /* ② คิวเขียนออเดอร์ */
-      if (!lock.tryLock(30000)) { lock = null; return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; }
+      if (!lock.tryLock(30000)) { lock = null; return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; } _lkMark_('ลบแถวว่าง (compactBlankRows_)');
       lock2 = _bgLock_();                                     /*    คิวงานซ่อมเบื้องหลัง */
       if (lock2 && !lock2.tryLock(20000)) { lock2 = null; return { ok:false, error:'งานซ่อมเบื้องหลังกำลังวิ่ง — ลองใหม่อีกที' }; }
     }
@@ -6889,7 +6923,7 @@ function restorePendingRows_(d){
   var cO = c('orderId'), cS = c('สถานะอนุมัติ'), cN = c('ชื่อสินค้า');
   if (cO < 0 || cS < 0) return { ok:false, error:'ไม่เจอคอลัมน์ orderId/สถานะอนุมัติ' };
   var done = [], skip = [];
-  var lk = null; try { lk = LockService.getScriptLock(); lk.waitLock(30000); } catch(e){}
+  var lk = null; try { lk = LockService.getScriptLock(); lk.waitLock(30000); } catch(e){} _lkMark_('กู้แถวรออนุมัติ (restorePendingRows_)');
   try {
     for (var i2 = 0; i2 < rows.length; i2++){
       var rn = rows[i2];
@@ -7033,7 +7067,7 @@ function purgeOld_(cutoff, tabName, apply){
     if(apply){
       /* ③ ล็อกตัวเดียวกับที่เขียนออเดอร์ — ห้ามลบตอนมีบิลกำลังวิ่ง */
       lock = LockService.getScriptLock();
-      if(!lock.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+      if(!lock.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; _lkMark_('ล้างออเดอร์เก่า (purgeOld_)');
     }
     _arcSheets_(ss, tabName).forEach(function(T){
       var s = _arcScan_(T.sh, cutMs);
@@ -7595,7 +7629,7 @@ function dupPendingScan_(apply){
   try{
     if(apply){
       lk = LockService.getScriptLock();
-      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; _lkMark_('งานซ่อมชีท');
       try{ bg = _bgLock_(); if(bg && !bg.tryLock(20000)) bg = null; }catch(e){ bg = null; }
     }
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
@@ -7728,7 +7762,7 @@ function trimTailRows_(apply){
   try{
     if(apply){
       lk = LockService.getScriptLock();
-      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' };
+      if(!lk.tryLock(30000)) return { ok:false, error:'คิวเขียนออเดอร์ไม่ว่าง — ลองใหม่อีกที' }; _lkMark_('งานซ่อมชีท');
       try{ bg = _bgLock_(); if(bg && !bg.tryLock(20000)) bg = null; }catch(e){ bg = null; }
     }
     var ss = SpreadsheetApp.openById(REG_SPREADSHEET_ID);
