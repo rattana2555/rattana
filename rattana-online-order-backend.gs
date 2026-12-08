@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.92: 📣 การ์ด Discord ORDER ROO ตัดบรรทัดซ้ำกับหัวการ์ด (ชื่อร้าน/ยอด/SKU/คลัง) · เหลือ เลขออเดอร์/โทร/เซลล์/วันส่ง/หมายเหตุ/การรับ
  *   v2.91: ⚡ shopOrders อ่านด้วย gviz กรองเฉพาะร้าน (~15 → ~3 วิ) · gviz ล้ม = ทางเดิม
  *   v2.90: 🚚 action=shipFor — สถานะสินค้าอ่านสดรายร้าน (ไม่พึ่งดัชนีรวม/ตัวตั้งเวลา) · ไฟล์ roo-ship-status.js
  *          ⏳ ตะกร้าโดนปัดคิวไม่เด้ง Discord (เด้งเฉพาะกดยืนยัน + บอกว่าใครถือคิว) · ?action=lockDiag
@@ -657,7 +658,7 @@ function doGet(e) {
     var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _sd) : json(_sd);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.91-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.92-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 
@@ -1572,13 +1573,14 @@ function pushDiscordOrder(d){
   var deliver = String(d.deliver||'').trim();
   var deliverTxt = deliver ? ((/รับ/.test(deliver)?'🏠 ':'🚚 ') + deliver) : '-';
   var shipDay = ''; try { shipDay = shipDayForShop_(d.customerName); } catch(e){}   // วันส่งจากชีทลงทะเบียน (จับด้วยชื่อร้าน)
-  var lines = [
-    '**เลขที่ออเดอร์ :** ' + (d.orderId||'-'),
-    '**ชื่อลูกค้า :** ' + (d.customerName||'-') + (d.phone?(' ('+d.phone+')'):''),
-    '**' + skuCnt + ' SKU** (' + cnt + ' รายการ) • ' + numFmt(d.total||0) + ' บาท',
-    '**เซลล์ :** (' + (_sellWh||'-') + ') ' + (d.salemanName||'-'),
-    '**คลังส่ง :** ' + (_shipWh||'-') + (_sellWh && _shipWh && _sellWh!==_shipWh ? '  ⟵ คนละคลังกับเซลล์' : '')
-  ];
+  /* 📣 v2.92 (Surat 08/12: "อะไรที่มีไปแล้วไม่ต้องมีซ้ำด้านล่าง") — ชื่อร้าน/ยอด/SKU อยู่หัวการ์ด · คลังอยู่บรรทัด ORDER ROO · Wx
+     → ตัดบรรทัดชื่อลูกค้า (เหลือเบอร์) + บรรทัด SKU/ยอด · คลังเซลล์/คลังส่ง โชว์เฉพาะตอนต่างจากที่หัวการ์ดบอก */
+  var _diffWh = !!(_sellWh && _shipWh && _sellWh !== _shipWh);
+  var lines = ['**เลขที่ออเดอร์ :** ' + (d.orderId||'-')];
+  if (d.phone) lines.push('**โทร :** ' + d.phone);
+  lines.push('**เซลล์ :** ' + (_diffWh ? '(' + _sellWh + ') ' : '') + (d.salemanName||'-'));
+  if (_diffWh || !_shipWh || _shipWh !== hook.wh)
+    lines.push('**คลังส่ง :** ' + (_shipWh||'-') + (_diffWh ? '  ⟵ คนละคลังกับเซลล์' : ''));
   if (shipDay) lines.push('**วันส่ง :** ' + shipDay);
   if (d.note)  lines.push('**หมายเหตุ :** ' + d.note);
   lines.push('**การรับสินค้า :** ' + deliverTxt);
