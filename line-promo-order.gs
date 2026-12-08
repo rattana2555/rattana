@@ -9,13 +9,14 @@
  * คำขึ้นต้นคำตอบ (One Chat ใช้ปิดงานรอตอบ): "รับทราบครับ 🙏" · "สรุปก่อนใส่ตะกร้า" · "ใส่ตะกร้าแล้ว"
  * ปิดทั้งส่วน: LOTP_ON = false
  ****************************************************************/
+var LOTP_TEST_UIDS = 'PASTE_LOTP_TEST_UIDS';   /* 🧪 v2.94 ผู้ทดสอบที่ใช้ได้โดยไม่ต้องพิมพ์ สั่งสินค้าเทส (คั่นด้วย ,) */
 var LOTP_ON = true, LOTP_ALL = false, LOTP_TTL = 7200, LOTP_ACT = 1800;
 var LOTP_OK = 'รับทราบครับ 🙏', LOTP_SUM = 'สรุปก่อนใส่ตะกร้า', LOTP_DONE = 'ใส่ตะกร้าแล้ว';
 
 function lotpIsMsg_(t){ return /(^|\n)\s*#PROMO\s+\d/.test(String(t||'')); }
 function lotpIsPb_(pb){ return /^lot\|p(q|v|n|s|f|ok|e)\|/.test(pb||''); }
 function lotpAllowed_(C,uid){
-  if(LOTP_ALL || C.get('lot_s_'+uid)) return true;
+  if(LOTP_ALL || C.get('lot_s_'+uid) || (','+LOTP_TEST_UIDS.replace(/\s/g,'')+',').indexOf(','+uid+',')>=0) return true;
   try{ return (','+(PropertiesService.getScriptProperties().getProperty('LOTP_UIDS')||'').replace(/\s/g,'')+',').indexOf(','+uid+',')>=0; }catch(e){ return false; }
 }
 
