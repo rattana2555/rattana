@@ -1,5 +1,6 @@
 /****************************************************************
  * Rattana Online Order — Apps Script Backend  v2.13
+ *   v2.93: 🎁 สั่งโปรจากการ์ดไลน์ #PROMO (line-promo-order.js) · ถามจำนวน/รส → สรุป → ตะกร้าแชท · สำเนาเข้า One Chat · ช่วงทดสอบเฉพาะคนในโหมด สั่งสินค้าเทส
  *   v2.92: 📣 การ์ด Discord ORDER ROO ตัดบรรทัดซ้ำกับหัวการ์ด (ชื่อร้าน/ยอด/SKU/คลัง) · เหลือ เลขออเดอร์/โทร/เซลล์/วันส่ง/หมายเหตุ/การรับ
  *   v2.91: ⚡ shopOrders อ่านด้วย gviz กรองเฉพาะร้าน (~15 → ~3 วิ) · gviz ล้ม = ทางเดิม
  *   v2.90: 🚚 action=shipFor — สถานะสินค้าอ่านสดรายร้าน (ไม่พึ่งดัชนีรวม/ตัวตั้งเวลา) · ไฟล์ roo-ship-status.js
@@ -658,7 +659,7 @@ function doGet(e) {
     var _sd; try { if (p.build) shipStatusRefresh_(true); _sd = shipDiag_(); } catch(e){ _sd = { ok:false, error:String(e) }; }
     return p.callback ? jsonp(p.callback, _sd) : json(_sd);
   }
-  return json({ ok:true, service:'Rattana Online Order', ver:'v2.92-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
+  return json({ ok:true, service:'Rattana Online Order', ver:'v2.93-supa', supaAll:SUPA_ALL, time:new Date() });   // เปิด /exec ในเบราว์เซอร์ → เห็น ver+supaAll = รู้ว่าโค้ดตัวใหม่ขึ้น deploy จริงไหม
 }
 function jsonp(cb, obj){ return ContentService.createTextOutput(cb + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT); }
 

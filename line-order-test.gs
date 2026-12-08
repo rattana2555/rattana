@@ -16,6 +16,7 @@ function lotHandle_(ev){
   if(ev.type === 'message' && ev.message && ev.message.type === 'text') text = String(ev.message.text||'').trim();
   else if(ev.type === 'postback' && ev.postback && /^lot\|/.test(ev.postback.data||'')) pb = ev.postback.data;
   if(!text && !pb) return;
+  if(lotpRoute_(ev, uid, text, pb)) return;   /* 🎁 v2.93 สั่งโปรจากการ์ด #PROMO (line-promo-order.js) */
   var C = CacheService.getScriptCache(), sk = 'lot_s_'+uid, s = null;
   if(text === LOT_WORD){
     s = lotShop_(uid); C.put(sk, JSON.stringify(s), LOT_TTL);
